@@ -20,7 +20,7 @@ Content-Type: text/plain;charset=UTF-8
 ## Роли
 
 - `client` — пароль `ACCESS_PASSWORD`. Всё, что было до ролей: каталог, заявки, список заявок.
-- `admin` — пароль `ADMIN_PASSWORD`. То же, что у клиента, плюс папки макетов в списке заявок, `deleteOrder`, `rebuildLayouts`, `articleLayouts`, `layoutPreviews`, `saveArticle`, `deleteArticle`, `uploadLayout`, `setOrderStatus`, `sendCustomerEmail`, `categoryRows`, `saveCategory`, `deleteCategory` и `techData`.
+- `admin` — пароль `ADMIN_PASSWORD`. То же, что у клиента, плюс папки макетов в списке заявок, `deleteOrder`, `rebuildLayouts`, `articleLayouts`, `layoutPreviews`, `saveArticle`, `deleteArticle`, `uploadLayout`, `setOrderStatus`, `sendCustomerEmail`, `categoryRows`, `saveCategory`, `deleteCategory`, `techData` и `markPrinted`.
 - `ADMIN_PASSWORD`, равный `ACCESS_PASSWORD`, админом не делает: с ним входят как клиент. Не задан `ADMIN_PASSWORD` — администратора нет.
 - Ответы `catalog` и `orders` несут `"role": "client" | "admin"`. Сайт роль не хранит, хранит только пароль; скрипт определяет роль по паролю заново на каждом запросе.
 - Действие администратора с паролем клиента получает `ADMIN_REQUIRED`. Это не выход: сайт переключается в роль клиента и не спрашивает пароль снова.
@@ -159,7 +159,7 @@ Apps Script не умеет менять HTTP-статус, поэтому ош�
 | `ACCESS_NOT_CONFIGURED` | в свойствах скрипта не задан ни `ACCESS_PASSWORD`, ни `ADMIN_PASSWORD` |
 | `ADMIN_REQUIRED` | действие администратора с паролем клиента: «Это действие доступно только администратору» |
 | `INVALID_REQUEST` | тело запроса не JSON |
-| `UNKNOWN_ACTION` | `action` не равен `catalog`, `order`, `orders`, `orderLines`, `deleteOrder`, `rebuildLayouts`, `articleLayouts`, `layoutPreviews`, `saveArticle`, `deleteArticle`, `uploadLayout`, `setOrderStatus`, `sendCustomerEmail`, `categoryRows`, `saveCategory`, `deleteCategory` или `techData` |
+| `UNKNOWN_ACTION` | `action` не равен `catalog`, `order`, `orders`, `orderLines`, `deleteOrder`, `rebuildLayouts`, `articleLayouts`, `layoutPreviews`, `saveArticle`, `deleteArticle`, `uploadLayout`, `setOrderStatus`, `sendCustomerEmail`, `categoryRows`, `saveCategory`, `deleteCategory`, `techData` или `markPrinted` |
 | `TECH_READ_FAILED` | `techData`: нет листа «Формы», «Машины», «Категории» или листа артикулов, или на листе нет обязательного столбца — названо в сообщении |
 | `CATALOG_READ_FAILED` | лист не найден, нет доступа или другая ошибка чтения |
 | `INVALID_ORDER_NUMBER` | `deleteOrder`, `rebuildLayouts`: номер не начинается с `FB-` и цифр |
@@ -468,7 +468,9 @@ Content-Type: text/plain;charset=UTF-8
   "categories": [{ "id": "27", "size": "80 х 120", "color": "Текст с фоном", "roll": 1400, "lanes": 3, "material": "Термо Топ", "winding": 2 }],
   "forms": [{ "size": "80х120", "machine": "Nilpeter", "rapport": 238.125, "lanes": 3, "perForm": 6, "width": 255 }],
   "machines": [{ "name": "Nilpeter", "paints": ["Pantones", "698", "Черн."], "widthMin": 165, "widthMax": 260, "rapports": [234.95, 238.125, 254], "round": true }],
-  "articles": [{ "company": "Глобал Фуд", "sku": "10165", "category": "27", "machine": "Nilpeter", "print": "698" }] }
+  "articles": [{ "company": "Глобал Фуд", "sku": "10165", "category": "27", "machine": "Nilpeter", "print": "698", "layout": "ГФ_10165_3_80x120.jpg" }],
+  "layoutsChecked": true,
+  "printed": [{ "layout": "ГФ_10165_3_80x120.jpg", "orders": [] }, { "layout": "ГФ_19505_87x117.jpg", "orders": ["FB-0041", "FB-0043"] }] }
 ```
 
 Столбцы листов «Формы» и «Машины» ищутся по заголовкам в строке 1: их можно переставлять. Строка без значения в первом столбце описания пропускается. Числа приходят числами, «247,65» тоже; пустое — `null`.
@@ -476,5 +478,17 @@ Content-Type: text/plain;charset=UTF-8
 - `categories` — лист «Категории», строки с номером категории в A: `size` — B, `color` — C, `roll` — F «Кол-во в роле», `lanes` — G «Кол-во ручьёв», `material` и `winding` — столбцы «Материал» и «Намотка» (по заголовку; нет столбца — `""` и `null`).
 - `forms` — лист «Формы» в его порядке: «Размер» (меньшая сторона первой; обратный порядок — разворот), «Машина», «Рапорт, мм», «Кол-во рядов», «Кол-во на форме», «Ширина материала, мм».
 - `machines` — лист «Машины» в его порядке: «Машина» и необязательные «Краски» (через запятую), «Ширина материала от, мм», «Ширина материала до, мм», «Валы, мм» (через «;»), «Круглые» («да» — `true`, «нет» — `false`, иначе `null`).
-- `articles` — все строки с артикулом на листах артикулов обеих компаний: `category` — колонка A, `machine` и `print` — столбцы «Машина» и «Печать» по заголовку в строке 2 (нет столбца — `""`); `company` — название компании.
+- `articles` — все строки с артикулом на листах артикулов обеих компаний: `category` — колонка A, `machine` и `print` — столбцы «Машина» и «Печать» по заголовку в строке 2 (нет столбца — `""`); `company` — название компании. `layout` — файл макета тем же правилом, что при сборке папки заявки: колонка H или единственный файл с артикулом в имени; не найден — `""`.
+- `layoutsChecked` — `false`, если Яндекс Диск не настроен или не ответил: тогда `layout` — просто значение колонки H.
+- `printed` — лист «Напечатано»: `layout` — A «Макет», `orders` — D «Заявки» через «, »; у строк «История технолога» — `[]`. Нет листа — `[]`.
 - Ошибки: `ADMIN_REQUIRED`, `TECH_READ_FAILED`.
+
+## Напечатанные макеты
+
+Только администратор. После скачивания техтаблицы сайт отмечает её новые макеты, чтобы в следующих заявках они были «Повтор».
+
+`{ "action": "markPrinted", "password": "…", "orders": ["FB-0041", "FB-0043"], "items": [{ "company": "Глобал Фуд", "sku": "19999", "layout": "ГФ_19999_80x120.jpg" }] }` → `{ "ok": true, "added": 1 }`.
+
+- Лист «Напечатано»: A «Макет», B «Компания», C «Артикул», D «Заявки» (номера через «, » или «История технолога»), E «Дата» (ДД.ММ.ГГГГ). Нет листа — создаётся с этой шапкой.
+- Пишутся только макеты, у которых ещё нет строки с этим же набором заявок; `added` — сколько строк дописано. Пункты без `layout` пропускаются, не больше 300.
+- Ошибки: `ADMIN_REQUIRED`; `PRINTED_INVALID` — нет заявок или макетов; `PRINTED_SAVE_FAILED` — таблица занята или не записалась.

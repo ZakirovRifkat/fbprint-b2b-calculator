@@ -75,9 +75,9 @@ const articleKey = (company, sku) => `${String(company ?? '').trim()}\u0000${Str
 // Артикулы каталога → Map «компания + артикул» → { category, machine, print }. Повтор артикула — берётся первый.
 export function techArticles(articles = []) {
   const map = new Map();
-  articles.forEach(({ company, sku, category, machine, print }) => {
+  articles.forEach(({ company, sku, category, machine, print, layout }) => {
     const key = articleKey(company, sku);
-    if (!map.has(key)) map.set(key, { category: label(category), machine: label(machine), print: label(print) });
+    if (!map.has(key)) map.set(key, { category: label(category), machine: label(machine), print: label(print), layout: label(layout) });
   });
   return map;
 }
@@ -118,7 +118,7 @@ export function groupTechLines(lines, { forms = [], categories = new Map(), arti
     const item = {
       company: label(line.company), sku: label(line.sku), name: String(line.name ?? ''), quantity,
       inCatalog: Boolean(own), category: category?.id ?? '', size, sizeKey: sizeId,
-      machine, articleMachine: machine, print: own?.print ?? '', color: category?.color ?? '',
+      machine, articleMachine: machine, print: own?.print ?? '', layout: own?.layout ?? '', color: category?.color ?? '',
       roll: category?.roll ?? null, lanes: category?.lanes ?? null,
       material: category?.material ?? '', winding: category?.winding ?? null,
       normal, rotated, form: normal, turned: false
@@ -273,6 +273,8 @@ export function techIssues(model) {
     sizeCandidates,
     unknownSizes: model.groups.filter(group => group.block.unknown).map(group => group.block.size),
     noPrint: pick(row => row.inCatalog && row.machine && !row.print),
+    // Файла макета нет — «Новый/Повтор» не определить.
+    noLayout: pick(row => row.inCatalog && !row.layout),
     paintMismatch: unique(rows
       .filter(row => row.machine && row.print && model.machines.get(row.machine)?.paints.length && !model.machines.get(row.machine).paints.includes(row.print))
       .map(row => `${row.sku} (${row.print} на ${row.machine})`)),
@@ -291,13 +293,42 @@ export function techIssues(model) {
   };
 }
 
-// Модель техтаблицы для страницы и файла.
-export function techModel(lines, tech = {}) {
+// Номер заявки без даты: «FB-0041 от 07.11.2026» → «FB-0041».
+export const orderNumber = value => String(value ?? '').split(' от ')[0].trim();
+
+// «Новый» или «Повтор» для файла макета. Повтор — макет уже печатался: он на листе «Напечатано» из истории
+// технолога или из техтаблицы по другим заявкам. Запись только по этим же заявкам (скачали ту же техтаблицу
+// ещё раз) повтором не считается. Файла макета нет — '' (в файле «Повтор/Новый?», решит технолог).
+// printed — [{ layout, orders }] из techData, orders — заявки этой техтаблицы.
+export function printedStatus(layout, printed = [], orders = []) {
+  const key = String(layout ?? '').trim().toLowerCase().replace(/ё/g, 'е');
+  if (!key) return '';
+  const current = new Set(orders.map(orderNumber));
+  const earlier = printed.some(item => String(item.layout ?? '').trim().toLowerCase().replace(/ё/g, 'е') === key
+    && (!item.orders?.length || item.orders.some(number => !current.has(orderNumber(number)))));
+  return earlier ? REPEAT : NEW;
+}
+
+const REPEAT = 'Повтор';
+const NEW = 'Новый';
+
+// Модель техтаблицы для страницы и файла. orders — номера заявок этой техтаблицы: по ним «Новый/Повтор».
+export function techModel(lines, tech = {}, { orders = [] } = {}) {
   const forms = techForms(tech);
   const machines = techMachines(tech);
   const groups = groupTechLines(lines, { forms, categories: techCategories(tech), articles: techArticles(tech.articles) });
-  const model = { tech, forms, machines, groups };
+  groups.forEach(group => group.rows.forEach(row => { row.repeat = printedStatus(row.layout, tech.printed, orders); }));
+  const model = { tech, forms, machines, groups, orders: orders.map(orderNumber), layoutsChecked: tech.layoutsChecked !== false };
   return Object.assign(model, techIssues(model));
+}
+
+// Новые макеты модели — для отметки на листе «Напечатано» после скачивания: [{ company, sku, layout }].
+export function newLayouts(model) {
+  const seen = new Set();
+  return model.groups.flatMap(group => group.rows)
+    .filter(row => row.repeat === NEW && row.layout)
+    .filter(row => !seen.has(row.layout) && seen.add(row.layout))
+    .map(row => ({ company: row.company, sku: row.sku, layout: row.layout }));
 }
 
 // Машины строк модели для фильтра: в порядке листа «Машины», остальные — по алфавиту; '' — машина не указана.
@@ -568,7 +599,7 @@ function writeItem(sheet, rowNumber, block, item) {
   set('B', item.sku);
   set('C', item.name);
   set('D', item.quantity);
-  set('E', NEW_OR_REPEAT);
+  set('E', item.repeat || NEW_OR_REPEAT);
   set('F', name || COLOR_DEFAULT);
   set('G', item.print || COLOR_DEFAULT);
   // Размер — как у формы строки: у разворота стороны в обратном порядке («80х70»), как в шаблоне технолога.

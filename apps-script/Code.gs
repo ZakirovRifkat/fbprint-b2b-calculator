@@ -170,6 +170,7 @@ function doPost(e) {
   if (order.action === 'saveCategory') return json(saveCategoryReply(order, role));
   if (order.action === 'deleteCategory') return json(deleteCategoryReply(order, role));
   if (order.action === 'techData') return json(techDataReply(role));
+  if (order.action === 'markPrinted') return json(markPrintedReply(order, role));
   try {
     if (order.action !== 'order') {
       return json({ error: { code: 'UNKNOWN_ACTION', message: 'Неизвестное действие' } });
@@ -2735,7 +2736,9 @@ function techArticles(spreadsheet) {
         sku,
         category: text(row[0] ?? ''),
         machine: columns.machine < 0 ? '' : text(row[columns.machine] ?? ''),
-        print: columns.print < 0 ? '' : text(row[columns.print] ?? '')
+        print: columns.print < 0 ? '' : text(row[columns.print] ?? ''),
+        // Колонка H «Макет»; файл по правилу подставляет readTechData.
+        layout: text(row[LAYOUT_COLUMN - 1] ?? '')
       });
     });
   });
@@ -2765,8 +2768,98 @@ function readTechData() {
       rapports: text(row.rapports).split(';').map(techNumber).filter(value => value !== null),
       round: answer(row.round)
     })),
-    articles: techArticles(spreadsheet)
+    ...techLayouts(techArticles(spreadsheet)),
+    printed: readPrinted(spreadsheet)
   };
+}
+
+// Файл макета каждого артикула — тем же правилом, что при сборке папки заявки (resolveLayout): H или файл
+// с артикулом в имени. Диск не настроен или не ответил — остаётся значение H, layoutsChecked: false.
+function techLayouts(articles) {
+  const config = layoutsConfig();
+  let files = null;
+  if (config.token && !config.error) {
+    try {
+      files = listLayoutFiles(config.root, config.ordersRoot);
+    } catch (error) {
+      console.warn(`Макеты для техтаблицы не прочитаны: ${error.message}`);
+    }
+  }
+  if (!files) return { articles, layoutsChecked: false };
+  return {
+    articles: articles.map(article => {
+      const found = resolveLayout(article.sku, article.layout, files);
+      return Object.assign({}, article, { layout: found.file ? found.file.name : '' });
+    }),
+    layoutsChecked: true
+  };
+}
+
+// ───── Напечатанные макеты ─────
+// Лист «Напечатано»: строка на макет, напечатанный хоть раз. A «Макет» — имя файла, B «Компания», C «Артикул»,
+// D «Заявки» — номера заявок техтаблицы через «, » или «История технолога», E «Дата». Макет на листе есть —
+// при следующих заказах он «Повтор», иначе «Новый». Строки дописывает сайт после скачивания техтаблицы.
+
+const PRINTED_SHEET = 'Напечатано';
+const PRINTED_HEADER = ['Макет', 'Компания', 'Артикул', 'Заявки', 'Дата'];
+const PRINTED_HISTORY = 'История технолога';
+
+// [{ layout, orders }]: orders — номера заявок; у записей из истории технолога — пустой список. Нет листа — [].
+function readPrinted(spreadsheet) {
+  const sheet = spreadsheet.getSheetByName(PRINTED_SHEET);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  return sheet.getRange(2, 1, sheet.getLastRow() - 1, 4).getValues()
+    .map(row => {
+      const orders = text(row[3] ?? '');
+      return {
+        layout: text(row[0] ?? ''),
+        orders: orders === PRINTED_HISTORY ? [] : orders.split(',').map(text).filter(Boolean)
+      };
+    })
+    .filter(item => item.layout);
+}
+
+// markPrinted: { orders: ['FB-0041', …], items: [{ company, sku, layout }] }. Дописывает макеты, которых ещё нет
+// на листе с этим же набором заявок. Нет листа — создаёт его. Только администратору.
+function markPrintedReply(request, role) {
+  if (role !== 'admin') return { error: ADMIN_REQUIRED };
+  const orders = (Array.isArray(request.orders) ? request.orders : []).map(number => field(number, 40)).filter(Boolean);
+  const items = (Array.isArray(request.items) ? request.items : []).slice(0, MAX_LINES)
+    .map(item => ({ company: field(item && item.company, 60), sku: field(item && item.sku, 30), layout: field(item && item.layout, 200) }))
+    .filter(item => item.layout);
+  if (!orders.length || !items.length) return articleError('PRINTED_INVALID', 'Нет заявок или макетов, которые нужно отметить');
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(30000);
+  } catch (error) {
+    return articleError('PRINTED_SAVE_FAILED', 'Таблица занята другим запросом. Попробуйте через минуту');
+  }
+  try {
+    const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+    let sheet = spreadsheet.getSheetByName(PRINTED_SHEET);
+    if (!sheet) {
+      sheet = spreadsheet.insertSheet(PRINTED_SHEET);
+      sheet.getRange(1, 1, 1, PRINTED_HEADER.length).setValues([PRINTED_HEADER]).setFontWeight('bold');
+      sheet.setFrozenRows(1);
+    }
+    const ordersText = orders.join(', ');
+    const known = new Set(readPrinted(spreadsheet).map(item => `${layoutKey(item.layout)}|${item.orders.join(', ')}`));
+    const day = Utilities.formatDate(new Date(), TIME_ZONE, 'dd.MM.yyyy');
+    const added = [];
+    items.forEach(item => {
+      const key = `${layoutKey(item.layout)}|${ordersText}`;
+      if (known.has(key)) return;
+      known.add(key);
+      added.push([item.layout, item.company, item.sku, ordersText, day]);
+    });
+    if (added.length) sheet.getRange(sheet.getLastRow() + 1, 1, added.length, PRINTED_HEADER.length).setNumberFormat('@').setValues(added);
+    return { ok: true, added: added.length };
+  } catch (error) {
+    console.error(error);
+    return articleError('PRINTED_SAVE_FAILED', `Не удалось отметить напечатанные макеты: ${error.message}`);
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function techDataReply(role) {

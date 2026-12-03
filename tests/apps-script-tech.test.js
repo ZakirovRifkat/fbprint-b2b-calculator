@@ -92,10 +92,40 @@ test('techData: «Машины» — краски через запятую, п�
 test('techData: артикулы с категорией, машиной и печатью; строка без артикула не берётся', () => {
   const reply = call(loadCodeGs({ sheets: sheets() }));
   assert.deepEqual(reply.articles, [
-    { company: 'Глобал Фуд', sku: '10165', category: '1', machine: 'Nilpeter', print: '698' },
-    { company: 'Глобал Фуд', sku: '10167', category: '2', machine: '', print: '' },
-    { company: 'Глобал Фуд', sku: '19743', category: '', machine: 'Gallus', print: 'CMYK' },
-    { company: 'Студия Вкуса', sku: '19018', category: '2', machine: 'Nilpeter', print: 'Черн.' }
+    { company: 'Глобал Фуд', sku: '10165', category: '1', machine: 'Nilpeter', print: '698', layout: '' },
+    { company: 'Глобал Фуд', sku: '10167', category: '2', machine: '', print: '', layout: '' },
+    { company: 'Глобал Фуд', sku: '19743', category: '', machine: 'Gallus', print: 'CMYK', layout: '' },
+    { company: 'Студия Вкуса', sku: '19018', category: '2', machine: 'Nilpeter', print: 'Черн.', layout: '' }
+  ]);
+  assert.deepEqual(reply.printed, []);
+});
+
+test('techData: файл макета по правилу сборки заявки; Диск не настроен — значение H, layoutsChecked: false', () => {
+  const reply = call(loadCodeGs({ sheets: sheets(), layouts: ['ГФ_10165_3_80x120.jpg', 'СВ_19018_80x120.jpg', 'ГФ_19743_1.jpg', 'ГФ_19743_2.jpg'] }));
+  assert.equal(reply.layoutsChecked, true);
+  assert.deepEqual(reply.articles.map(item => [item.sku, item.layout]), [['10165', 'ГФ_10165_3_80x120.jpg'], ['10167', ''], ['19743', ''], ['19018', 'СВ_19018_80x120.jpg']]);
+  const noDisk = call(loadCodeGs({ sheets: sheets(), props: { YANDEX_DISK_TOKEN: null } }));
+  assert.equal(noDisk.layoutsChecked, false);
+});
+
+test('markPrinted: дописывает макеты на лист «Напечатано», повтор с теми же заявками не пишет; techData их отдаёт', () => {
+  const h = loadCodeGs({ sheets: sheets() });
+  const mark = body => h.call({ action: 'markPrinted', password: ADMIN, ...body });
+  assert.equal(h.call({ action: 'markPrinted', password: CLIENT, orders: ['FB-0041'], items: [] }).error.code, 'ADMIN_REQUIRED');
+  assert.equal(mark({ orders: [], items: [{ layout: 'a.jpg' }] }).error.code, 'PRINTED_INVALID');
+  const item = { company: 'Глобал Фуд', sku: '10165', layout: 'ГФ_10165_3_80x120.jpg' };
+  assert.deepEqual(plain(mark({ orders: ['FB-0041', 'FB-0043'], items: [item] })), { ok: true, added: 1 });
+  assert.deepEqual(plain(mark({ orders: ['FB-0041', 'FB-0043'], items: [item] })), { ok: true, added: 0 });
+  assert.deepEqual(plain(mark({ orders: ['FB-0050'], items: [item, { company: 'Студия Вкуса', sku: '19018', layout: '' }] })), { ok: true, added: 1 });
+  const sheet = h.sheets['Напечатано'];
+  assert.deepEqual(plain(sheet.data[0]), ['Макет', 'Компания', 'Артикул', 'Заявки', 'Дата']);
+  assert.deepEqual(plain(sheet.data[1].slice(0, 4)), ['ГФ_10165_3_80x120.jpg', 'Глобал Фуд', '10165', 'FB-0041, FB-0043']);
+  // История технолога — без номеров заявок.
+  sheet.data.push(['ГФ_10167_80x120.jpg', 'Глобал Фуд', '10167', 'История технолога', '09.05.2026']);
+  assert.deepEqual(plain(call(h).printed), [
+    { layout: 'ГФ_10165_3_80x120.jpg', orders: ['FB-0041', 'FB-0043'] },
+    { layout: 'ГФ_10165_3_80x120.jpg', orders: ['FB-0050'] },
+    { layout: 'ГФ_10167_80x120.jpg', orders: [] }
   ]);
 });
 

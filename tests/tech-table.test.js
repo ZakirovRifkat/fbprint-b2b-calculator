@@ -93,7 +93,7 @@ test('techForms, techMachines, techCategories, techArticles: формы без �
   assert.deepEqual(machines.get('Gallus').paints, ['CMYK', 'CMYK+P', 'Pantones', '698', 'Черн.']);
   assert.equal(machines.get('Nilpeter').widthMax, 260);
   assert.deepEqual(techCategories(TECH).get('8'), { id: '8', size: '70 х 80', color: 'Цветная', roll: 2000, lanes: 2, material: 'п/гл', winding: 4 });
-  assert.deepEqual(techArticles(TECH.articles).get('Студия Вкуса\u000019018'), { category: '4', machine: 'Nilpeter', print: 'Черн.' });
+  assert.deepEqual(techArticles(TECH.articles).get('Студия Вкуса\u000019018'), { category: '4', machine: 'Nilpeter', print: 'Черн.', layout: '' });
 });
 
 test('groupTechLines: блоки в порядке «Форм», один артикул компании — одна строка, форма по размеру категории и машине', () => {
@@ -478,4 +478,43 @@ test('techErrorText: причина сервера, старый скрипт б
   assert.equal(techErrorText({ code: 'TECH_READ_FAILED', reason }), reason);
   assert.match(techErrorText({ code: 'UNKNOWN_ACTION', reason: 'Неизвестное действие' }), /обновить развёртывание/);
   assert.equal(techErrorText(new TypeError('Failed to fetch')), 'Не удалось загрузить данные техтаблицы. Попробуйте ещё раз');
+});
+
+test('Новый/Повтор: по файлу макета и листу «Напечатано»; та же техтаблица ещё раз — снова «Новый»', async () => {
+  const { newLayouts, printedStatus } = await import('../js/tech-table.js');
+  const printed = [
+    { layout: 'ГФ_10165_3_80x120.jpg', orders: [] },
+    { layout: 'ГФ_19505_87x117.jpg', orders: ['FB-0041', 'FB-0043'] }
+  ];
+  // История технолога — всегда повтор; регистр и «ё» не важны.
+  assert.equal(printedStatus('гф_10165_3_80X120.JPG', printed, ['FB-0050']), 'Повтор');
+  // Новая версия файла — новый макет.
+  assert.equal(printedStatus('ГФ_10165_4_80x120.jpg', printed, ['FB-0050']), 'Новый');
+  // Печатался по другим заявкам — повтор; только по этим же — новый (скачали ту же техтаблицу ещё раз).
+  assert.equal(printedStatus('ГФ_19505_87x117.jpg', printed, ['FB-0050 от 01.12.2026']), 'Повтор');
+  assert.equal(printedStatus('ГФ_19505_87x117.jpg', printed, ['FB-0041 от 07.11.2026', 'FB-0043']), 'Новый');
+  assert.equal(printedStatus('', printed, []), '');
+
+  const tech = {
+    ...TECH,
+    articles: TECH.articles.map(item => item.sku === '19505' ? { ...item, layout: 'ГФ_19505_87x117.jpg' } : item.sku === '19999' ? { ...item, layout: 'ГФ_19999_80x120.jpg' } : item),
+    printed
+  };
+  const lines = [line('19505', '87 х 117', 1000), line('19999', '80 х 120', 2000), line('12937', '80 х 120', 500)];
+  const model = techModel(lines, tech, { orders: ['FB-0050 от 01.12.2026'] });
+  const rows = Object.fromEntries(model.groups.flatMap(group => group.rows).map(row => [row.sku, row.repeat]));
+  assert.deepEqual(rows, { 19505: 'Повтор', 19999: 'Новый', 12937: '' });
+  assert.deepEqual(model.orders, ['FB-0050']);
+  assert.deepEqual(model.noLayout, ['12937']);
+  assert.deepEqual(newLayouts(model), [{ company: 'Глобал Фуд', sku: '19999', layout: 'ГФ_19999_80x120.jpg' }]);
+
+  // В файле E — «Новый»/«Повтор», без файла макета — «Повтор/Новый?».
+  const { book } = await buildTechWorkbook(lines, { model });
+  const values = [];
+  book.worksheets[0].eachRow(row => { if (['19505', '19999', '12937'].includes(row.getCell('B').value)) values.push([row.getCell('B').value, row.getCell('E').value]); });
+  assert.deepEqual(Object.fromEntries(values), { 19505: 'Повтор', 19999: 'Новый', 12937: 'Повтор/Новый?' });
+
+  const { techWarnings } = await import('../js/tech-page.js');
+  assert.ok(techWarnings({ noLayout: ['12937'] }).some(note => note.startsWith('У артикулов 12937 не найден файл макета')));
+  assert.ok(techWarnings({ layoutsChecked: false })[0].startsWith('Яндекс Диск не ответил'));
 });

@@ -360,6 +360,10 @@ button.article-preview:hover{background:var(--tint)}
 .tech-preview-table td[data-cell=sku]{white-space:nowrap;font-weight:var(--weight-bold)}
 .tech-preview-table td[data-cell=name]{min-width:180px;max-width:300px;line-height:var(--leading-snug)}
 .tech-preview-table td[data-cell=missing]{color:var(--warn);font-weight:var(--weight-bold)}
+.tech-preview-table td[data-cell=repeat]{white-space:nowrap;font-weight:var(--weight-bold)}
+.tech-preview-table td[data-cell=repeat][data-state=new]{color:var(--ink);background:#FFE5A0}
+.tech-preview-table td[data-cell=repeat][data-state=repeat]{color:var(--ink);background:#D4EDBC}
+.tech-preview-table td[data-cell=repeat][data-state=unknown]{color:var(--warn)}
 .tech-preview-table tr.tech-block th{padding:var(--space-3);border-top:var(--border);background:var(--paper-soft);text-align:left;vertical-align:middle;font-weight:var(--weight-bold)}
 .tech-preview-table tr.tech-block small{margin-left:var(--space-3);color:var(--warn);font-size:var(--text-xs);font-weight:var(--weight-regular)}
 .tech-preview-table tbody:first-of-type tr.tech-block th{border-top:0}

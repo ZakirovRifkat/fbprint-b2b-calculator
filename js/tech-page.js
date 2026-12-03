@@ -12,7 +12,7 @@ import { postAction, isAdmin } from './admin.js';
 import {
   blockTitle, buildTechWorkbook, filterTechModel, setTechMachine, setTechRotation, techBlockers, techFileName, techIssues,
   techMachineCounts, techMachineOptions,
-  techModel, techModelLines, techRowValues
+  newLayouts, techModel, techModelLines, techRowValues
 } from './tech-table.js';
 import { openTechTable } from './tech-dialog.js';
 
@@ -20,7 +20,7 @@ const COLOR_DEFAULT = 'Указать!';
 const decimal = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 });
 const meters = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const COLUMNS = [
-  ['Артикул'], ['Наименование'], ['Тираж', 'num'], ['Машина'], ['Разворот'], ['Печать'], ['Рапорт, мм', 'num'], ['Рядов', 'num'],
+  ['Артикул'], ['Наименование'], ['Тираж', 'num'], ['Новый/Повтор'], ['Машина'], ['Разворот'], ['Печать'], ['Рапорт, мм', 'num'], ['Рядов', 'num'],
   ['На форме', 'num'], ['Ширина, мм', 'num'], ['П/м', 'num'], ['Шт. в роле', 'num'], ['П/м в роле', 'num']
 ];
 
@@ -64,8 +64,10 @@ export function techErrors({ noArticle = [], noCategory = [], noMachine = [] } =
 // (с машинами, которые могли бы их печатать), нет «Печати», машина не печатает краску, неизвестная машина,
 // формы не сходятся с размером или машиной, ручьи категории против рядов формы, разные материалы в блоке,
 // нет шт. в роле, материала или намотки у категории, заявки без позиций. Файл при этом собирается.
-export function techWarnings({ noForm = [], unknownSizes = [], sizeCandidates = [], noPrint = [], paintMismatch = [], unknownMachine = [], formProblems = [], lanesMismatch = [], mixedMaterials = [], noRoll = [], noMaterial = [], noWinding = [] } = {}, empty = []) {
+export function techWarnings({ noForm = [], unknownSizes = [], sizeCandidates = [], noPrint = [], paintMismatch = [], unknownMachine = [], formProblems = [], lanesMismatch = [], mixedMaterials = [], noRoll = [], noMaterial = [], noWinding = [], noLayout = [], layoutsChecked = true } = {}, empty = []) {
   const notes = [];
+  if (!layoutsChecked) notes.push('Яндекс Диск не ответил: файлы макетов взяты только из колонки «Макет», у артикулов без неё «Новый/Повтор» не определён.');
+  if (noLayout.length) notes.push(`У артикулов ${noLayout.join(', ')} не найден файл макета: «Новый/Повтор» не определить, в файле — «Повтор/Новый?».`);
   if (noForm.length) notes.push(`Нет формы у машины артикула: ${noForm.join('; ')}. Параметры этих строк в файле пустые — добавьте форму на лист «Формы» или смените машину артикула.`);
   if (unknownSizes.length) {
     const candidates = new Map(sizeCandidates.map(item => [item.size, item.machines]));
@@ -151,6 +153,14 @@ function machineCell(row, index) {
   return td;
 }
 
+// Ячейка «Новый/Повтор»: метка, как в файле. Подсказка — какой файл макета проверялся.
+function repeatCell(row) {
+  const td = cell('td', row.repeat || 'Повтор/Новый?', 'repeat');
+  td.dataset.state = row.repeat === 'Повтор' ? 'repeat' : row.repeat === 'Новый' ? 'new' : 'unknown';
+  td.title = row.layout ? `Макет: ${row.layout}` : 'Файл макета не найден';
+  return td;
+}
+
 // Ячейка «Разворот»: галочка. Активна, только если у машины артикула есть разворот этой этикетки.
 function rotationCell(row, index) {
   const td = document.createElement('td');
@@ -184,6 +194,7 @@ function itemRow(group, row, index) {
     cell('td', row.sku, 'sku'),
     name,
     numberCell(row.quantity, integer),
+    repeatCell(row),
     machineCell(row, index),
     rotationCell(row, index),
     cell('td', row.print || COLOR_DEFAULT, row.print ? 'print' : 'missing'),
@@ -268,7 +279,7 @@ function renderTable() {
     const label = cell('td', 'Итого по блоку');
     label.colSpan = 2;
     const filler = cell('td', '');
-    filler.colSpan = 7;
+    filler.colSpan = 8;
     const tail = cell('td', '');
     tail.colSpan = 2;
     sum.append(label, numberCell(quantity, integer), filler, numberCell(rows.reduce((acc, item) => acc + item.meters, 0), meters), tail);
@@ -344,7 +355,7 @@ async function load(numbers) {
       throw new Error(techErrorText(error));
     }
     if (page !== current) return;
-    Object.assign(page, { status: 'ready', lines, empty, model: techModel(lines, tech), hidden: new Set() });
+    Object.assign(page, { status: 'ready', lines, empty, model: techModel(lines, tech, { orders: numbers }), hidden: new Set() });
   } catch (error) {
     if (page !== current) return;
     Object.assign(page, { status: 'error', error: `${error.message}.` });
@@ -408,8 +419,23 @@ async function download({ all = false } = {}) {
   } catch (error) {
     console.warn('Техтаблица не собрана:', error);
     toast('Не удалось собрать файл техтаблицы. Попробуйте ещё раз.', { persist: true });
-  } finally {
     setBusy(false);
+    return;
+  }
+  await markPrinted(model);
+  setBusy(false);
+}
+
+// Новые макеты скачанной техтаблицы — на лист «Напечатано» вместе с номерами заявок. В следующих заявках
+// они станут «Повтор»; эта же техтаблица, скачанная ещё раз, покажет их «Новый».
+async function markPrinted(model) {
+  const items = newLayouts(model);
+  if (!items.length) return;
+  try {
+    await postAction('markPrinted', { orders: model.orders, items }, 30000);
+  } catch (error) {
+    console.warn('Напечатанные макеты не отмечены:', error);
+    toast('Файл скачан, но новые макеты не отмечены на листе «Напечатано». В следующей техтаблице они снова будут «Новый».', { persist: true });
   }
 }
 
