@@ -16,6 +16,8 @@ import { downloadExcel } from './excel.js';
 import { hideToast, restartToastTimer, toast } from './toast.js';
 import { initConfirm } from './confirm.js';
 import { initCustomerEmail } from './customer-email.js';
+import { initTechTable } from './tech-dialog.js';
+import { initTechPage, isTechHash, loadTechPage } from './tech-page.js';
 import { initVersionCheck } from './version.js';
 
 // Раньше заявки хранились в браузере; теперь они в таблице, старую копию убираем.
@@ -250,16 +252,19 @@ showView();
 window.addEventListener('hashchange', () => {
   showView();
   window.scrollTo(0, 0);
-  const titles = { calc: '#page-title', orders: '#orders-title', articles: '#articles-title', categories: '#categories-title' };
+  const titles = { calc: '#page-title', orders: '#orders-title', articles: '#articles-title', categories: '#categories-title', tech: '#tech-title' };
   $(titles[currentView()]).focus({ preventScroll: true });
   if (location.hash === '#orders') loadOrders();
   if (location.hash === '#articles') loadArticles();
   if (location.hash === '#categories') loadCategories();
+  if (isTechHash()) loadTechPage();
 });
 initArticles({ onCatalogChange: loadData });
 initCategories({ onCatalogChange: loadData });
 initVersionCheck();
 initCustomerEmail();
+initTechTable();
+initTechPage();
 document.querySelectorAll('#orders-toolbar .orders-filter button').forEach(button => button.addEventListener('click', () => {
   state.ordersFilter = button.dataset.filter;
   renderOrders();

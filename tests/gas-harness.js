@@ -454,7 +454,7 @@ export function loadCodeGs(options = {}) {
           return builder;
         }
       }),
-      CopyPasteType: { PASTE_FORMAT: 'PASTE_FORMAT', PASTE_VALUES: 'PASTE_VALUES' },
+      CopyPasteType: { PASTE_FORMAT: 'PASTE_FORMAT', PASTE_VALUES: 'PASTE_VALUES', PASTE_DATA_VALIDATION: 'PASTE_DATA_VALIDATION' },
       newDataValidation: chain,
       newConditionalFormatRule: chain
     },

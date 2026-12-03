@@ -58,10 +58,58 @@ export function priceChanges(category, form) {
   return changes;
 }
 
-// Значения формы для правки: пустая кратность и «от» — значит, в таблице формула.
+// Номера намотки в списке формы.
+export const WINDINGS = [1, 2, 3, 4];
+
+// Значения поля key, уже записанные в категориях, без повторов, по алфавиту. Запасной список, если пиклиста нет.
+export function categoryValues(list, key) {
+  return [...new Set((Array.isArray(list) ? list : []).map(item => String(item[key] ?? '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ru'));
+}
+
+// Пункты выпадающего списка из пиклиста: пустой пункт, варианты, а значение из таблицы, которого в пиклисте нет, —
+// с пометкой, чтобы его не потерять молча. Пиклиста нет (старый скрипт или нет листа) — варианты из fallback.
+export function picklistOptions(picklist, current, fallback, placeholder) {
+  const values = Array.isArray(picklist) ? picklist : (Array.isArray(fallback) ? fallback : []);
+  const options = [{ value: '', label: placeholder }, ...values.map(value => ({ value, label: value }))];
+  if (current && !values.includes(current)) options.push({ value: current, label: `${current} — нет в списке «Пиклисты»` });
+  return options;
+}
+
+// Материал и намотка в таблице категорий: «Термо Топ · намотка 3». Пусто — «не указаны».
+export function productionText(category) {
+  const parts = [];
+  if (category?.material) parts.push(category.material);
+  if (category?.winding !== null && category?.winding !== undefined && category?.winding !== '') parts.push(`намотка ${category.winding}`);
+  return parts.length ? parts.join(' · ') : 'Материал и намотка не указаны';
+}
+
+// Поля, которые форма заполняет сама, пока их не поправили руками: кратность и сниженный тираж «от».
+export const AUTO_FIELDS = ['multiple', 'reducedFrom'];
+
+// Значение по формуле для поля формы, текстом: «8000». Не посчитать — пусто.
+export function formulaValue(form, key) {
+  const preview = categoryPreview(form);
+  const value = key === 'multiple' ? preview.multipleByFormula : preview.reducedFromByFormula;
+  return value === null ? '' : String(value);
+}
+
+// Поля для отправки: кратность и «от», равные формуле, уходят пустыми — в таблице остаётся формула.
+export function categorySaveFields(form) {
+  const fields = { ...form };
+  AUTO_FIELDS.forEach(key => {
+    const own = formNumber(fields[key]);
+    const byFormula = formNumber(formulaValue(form, key));
+    if (own !== null && byFormula !== null && Math.abs(own - byFormula) < 1e-9) fields[key] = '';
+  });
+  return fields;
+}
+
+// Значения формы для правки. Кратность и «от» показываются всегда, и посчитанные формулой тоже.
 export function categoryFormValues(category) {
   const value = item => (item === null || item === undefined ? '' : String(item).replace('.', ','));
   return {
+    material: category.material ?? '',
+    winding: value(category.winding),
     size: category.size,
     color: category.color,
     price: value(category.price),
@@ -69,8 +117,8 @@ export function categoryFormValues(category) {
     minimum: value(category.minimum),
     roll: value(category.roll),
     lanes: value(category.lanes),
-    multiple: category.multipleFormula ? '' : value(category.multiple),
-    reducedFrom: category.reducedFromFormula ? '' : value(category.reducedFrom)
+    multiple: value(category.multiple),
+    reducedFrom: value(category.reducedFrom)
   };
 }
 
@@ -103,6 +151,8 @@ export async function loadCategories({ force = false } = {}) {
       const payload = await categoryRowsRequest();
       view.list = Array.isArray(payload.categories) ? payload.categories : [];
       view.nextId = Number(payload.nextId) || 1;
+      // Варианты цветности и материала с листа «Пиклисты». Старый скрипт их не отдаёт.
+      view.picklists = payload.picklists && typeof payload.picklists === 'object' ? payload.picklists : {};
       view.loaded = true;
     } catch (error) {
       console.warn('Категории не загружены:', error);
@@ -156,6 +206,12 @@ function categoryRow(category) {
   id.scope = 'row';
   const name = node('div', 'category-name');
   name.append(node('strong', '', category.size), node('span', '', category.color));
+  // Старый скрипт материал и намотку не отдаёт — тогда их не показываем.
+  if ('material' in category) {
+    const production = node('span', 'category-production', productionText(category));
+    if (!category.material || category.winding === null || category.winding === undefined) production.dataset.state = 'missing';
+    name.append(production);
+  }
   const reduced = category.reducedFrom === null
     ? node('span', 'category-muted', 'нет')
     : node('span', '', `${count(category.reducedFrom)}–${count(category.reducedTo)} шт. · ${price(category.reducedPrice)}`);
@@ -196,11 +252,40 @@ function formFields() {
   return Object.fromEntries(new FormData($('#category-form')).entries());
 }
 
-function renderPreview() {
-  const preview = categoryPreview(formFields());
+// Подсказка под кратностью и «от»: считается само или своё значение и что дала бы формула.
+export function autoFieldHint(form, key) {
+  const rule = key === 'multiple' ? 'в роле × ручьёв' : 'как «в роле»';
+  const byFormula = formNumber(formulaValue(form, key));
+  const own = formNumber(form[key]);
+  if (own === null || byFormula === null || Math.abs(own - byFormula) < 1e-9) return `Считается: ${rule}. Можно поменять`;
+  return `Своё значение. По формуле — ${count(byFormula)}. Очистите поле, чтобы вернуть`;
+}
+
+// Пока поле не правили руками, оно повторяет формулу: меняются «в роле» и «ручьёв» — меняется и оно.
+function fillAutoFields(event) {
+  const form = $('#category-form');
+  const name = event?.target?.name;
+  if (AUTO_FIELDS.includes(name)) {
+    // Ввели своё — поле больше не следует формуле; стёрли — снова следует.
+    form.elements[name].dataset.auto = form.elements[name].value.trim() ? '' : '1';
+    if (event.type === 'input') return;
+  }
+  const fields = formFields();
+  AUTO_FIELDS.forEach(key => {
+    const element = form.elements[key];
+    const value = formulaValue(fields, key);
+    // Формулу не посчитать (нет «в роле» или «ручьёв») — число из таблицы не стираем.
+    if (element.dataset.auto && value) element.value = value;
+  });
+}
+
+function renderPreview(event) {
+  fillAutoFields(event);
+  const fields = formFields();
+  const preview = categoryPreview(fields);
   $('#category-urgent').textContent = price(preview.urgent);
-  $('#category-multiple-hint').textContent = preview.multipleByFormula === null ? 'Пусто — в роле × ручьёв' : `Пусто — в роле × ручьёв = ${count(preview.multipleByFormula)}`;
-  $('#category-from-hint').textContent = preview.reducedFromByFormula === null ? 'Пусто — как «в роле»' : `Пусто — как «в роле» = ${count(preview.reducedFromByFormula)}`;
+  $('#category-multiple-hint').textContent = autoFieldHint(fields, 'multiple');
+  $('#category-from-hint').textContent = autoFieldHint(fields, 'reducedFrom');
   $('#category-reduced').textContent = preview.reducedFrom === null || preview.reducedTo === null
     ? '—'
     : `${count(preview.reducedFrom)}–${count(preview.reducedTo)} шт. · ${price(preview.reducedPrice)}`;
@@ -212,8 +297,27 @@ export function openCategoryForm(category = null) {
   form.reset();
   $('#category-form-title').textContent = category ? `Категория ${category.id}` : `Новая категория ${view.nextId}`;
   $('#category-form-error').hidden = true;
+  const fillSelect = (select, key, placeholder) => {
+    const options = picklistOptions(view.picklists?.[key], category?.[key] ?? '', categoryValues(view.list, key), placeholder);
+    select.replaceChildren(...options.map(item => new Option(item.label, item.value)));
+  };
+  fillSelect(form.elements.color, 'color', 'Выберите цветность');
+  fillSelect(form.elements.material, 'material', 'Выберите материал');
+  const winding = $('#category-winding');
+  const current = category?.winding === null || category?.winding === undefined ? '' : String(category.winding);
+  const windings = WINDINGS.map(String);
+  // Намотка из таблицы вне списка остаётся видна, чтобы её не потерять молча.
+  if (current && !windings.includes(current)) windings.push(current);
+  winding.replaceChildren(new Option('Выберите намотку', ''), ...windings.map(number => new Option(number, number)));
+  const production = view.list.some(item => 'material' in item);
+  [form.elements.material, winding].forEach(element => {
+    element.closest('label').hidden = !production;
+    element.disabled = !production;
+  });
   const values = category ? categoryFormValues(category) : {};
   Object.entries(values).forEach(([key, value]) => { form.elements[key].value = value; });
+  // В таблице формула (или категория новая) — поле считается само.
+  AUTO_FIELDS.forEach(key => { form.elements[key].dataset.auto = !category || category[`${key}Formula`] ? '1' : ''; });
   renderPreview();
   setBusy(false);
   $('#category-dialog').showModal();
@@ -244,7 +348,7 @@ async function submitCategoryForm(event) {
   error.hidden = true;
   setBusy(true);
   try {
-    const payload = { category: fields };
+    const payload = { category: categorySaveFields(fields) };
     if (editing) Object.assign(payload, { row: editing.row, id: editing.id });
     const reply = await saveCategoryRequest(payload);
     $('#category-dialog').close();
@@ -287,6 +391,8 @@ export function initCategories({ onCatalogChange } = {}) {
   $('#add-category').addEventListener('click', () => openCategoryForm());
   $('#category-form').addEventListener('submit', submitCategoryForm);
   $('#category-form').addEventListener('input', renderPreview);
+  // Стёрли кратность или «от» и ушли из поля — возвращается значение по формуле.
+  $('#category-form').addEventListener('change', event => { if (AUTO_FIELDS.includes(event.target.name)) renderPreview(event); });
   $('#category-cancel').addEventListener('click', () => $('#category-dialog').close());
   $('#close-category-dialog').addEventListener('click', () => $('#category-dialog').close());
   $('#category-dialog').addEventListener('cancel', event => {

@@ -6,6 +6,8 @@ import { apiUrl, loadData } from './load.js';
 import { renderDock } from './order.js';
 import { toast } from './toast.js';
 import { downloadSentOrderExcel } from './excel.js';
+import { refreshTechTable } from './tech-dialog.js';
+import { forgetTechPage, isTechHash, loadTechPage } from './tech-page.js';
 import { refreshCustomerEmail } from './customer-email.js';
 import { confirmAction } from './confirm.js';
 import { forgetArticles, loadArticles } from './articles.js';
@@ -113,6 +115,7 @@ export function renderOrders(list = state.ordersList) {
   $('#orders-count').textContent = list.length;
   $('#orders-count').hidden = !list.length;
   refreshCustomerEmail();
+  refreshTechTable();
 }
 
 // Метка в шапке и предупреждение о Диске видны только администратору.
@@ -121,17 +124,25 @@ function renderAdminChrome() {
   $('#admin-badge').hidden = !admin;
   $('#customer-email').hidden = !admin;
   if (!admin && $('#customer-email-dialog').open) $('#customer-email-dialog').close();
+  $('#tech-table').hidden = !admin;
+  if (!admin && $('#tech-table-dialog').open) $('#tech-table-dialog').close();
   // Вкладка «Артикулы» — только у администратора. Открыта, а роль клиентская — показываем расчёт.
   $('#articles-tab').hidden = !admin;
   $('#categories-tab').hidden = !admin;
   if (!admin) {
     forgetArticles();
     forgetCategories();
+    forgetTechPage();
   }
   if (location.hash === '#articles' || location.hash === '#categories') {
     showView();
     loadArticles();
     loadCategories();
+  }
+  // Страница техтаблицы открыта по ссылке или после входа: роль стала известна — показываем и загружаем.
+  if (isTechHash()) {
+    showView();
+    loadTechPage();
   }
   $('#orders-admin-alert').textContent = admin ? state.ordersAlert : '';
   $('#orders-admin-alert').hidden = !admin || !state.ordersAlert;
@@ -485,10 +496,11 @@ export function currentView() {
   if (location.hash === '#orders') return 'orders';
   if (location.hash === '#articles' && isAdmin()) return 'articles';
   if (location.hash === '#categories' && isAdmin()) return 'categories';
+  if (isTechHash() && isAdmin()) return 'tech';
   return 'calc';
 }
 
-const VIEW_TITLES = { calc: 'FB-print — Расчёт стоимости', orders: 'FB-print — Заявки', articles: 'FB-print — Артикулы', categories: 'FB-print — Категории' };
+const VIEW_TITLES = { calc: 'FB-print — Расчёт стоимости', orders: 'FB-print — Заявки', articles: 'FB-print — Артикулы', categories: 'FB-print — Категории', tech: 'FB-print — Техтаблица' };
 
 export function showView() {
   const view = currentView();
@@ -496,8 +508,11 @@ export function showView() {
   $('#orders-view').hidden = view !== 'orders';
   $('#articles-view').hidden = view !== 'articles';
   $('#categories-view').hidden = view !== 'categories';
+  $('#tech-view').hidden = view !== 'tech';
+  // Техтаблица открывается из «Заявок», поэтому в шапке отмечена эта вкладка.
+  const tabView = view === 'tech' ? 'orders' : view;
   document.querySelectorAll('.view-tabs a').forEach(tab => {
-    if (tab.dataset.view === view) tab.setAttribute('aria-current', 'page');
+    if (tab.dataset.view === tabView) tab.setAttribute('aria-current', 'page');
     else tab.removeAttribute('aria-current');
   });
   document.title = VIEW_TITLES[view];

@@ -81,7 +81,7 @@ export const deleteArticleRequest = fields => postAction('deleteArticle', fields
 // Поля формы артикула → тело запроса saveArticle. original — артикул, который правят (null — новый).
 export function articleSavePayload(form, original = null) {
   const article = {};
-  ['category', 'sku', 'size', 'color', 'name', 'layout'].forEach(key => {
+  ['category', 'sku', 'size', 'color', 'name', 'layout', 'machine', 'print'].forEach(key => {
     article[key] = String(form[key] ?? '').trim();
   });
   const payload = { company: original?.companyId ?? String(form.company ?? ''), article };
@@ -90,6 +90,28 @@ export function articleSavePayload(form, original = null) {
     payload.originalSku = original.sku;
   }
   return payload;
+}
+
+// Пункты списка «Печать»: краски машины в порядке листа «Машины», только те, что есть в пиклисте «Печать»
+// (prints; null — пиклиста нет, берутся все краски машины). Текущая печать артикула, которой у машины нет
+// или нет в пиклисте, остаётся в списке с пометкой — чтобы её не потерять молча. Машина не выбрана — только пустой пункт.
+export function printOptions(machines, machineName, current = '', prints = null) {
+  const machine = (Array.isArray(machines) ? machines : []).find(item => item.name === machineName);
+  const known = Array.isArray(prints) ? prints : null;
+  const paints = (machine ? machine.paints : []).filter(paint => !known || known.includes(paint));
+  const options = [{ value: '', label: machine ? 'Выберите печать' : 'Сначала выберите машину' }];
+  paints.forEach(paint => options.push({ value: paint, label: paint }));
+  if (current && !paints.includes(current)) {
+    const why = known && !known.includes(current) ? 'нет в списке «Пиклисты»' : machine ? `${machine.name} не печатает` : '';
+    options.push({ value: current, label: why ? `${current} — ${why}` : current });
+  }
+  return options;
+}
+
+// Машина и печать на карточке: «Gallus · CMYK». Пусто — подсказка, что их нужно указать.
+export function machineText(article) {
+  const parts = [article?.machine, article?.print].map(value => String(value ?? '').trim()).filter(Boolean);
+  return parts.length ? parts.join(' · ') : 'Машина и печать не указаны';
 }
 
 // Размер категории в записи листа артикулов: «80 × 120» → «80 х 120».
@@ -126,6 +148,10 @@ export async function loadArticles({ force = false } = {}) {
       view.companies = Array.isArray(payload.companies) ? payload.companies : [];
       view.files = Number(payload.files) || 0;
       view.fileNames = Array.isArray(payload.fileNames) ? payload.fileNames : [];
+      // Старый скрипт машин не отдаёт: тогда полей «Машина» и «Печать» в форме нет.
+      view.machines = Array.isArray(payload.machines) ? payload.machines : [];
+      // Пиклист «Печать» с листа «Пиклисты». Нет — печать выбирается из красок машины.
+      view.prints = Array.isArray(payload.picklists?.print) ? payload.picklists.print : null;
       view.loaded = true;
       view.loadedAt = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
       // Превью могли поменяться на Диске — после обновления списка запрашиваем их заново.
@@ -241,6 +267,11 @@ function articleCard(article) {
   const head = node('p', 'article-head');
   head.append(node('strong', '', article.sku), node('span', '', [companyName(article.companyId), article.size].filter(Boolean).join(' · ')));
   body.append(head, node('h2', 'article-name', article.name || 'Без названия'));
+  if (view.machines?.length) {
+    const machine = node('p', 'article-machine', machineText(article));
+    if (!article.machine || !article.print) machine.dataset.state = 'missing';
+    body.append(machine);
+  }
   if (ok) {
     const link = node('a', 'article-file', article.layout);
     link.href = article.url;
@@ -437,9 +468,18 @@ function initViewer() {
 // так номера строк и макеты на экране всегда совпадают с таблицей.
 let editing = null; // артикул, который правят; null — новый
 
+// Размер и цветность артикула — из выбранной категории; поля только для чтения. Категории нет в каталоге —
+// остаётся то, что записано у артикула.
+function fillFromCategory(fallback = {}) {
+  const form = $('#article-form');
+  const category = (state.data.categories ?? []).find(item => item.id === form.elements.category.value);
+  form.elements.size.value = category ? sheetSize(category.size) : fallback.size ?? '';
+  form.elements.color.value = category ? category.color : fallback.color ?? '';
+}
+
 function fillCategorySelect(selected) {
   const select = $('#article-category');
-  const options = [new Option('Без категории', '')];
+  const options = [new Option('Выберите категорию', '')];
   (state.data.categories ?? []).forEach(category => {
     options.push(new Option(`${category.id} · ${category.size} · ${category.color}`, category.id));
   });
@@ -451,6 +491,35 @@ function fillCategorySelect(selected) {
 
 function fillLayoutOptions() {
   $('#article-layout-options').replaceChildren(...(view.fileNames ?? []).map(name => new Option(name)));
+}
+
+// Список машин; машина из таблицы, которой нет на листе «Машины», остаётся видна с пометкой.
+function fillMachineSelect(selected) {
+  const machines = view.machines ?? [];
+  const options = [new Option('Выберите машину', '')];
+  machines.forEach(machine => options.push(new Option(machine.name, machine.name)));
+  if (selected && !machines.some(machine => machine.name === selected)) options.push(new Option(`${selected} — нет на листе «Машины»`, selected));
+  $('#article-machine').replaceChildren(...options);
+  $('#article-machine').value = selected ?? '';
+}
+
+function fillPrintSelect(selected) {
+  const select = $('#article-print');
+  const options = printOptions(view.machines, $('#article-machine').value, selected, view.prints);
+  select.replaceChildren(...options.map(item => new Option(item.label, item.value)));
+  select.value = options.some(item => item.value === selected) ? selected : '';
+}
+
+// Поля машины и печати есть, только если скрипт отдал список машин.
+function machineFieldsShown() {
+  const shown = Boolean(view.machines?.length);
+  $('#article-machine-field').hidden = !shown;
+  $('#article-print-field').hidden = !shown;
+  $('#article-machine').required = shown;
+  $('#article-print').required = shown;
+  $('#article-machine').disabled = !shown;
+  $('#article-print').disabled = !shown;
+  return shown;
 }
 
 export function openArticleForm(article = null) {
@@ -479,10 +548,13 @@ export function openArticleForm(article = null) {
   }
   fillCategorySelect(article?.category ?? '');
   fillLayoutOptions();
+  if (machineFieldsShown()) {
+    fillMachineSelect(article?.machine ?? '');
+    fillPrintSelect(article?.print ?? '');
+  }
   form.elements.sku.value = article?.sku ?? '';
   form.elements.name.value = article?.name ?? '';
-  form.elements.size.value = article?.size ?? '';
-  form.elements.color.value = article?.color ?? '';
+  fillFromCategory({ size: article?.size ?? '', color: article?.color ?? '' });
   // В поле — имя из колонки «Макет», а если она пуста — файл, который нашёлся по артикулу.
   // После сохранения это имя запишется в колонку, как это делает fillLayoutColumn.
   form.elements.layout.value = article?.layoutCell || article?.layout || '';
@@ -505,10 +577,27 @@ function formValues() {
   return values;
 }
 
+// Чего не хватает в форме до отправки. Пусто — можно сохранять; остальное проверит скрипт.
+export function articleFormProblem(values, { machinesShown = false } = {}) {
+  if (!String(values.sku ?? '').trim()) return 'Укажите артикул';
+  if (!String(values.name ?? '').trim()) return 'Укажите наименование';
+  if (!String(values.category ?? '').trim()) return 'Укажите категорию: от неё зависят цена, размер и цветность';
+  if (machinesShown && !String(values.machine ?? '').trim()) return 'Укажите машину: без неё техтаблица по артикулу не соберётся';
+  if (machinesShown && !String(values.print ?? '').trim()) return 'Укажите печать';
+  return '';
+}
+
 async function submitArticleForm(event) {
   event.preventDefault();
-  const payload = articleSavePayload(formValues(), editing);
+  const values = formValues();
   const error = $('#article-form-error');
+  const problem = articleFormProblem(values, { machinesShown: Boolean(view.machines?.length) });
+  if (problem) {
+    error.textContent = problem;
+    error.hidden = false;
+    return;
+  }
+  const payload = articleSavePayload(values, editing);
   error.hidden = true;
   setFormBusy(true);
   try {
@@ -557,14 +646,10 @@ function initArticleForm(onCatalogChange) {
   $('#article-form').addEventListener('submit', submitArticleForm);
   $('#article-cancel').addEventListener('click', () => $('#article-dialog').close());
   $('#close-article-dialog').addEventListener('click', () => $('#article-dialog').close());
-  // Категория выбрана, а размер и цветность пусты — подставляем их из категории.
-  $('#article-category').addEventListener('change', event => {
-    const category = (state.data.categories ?? []).find(item => item.id === event.target.value);
-    const form = $('#article-form');
-    if (!category) return;
-    if (!form.elements.size.value.trim()) form.elements.size.value = sheetSize(category.size);
-    if (!form.elements.color.value.trim()) form.elements.color.value = category.color;
-  });
+  // Сменили категорию — размер и цветность сразу из неё.
+  $('#article-category').addEventListener('change', () => fillFromCategory());
+  // Сменили машину — список печати заново: только её краски; выбранная печать остаётся, если машина её печатает.
+  $('#article-machine').addEventListener('change', () => fillPrintSelect($('#article-print').value));
   // Пока идёт сохранение, Esc окно не закрывает.
   $('#article-dialog').addEventListener('cancel', event => {
     if ($('#article-submit').disabled) event.preventDefault();

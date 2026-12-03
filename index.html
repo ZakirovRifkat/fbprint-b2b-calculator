@@ -8,29 +8,32 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <!-- Версии файлов: node tools/stamp-version.mjs. Не правьте руками. -->
-  <meta name="app-version" content="e9a6313394">
+  <meta name="app-version" content="0b552f23f0">
   <link rel="stylesheet" href="tokens.css?v=deb5f92ab7">
-  <link rel="stylesheet" href="style.css?v=2024123023">
+  <link rel="stylesheet" href="style.css?v=c70be533a6">
   <script type="importmap">
   {
     "imports": {
       "./js/admin.js": "./js/admin.js?v=ac27d7a14a",
-      "./js/articles.js": "./js/articles.js?v=cbbd69b7da",
+      "./js/articles.js": "./js/articles.js?v=e74449e978",
       "./js/auth.js": "./js/auth.js?v=642eedc5f7",
       "./js/calculator.js": "./js/calculator.js?v=07f5331c34",
       "./js/catalog.js": "./js/catalog.js?v=2f269e5fe8",
-      "./js/categories.js": "./js/categories.js?v=7b4139aa07",
+      "./js/categories.js": "./js/categories.js?v=fb58d2e05a",
       "./js/confirm.js": "./js/confirm.js?v=eae6c4b86c",
       "./js/customer-email.js": "./js/customer-email.js?v=23868d8689",
-      "./js/excel.js": "./js/excel.js?v=488623b5df",
+      "./js/excel.js": "./js/excel.js?v=afb0565a91",
       "./js/format.js": "./js/format.js?v=1cbee78a2f",
       "./js/import.js": "./js/import.js?v=cfc2ae589f",
       "./js/load.js": "./js/load.js?v=b29ca97e3c",
       "./js/order.js": "./js/order.js?v=43bf628433",
-      "./js/orders.js": "./js/orders.js?v=5e8a22a3ad",
+      "./js/orders.js": "./js/orders.js?v=552630a115",
       "./js/pricing.js": "./js/pricing.js?v=8d98cefcd9",
       "./js/state.js": "./js/state.js?v=bae9cf03f1",
       "./js/submit.js": "./js/submit.js?v=90b030e5f3",
+      "./js/tech-dialog.js": "./js/tech-dialog.js?v=ee7111a06a",
+      "./js/tech-page.js": "./js/tech-page.js?v=14b54886a6",
+      "./js/tech-table.js": "./js/tech-table.js?v=dfe8d77ce5",
       "./js/toast.js": "./js/toast.js?v=61ea1dc139",
       "./js/version.js": "./js/version.js?v=050adb82fa"
     }
@@ -292,10 +295,17 @@
       <div class="articles-title-row">
         <h1 id="orders-title" tabindex="-1">Заявки</h1>
         <!-- Только для администратора. -->
-        <button class="primary-button add-article" id="customer-email" type="button" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4zM4 7l8 6 8-6"/></svg>
-          Создать письмо заказчику
-        </button>
+        <div class="orders-actions">
+          <!-- Техническая таблица для производства из нескольких заявок: выбор — в окне, как у письма. -->
+          <button class="tech-table-button" id="tech-table" type="button" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M4 15h16M10 10v9"/></svg>
+            Создать техтаблицу
+          </button>
+          <button class="primary-button add-article" id="customer-email" type="button" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4zM4 7l8 6 8-6"/></svg>
+            Создать письмо заказчику
+          </button>
+        </div>
       </div>
       <p>Все заявки, отправленные с калькулятора. Статус «Отгружено» ставит менеджер FB-print.</p>
     </div>
@@ -381,6 +391,33 @@
     </div>
   </main>
 
+  <!-- Страница «Техтаблица», только для администратора: #tech?orders=FB-0041,FB-0043. Открывается из окна
+       «Создать техтаблицу» на вкладке «Заявки»; машину строки можно сменить, файл скачивается отсюда. -->
+  <main class="orders-view tech-view" id="tech-view" aria-labelledby="tech-title" hidden>
+    <div class="orders-head">
+      <div class="articles-title-row">
+        <h1 id="tech-title" tabindex="-1">Техтаблица</h1>
+        <div class="orders-actions">
+          <button class="tech-table-button" id="tech-pick" type="button">Выбрать другие заявки</button>
+          <button class="primary-button add-article login-submit" id="tech-download" type="button" disabled>
+            <span class="button-spinner" aria-hidden="true"></span><span id="tech-download-label">Скачать техтаблицу</span>
+          </button>
+        </div>
+      </div>
+      <p id="tech-summary">Проверьте машины. У строки можно выбрать другую машину её блока: параметры, метры и рулоны пересчитаются. В файл попадут выбранные машины.</p>
+    </div>
+    <div class="tech-message tech-message--error tech-message--list" id="tech-problems" role="alert" hidden></div>
+    <div class="tech-message tech-message--warn" id="tech-warnings" role="status" hidden></div>
+    <div class="tech-message tech-message--error" id="tech-error" hidden>
+      <p id="tech-error-text" role="alert"></p>
+      <button class="text-button" id="tech-retry" type="button">Повторить</button>
+    </div>
+    <div class="tech-loading" id="tech-loading" aria-hidden="true" hidden></div>
+    <div class="tech-table-wrap" id="tech-table-wrap" hidden>
+      <table class="tech-preview-table" id="tech-grid" aria-labelledby="tech-title"></table>
+    </div>
+  </main>
+
   <!-- Добавление и изменение категории. Срочная цена и сниженный тираж считаются формулами таблицы. -->
   <dialog id="category-dialog" class="article-dialog" aria-labelledby="category-form-title">
     <form id="category-form" novalidate>
@@ -392,7 +429,7 @@
             <input name="size" required maxlength="60" autocomplete="off" placeholder="80 х 120">
           </label>
           <label class="article-field">Цветность
-            <input name="color" required maxlength="60" autocomplete="off" placeholder="Цветная">
+            <select name="color" required></select>
           </label>
           <label class="article-field">Стоимость, ₽ за шт.
             <input name="price" required inputmode="decimal" autocomplete="off" placeholder="1,13">
@@ -409,23 +446,31 @@
             <input name="minimum" required inputmode="numeric" autocomplete="off" placeholder="4000">
           </label>
           <label class="article-field">Кол-во в роле
-            <input name="roll" inputmode="numeric" autocomplete="off">
+            <input name="roll" required inputmode="numeric" autocomplete="off">
           </label>
           <label class="article-field">Кол-во ручьёв
-            <input name="lanes" inputmode="numeric" autocomplete="off">
+            <input name="lanes" required inputmode="numeric" autocomplete="off">
           </label>
           <label class="article-field">Кратность
             <input name="multiple" inputmode="numeric" autocomplete="off">
-            <small id="category-multiple-hint">Пусто — в роле × ручьёв</small>
+            <small id="category-multiple-hint">Считается: в роле × ручьёв. Можно поменять</small>
           </label>
           <label class="article-field">Сниженный тираж от
             <input name="reducedFrom" inputmode="numeric" autocomplete="off">
-            <small id="category-from-hint">Пусто — как «в роле»</small>
+            <small id="category-from-hint">Считается: как «в роле». Можно поменять</small>
           </label>
           <div class="article-field category-derived">Сниженный тираж
             <output id="category-reduced">—</output>
             <small>«До» — минимальный тираж минус один, цена — стоимость × 1,35. Считается в таблице</small>
           </div>
+          <label class="article-field">Материал
+            <select name="material" required></select>
+            <small>Для техтаблицы. Клиенты его не видят.</small>
+          </label>
+          <label class="article-field">Намотка
+            <select name="winding" id="category-winding" required></select>
+            <small>Вариант намотки рулона, для техтаблицы.</small>
+          </label>
         </div>
         <p class="dialog-error" id="category-form-error" role="alert" hidden></p>
         <div class="dialog-actions">
@@ -453,17 +498,27 @@
             <input name="sku" required maxlength="30" autocomplete="off" inputmode="numeric" placeholder="19750">
           </label>
           <label class="article-field">Категория
-            <select name="category" id="article-category"></select>
-            <small>Без категории артикул не виден в калькуляторе.</small>
+            <select name="category" id="article-category" required></select>
+            <small>Задаёт цену, размер и цветность.</small>
           </label>
           <label class="article-field article-field--wide">Наименование
             <textarea name="name" required maxlength="300" rows="3"></textarea>
           </label>
           <label class="article-field">Размер этикетки
-            <input name="size" maxlength="60" autocomplete="off" placeholder="80 х 120">
+            <input name="size" readonly tabindex="-1" placeholder="Из категории">
+            <small>Из категории.</small>
           </label>
           <label class="article-field">Цветность
-            <input name="color" maxlength="60" autocomplete="off" placeholder="Цветная">
+            <input name="color" readonly tabindex="-1" placeholder="Из категории">
+            <small>Из категории.</small>
+          </label>
+          <label class="article-field" id="article-machine-field">Машина
+            <select name="machine" id="article-machine"></select>
+            <small>Обязательно: на ней печатают по умолчанию.</small>
+          </label>
+          <label class="article-field" id="article-print-field">Печать
+            <select name="print" id="article-print"></select>
+            <small id="article-print-hint">Краски выбранной машины.</small>
           </label>
           <label class="article-field article-field--wide">Макет
             <input name="layout" maxlength="200" autocomplete="off" list="article-layout-options" placeholder="Подберётся по артикулу">
@@ -584,6 +639,26 @@
     </form>
   </dialog>
 
+  <dialog id="tech-table-dialog" class="article-dialog" aria-labelledby="tech-table-title" aria-describedby="tech-table-note">
+    <form id="tech-table-form" novalidate>
+      <button class="dialog-close" id="close-tech-table" type="button" aria-label="Закрыть">×</button>
+      <div class="dialog-step" id="tech-table-pick">
+        <h2 id="tech-table-title">Техтаблица</h2>
+        <p class="email-note" id="tech-table-note">Отметьте заявки. Сайт откроет по ним техническую таблицу для производства на отдельной странице. Машина строки — из артикула, разворот включается галочкой, файл Excel скачивается там же. Параметры печати берутся с листа «Формы» каталога. Один артикул из нескольких заявок — одна строка с общим тиражом.</p>
+        <div class="email-orders-bar">
+          <span id="tech-table-count" aria-live="polite"></span>
+          <button class="text-button" id="tech-table-all" type="button"></button>
+        </div>
+        <ul class="email-orders" id="tech-table-list" aria-label="Заявки"></ul>
+        <p class="dialog-error" id="tech-table-error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button class="secondary-button" id="tech-table-cancel" type="button">Отмена</button>
+          <button class="primary-button primary-button--accent" id="tech-table-show" type="submit">Показать техтаблицу</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="confirm-dialog" class="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message">
     <form method="dialog">
       <div class="dialog-step">
@@ -629,6 +704,6 @@
     <button class="toast-close" id="toast-close" type="button" aria-label="Закрыть уведомление" hidden>×</button>
   </div>
   <script src="config.js?v=d8de7b46b9"></script>
-  <script type="module" src="js/main.js?v=f52f4a7721"></script>
+  <script type="module" src="js/main.js?v=906166ffd6"></script>
 </body>
 </html>

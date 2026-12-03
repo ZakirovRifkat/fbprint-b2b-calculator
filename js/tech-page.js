@@ -1,0 +1,327 @@
+// Страница «Техтаблица» — только у администратора. Адрес #tech?orders=FB-0041,FB-0043: заявки от старых к новым.
+// Сайт загружает позиции заявок и данные техтаблицы (действие techData: листы «Формы» и «Машины», категории
+// и артикулы) и показывает техтаблицу блоками. Машина строки — из артикула, форма — по размеру категории и машине.
+// Если у машины есть разворот этой этикетки, у строки активна галочка «Разворот»: параметры, метры и рулоны
+// пересчитываются. «Скачать техтаблицу» отдаёт файл (js/tech-table.js). В таблицу Google ничего не пишется.
+import { $, cell, integer, skeletonLine } from './format.js';
+import { toast } from './toast.js';
+import { orderLinesFor } from './orders.js';
+import { saveWorkbook } from './excel.js';
+import { postAction, isAdmin } from './admin.js';
+import { blockTitle, buildTechWorkbook, setTechRotation, techBlockers, techFileName, techIssues, techModel, techRowValues } from './tech-table.js';
+import { openTechTable } from './tech-dialog.js';
+
+const COLOR_DEFAULT = 'Указать!';
+const decimal = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 });
+const meters = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const COLUMNS = [
+  ['Артикул'], ['Наименование'], ['Тираж', 'num'], ['Машина'], ['Разворот'], ['Печать'], ['Рапорт, мм', 'num'], ['Рядов', 'num'],
+  ['На форме', 'num'], ['Ширина, мм', 'num'], ['П/м', 'num'], ['Шт. в роле', 'num'], ['П/м в роле', 'num']
+];
+
+// Что сейчас на странице: заявки, позиции, модель с выбранными машинами. Тот же адрес — та же модель,
+// поэтому выбор машин переживает уход на другую вкладку и возвращение.
+let page = null;
+let busy = false;
+
+// Адрес страницы по номерам заявок и обратно. Номер — как в списке заявок («FB-0041 от 07.11.2026»):
+// буквы, цифры, пробелы, точки и дефисы. Остальное отбрасывается.
+export function techHash(numbers) {
+  return `#tech?orders=${numbers.map(encodeURIComponent).join(',')}`;
+}
+
+export function techHashOrders(hash = location.hash) {
+  const match = String(hash).match(/^#tech(?:\?orders=([^&]*))?$/);
+  if (!match || !match[1]) return [];
+  return [...new Set(match[1].split(',').map(part => decodeURIComponent(part).trim()).filter(part => /^[\p{L}\d .-]+$/u.test(part)))];
+}
+
+export const isTechHash = (hash = location.hash) => /^#tech(\?|$)/.test(String(hash));
+
+// Текст ошибки загрузки данных техтаблицы. Сервер объяснил причину — его текст; старый скрипт без techData
+// отвечает UNKNOWN_ACTION; нет ответа — просьба повторить.
+export function techErrorText(error) {
+  if (error?.code === 'UNKNOWN_ACTION') return 'Сервер пока не отдаёт данные техтаблицы: нужно обновить развёртывание Apps Script';
+  if (error?.code && error.reason) return error.reason.replace(/\.$/, '');
+  return 'Не удалось загрузить данные техтаблицы. Попробуйте ещё раз';
+}
+
+// Ошибки над таблицей: без них по строке не собрать параметры печати, поэтому файл не скачивается.
+export function techErrors({ noArticle = [], noCategory = [], noMachine = [] } = {}) {
+  const notes = [];
+  if (noMachine.length) notes.push(`У артикулов ${noMachine.join(', ')} не указана машина. Укажите её на вкладке «Артикулы».`);
+  if (noCategory.length) notes.push(`У артикулов ${noCategory.join(', ')} нет категории или её нет на листе «Категории». Укажите её на вкладке «Артикулы».`);
+  if (noArticle.length) notes.push(`Артикулов ${noArticle.join(', ')} нет в каталоге: их удалили или сменили номер.`);
+  return notes;
+}
+
+// Предупреждения над таблицей — по строке на тему: у машины нет формы под размер, размеры без форм вовсе
+// (с машинами, которые могли бы их печатать), нет «Печати», машина не печатает краску, неизвестная машина,
+// формы не сходятся с размером или машиной, ручьи категории против рядов формы, разные материалы в блоке,
+// нет шт. в роле, материала или намотки у категории, заявки без позиций. Файл при этом собирается.
+export function techWarnings({ noForm = [], unknownSizes = [], sizeCandidates = [], noPrint = [], paintMismatch = [], unknownMachine = [], formProblems = [], lanesMismatch = [], mixedMaterials = [], noRoll = [], noMaterial = [], noWinding = [] } = {}, empty = []) {
+  const notes = [];
+  if (noForm.length) notes.push(`Нет формы у машины артикула: ${noForm.join('; ')}. Параметры этих строк в файле пустые — добавьте форму на лист «Формы» или смените машину артикула.`);
+  if (unknownSizes.length) {
+    const candidates = new Map(sizeCandidates.map(item => [item.size, item.machines]));
+    const sizes = unknownSizes.map(size => {
+      const list = candidates.get(size);
+      if (!list) return size;
+      if (!list.length) return `${size} — по пределам не подходит ни одна машина`;
+      return `${size} — по пределам ${list.length > 1 ? 'подходят' : 'подходит'} ${list.join(', ')}`;
+    });
+    notes.push(`Форм этих размеров нет ни на одной машине: ${sizes.join('; ')}. В файле они в конце листа.`);
+  }
+  if (noPrint.length) notes.push(`У артикулов ${noPrint.join(', ')} не заполнена «Печать»: в файле «Указать!».`);
+  if (paintMismatch.length) notes.push(`Машина не печатает краску артикула: ${paintMismatch.join(', ')}.`);
+  if (unknownMachine.length) notes.push(`Машины нет на листе «Машины»: ${unknownMachine.join(', ')}.`);
+  if (formProblems.length) notes.push(`Проверьте формы. ${formProblems.join('. ')}.`);
+  if (lanesMismatch.length) notes.push(`Ручьи категории не совпадают с рядами формы: ${lanesMismatch.join(', ')}. Кратность тиража посчитана под другое число рядов — рулоны могут выйти неполными.`);
+  if (mixedMaterials.length) notes.push(`В одном блоке разные материалы: ${mixedMaterials.join('; ')}. В итоге блока назван материал первой позиции.`);
+  if (noRoll.length) notes.push(`У категории артикулов ${noRoll.join(', ')} не заполнено «Кол-во в роле»: метры посчитаны, рулоны — нет.`);
+  if (noMaterial.length) notes.push(`У категории артикулов ${noMaterial.join(', ')} не заполнен «Материал»: в итоге блока назван «Термо Топ».`);
+  if (noWinding.length) notes.push(`У категории артикулов ${noWinding.join(', ')} не заполнена «Намотка»: в файле она пустая.`);
+  if (empty.length) notes.push(`Без позиций: ${empty.join(', ')}.`);
+  return notes;
+}
+
+function plural(count) {
+  const tail = count % 100;
+  if (tail >= 11 && tail <= 14) return 'заявкам';
+  if (count % 10 === 1) return 'заявке';
+  return 'заявкам';
+}
+
+const numberCell = (value, format = decimal) => cell('td', value === '' || value === null || value === undefined ? '' : format.format(value), 'num');
+
+// Почему у строки нет параметров печати — подсказка в ячейке «Машина».
+const ISSUE_TEXT = {
+  noArticle: 'Артикула нет в каталоге',
+  noCategory: 'Нет категории',
+  noMachine: 'Машина не указана',
+  noForm: 'Нет формы этого размера'
+};
+
+// Ячейка «Машина»: машина артикула. Не указана или у неё нет формы — подсветка и подсказка.
+function machineCell(row) {
+  const td = document.createElement('td');
+  td.dataset.cell = 'machine';
+  td.textContent = row.machine || '—';
+  if (row.issue) {
+    td.classList.add(row.issue === 'noForm' ? 'is-warning' : 'is-error');
+    td.title = ISSUE_TEXT[row.issue];
+    td.append(cell('small', ISSUE_TEXT[row.issue]));
+  }
+  return td;
+}
+
+// Ячейка «Разворот»: галочка. Активна, только если у машины артикула есть разворот этой этикетки.
+function rotationCell(row, index) {
+  const td = document.createElement('td');
+  td.dataset.cell = 'rotation';
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.dataset.key = index;
+  box.checked = row.turned;
+  box.disabled = busy || !row.rotated;
+  box.setAttribute('aria-label', row.rotated
+    ? `Разворот ${row.rotated.size} для артикула ${row.sku}`
+    : `Разворота нет для артикула ${row.sku}`);
+  box.title = row.rotated ? `Печатать разворотом: форма ${row.rotated.size}, ${row.machine}` : 'У этой машины нет разворота этой этикетки';
+  box.addEventListener('change', () => {
+    setTechRotation(row, box.checked);
+    Object.assign(page.model, techIssues(page.model));
+    render();
+    $('#tech-grid').querySelector(`input[data-key="${index}"]`)?.focus();
+  });
+  td.append(box);
+  return td;
+}
+
+function itemRow(group, row, index) {
+  const tr = document.createElement('tr');
+  const form = row.form;
+  const values = techRowValues(row.quantity, form?.params ?? null, form ? row.roll ?? null : null);
+  const [rapport, lanes, perForm, width] = form?.params ?? [];
+  const name = cell('td', row.name, 'name');
+  tr.append(
+    cell('td', row.sku, 'sku'),
+    name,
+    numberCell(row.quantity, integer),
+    machineCell(row),
+    rotationCell(row, index),
+    cell('td', row.print || COLOR_DEFAULT, row.print ? 'print' : 'missing'),
+    numberCell(rapport), numberCell(lanes), numberCell(perForm), numberCell(width),
+    numberCell(values.meters, meters),
+    cell('td', values.rollText, 'num'),
+    cell('td', values.rollMetersText, 'num')
+  );
+  return { tr, meters: Number(values.meters) || 0 };
+}
+
+// Таблица блок за блоком, как в файле.
+function renderTable() {
+  const table = $('#tech-grid');
+  const head = document.createElement('thead');
+  const headRow = document.createElement('tr');
+  headRow.append(...COLUMNS.map(([text, kind]) => {
+    const th = cell('th', text, kind);
+    th.scope = 'col';
+    return th;
+  }));
+  head.append(headRow);
+  let index = 0;
+  let total = 0;
+  const bodies = page.model.groups.map(group => {
+    const body = document.createElement('tbody');
+    const title = document.createElement('tr');
+    title.className = 'tech-block';
+    const th = document.createElement('th');
+    th.colSpan = COLUMNS.length;
+    th.scope = 'rowgroup';
+    th.textContent = `Этикетки ${group.block.unknown ? group.block.size : blockTitle(group.block)}`;
+    if (group.block.unknown) th.append(cell('small', 'нет формы: параметры заполнит технолог'));
+    title.append(th);
+    const rows = group.rows.map(row => itemRow(group, row, index++));
+    const quantity = group.rows.reduce((sum, row) => sum + row.quantity, 0);
+    total += quantity;
+    const sum = document.createElement('tr');
+    sum.className = 'tech-total';
+    const label = cell('td', 'Итого по блоку');
+    label.colSpan = 2;
+    const filler = cell('td', '');
+    filler.colSpan = 7;
+    const tail = cell('td', '');
+    tail.colSpan = 2;
+    sum.append(label, numberCell(quantity, integer), filler, numberCell(rows.reduce((acc, item) => acc + item.meters, 0), meters), tail);
+    body.append(title, ...rows.map(item => item.tr), sum);
+    return body;
+  });
+  const foot = document.createElement('tfoot');
+  const final = document.createElement('tr');
+  const label = cell('td', 'Общий тираж');
+  label.colSpan = 2;
+  const rest = cell('td', '');
+  rest.colSpan = COLUMNS.length - 3;
+  final.append(label, numberCell(total, integer), rest);
+  foot.append(final);
+  table.replaceChildren(head, ...bodies, foot);
+}
+
+// Состояние страницы: загрузка, ошибка, нет заявок или готовая таблица.
+function render() {
+  const status = page?.status ?? 'empty';
+  $('#tech-view').ariaBusy = String(status === 'loading');
+  const numbers = page?.numbers ?? [];
+  $('#tech-summary').textContent = numbers.length
+    ? `По ${plural(numbers.length)} ${numbers.map(number => number.split(' от ')[0].replace(/-/g, '‑')).join(', ')}. Машина — из артикула. Если у машины есть разворот этикетки, его можно включить галочкой: параметры, метры и рулоны пересчитаются.`
+    : 'Заявки не выбраны. Нажмите «Выбрать другие заявки» и отметьте нужные.';
+  $('#tech-loading').hidden = status !== 'loading';
+  if (status === 'loading' && !$('#tech-loading').childElementCount) {
+    $('#tech-loading').append(...Array.from({ length: 6 }, (_, index) => skeletonLine(index % 3 ? '' : 'short')));
+  }
+  $('#tech-error').hidden = status !== 'error';
+  $('#tech-error-text').textContent = status === 'error' ? page.error : '';
+  const ready = status === 'ready';
+  const errors = ready ? techErrors(page.model) : [];
+  $('#tech-problems').replaceChildren(...errors.map(note => cell('p', note)), ...(errors.length ? [cell('p', 'Пока это не исправлено, файл не скачать. После правки обновите страницу.')] : []));
+  $('#tech-problems').hidden = !errors.length;
+  const warnings = ready ? techWarnings(page.model, page.empty) : [];
+  $('#tech-warnings').replaceChildren(...warnings.map(note => cell('p', note)));
+  $('#tech-warnings').hidden = !warnings.length;
+  $('#tech-table-wrap').hidden = !ready;
+  $('#tech-download').disabled = busy || !ready || techBlockers(page.model).length > 0;
+  $('#tech-pick').disabled = busy;
+  if (ready) renderTable();
+  else $('#tech-grid').replaceChildren();
+}
+
+async function load(numbers) {
+  const key = numbers.join(',');
+  page = { key, numbers, status: 'loading' };
+  render();
+  const current = page;
+  try {
+    const lines = [];
+    const empty = [];
+    for (const number of numbers) {
+      let own;
+      try {
+        own = await orderLinesFor(number);
+      } catch (error) {
+        console.warn(`Позиции заявки ${number} не загружены:`, error);
+        throw new Error(`Не удалось загрузить позиции заявки ${number}. Попробуйте ещё раз`);
+      }
+      if (!own.length) empty.push(number);
+      lines.push(...own);
+    }
+    if (!lines.length) throw new Error('В выбранных заявках нет позиций: их отправили до того, как сайт начал их сохранять');
+    let tech;
+    try {
+      tech = await postAction('techData', {}, 30000);
+    } catch (error) {
+      console.warn('Данные техтаблицы не загружены:', error);
+      throw new Error(techErrorText(error));
+    }
+    if (page !== current) return;
+    Object.assign(page, { status: 'ready', lines, empty, model: techModel(lines, tech) });
+  } catch (error) {
+    if (page !== current) return;
+    Object.assign(page, { status: 'error', error: `${error.message}.` });
+  }
+  render();
+}
+
+// Открыта страница техтаблицы: те же заявки, что уже на странице, — ничего не загружаем заново.
+// Новые заявки или прошлая ошибка — загружаем. Вызывается при смене адреса и после входа.
+export function loadTechPage({ retry = false } = {}) {
+  if (!isTechHash() || !isAdmin()) return;
+  const numbers = techHashOrders();
+  if (!numbers.length) {
+    page = null;
+    render();
+    return;
+  }
+  // Таблица уже на странице: не перерисовываем, иначе фоновое обновление заявок сбросит открытый список машин.
+  const key = numbers.join(',');
+  if (page?.key === key && (page.status === 'loading' || (page.status === 'ready' && !retry))) return;
+  load(numbers);
+}
+
+// Роль сменилась на клиентскую или выход — страница забывает заявки и выбор машин.
+export function forgetTechPage() {
+  page = null;
+}
+
+function setBusy(value) {
+  busy = value;
+  $('#tech-download').ariaBusy = String(busy);
+  $('#tech-download-label').textContent = busy ? 'Готовим файл…' : 'Скачать техтаблицу';
+  $('#tech-download').disabled = busy || page?.status !== 'ready' || techBlockers(page.model).length > 0;
+  $('#tech-pick').disabled = busy;
+  $('#tech-grid').querySelectorAll('input[data-key]').forEach(box => {
+    const row = page?.model?.groups.flatMap(group => group.rows)[Number(box.dataset.key)];
+    box.disabled = busy || !row?.rotated;
+  });
+}
+
+async function download() {
+  if (busy || page?.status !== 'ready' || techBlockers(page.model).length) return;
+  setBusy(true);
+  try {
+    const { book } = await buildTechWorkbook(page.lines, { model: page.model });
+    await saveWorkbook(book, techFileName());
+    toast('Техтаблица скачана.');
+  } catch (error) {
+    console.warn('Техтаблица не собрана:', error);
+    toast('Не удалось собрать файл техтаблицы. Попробуйте ещё раз.', { persist: true });
+  } finally {
+    setBusy(false);
+  }
+}
+
+export function initTechPage() {
+  $('#tech-download').addEventListener('click', download);
+  $('#tech-pick').addEventListener('click', () => openTechTable(page?.numbers ?? []));
+  $('#tech-retry').addEventListener('click', () => loadTechPage({ retry: true }));
+}

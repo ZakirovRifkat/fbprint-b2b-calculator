@@ -68,10 +68,10 @@ test('запросы: articleLayouts и layoutPreviews уходят с паро�
 
 test('articleSavePayload: новый артикул — компания из формы; правка — строка, прежний артикул и компания строки', async () => {
   const { articleSavePayload, sheetSize } = await import('../js/articles.js');
-  const form = { company: 'studio_vkusa', category: '27', sku: ' 30001 ', size: '80 х 120', color: 'Цветная', name: ' ЭТИКЕТКА ', run: '500', layout: '' };
+  const form = { company: 'studio_vkusa', category: '27', sku: ' 30001 ', size: '80 х 120', color: 'Цветная', name: ' ЭТИКЕТКА ', run: '500', layout: '', machine: ' Gallus ', print: 'CMYK' };
   assert.deepEqual(articleSavePayload(form), {
     company: 'studio_vkusa',
-    article: { category: '27', sku: '30001', size: '80 х 120', color: 'Цветная', name: 'ЭТИКЕТКА', layout: '' }
+    article: { category: '27', sku: '30001', size: '80 х 120', color: 'Цветная', name: 'ЭТИКЕТКА', layout: '', machine: 'Gallus', print: 'CMYK' }
   });
   const edited = articleSavePayload({ ...form, company: '' }, { companyId: 'global_food', row: 14, sku: '19743' });
   assert.equal(edited.company, 'global_food');
@@ -79,6 +79,29 @@ test('articleSavePayload: новый артикул — компания из ф
   assert.equal(edited.originalSku, '19743');
   assert.equal(sheetSize('80 × 120'), '80 х 120');
   assert.equal(sheetSize('40,5×95,6'), '40,5 х 95,6');
+});
+
+test('машина и печать: список красок машины, чужая печать с пометкой, текст карточки, проверка формы', async () => {
+  const { articleFormProblem, machineText, printOptions } = await import('../js/articles.js');
+  const machines = [{ name: 'Nilpeter', paints: ['Pantones', 'Черн.'] }, { name: 'Gallus', paints: ['CMYK', 'Pantones'] }];
+  const labels = options => options.map(option => `${option.value}=${option.label}`);
+  assert.deepEqual(labels(printOptions(machines, 'Gallus', 'CMYK')), ['=Выберите печать', 'CMYK=CMYK', 'Pantones=Pantones']);
+  // Печать, которую машина не печатает, остаётся видна — её не теряем молча.
+  assert.deepEqual(labels(printOptions(machines, 'Nilpeter', 'CMYK')), ['=Выберите печать', 'Pantones=Pantones', 'Черн.=Черн.', 'CMYK=CMYK — Nilpeter не печатает']);
+  assert.deepEqual(labels(printOptions(machines, '', '')), ['=Сначала выберите машину']);
+  // Пиклист «Печать»: краски машины, которых в нём нет, не предлагаются; текущая не из пиклиста — с пометкой.
+  assert.deepEqual(labels(printOptions(machines, 'Gallus', '', ['CMYK'])), ['=Выберите печать', 'CMYK=CMYK']);
+  assert.deepEqual(labels(printOptions(machines, 'Gallus', 'Pantones', ['CMYK'])), ['=Выберите печать', 'CMYK=CMYK', 'Pantones=Pantones — нет в списке «Пиклисты»']);
+  assert.equal(machineText({ machine: 'Gallus', print: 'CMYK' }), 'Gallus · CMYK');
+  assert.equal(machineText({ machine: '', print: '' }), 'Машина и печать не указаны');
+  const values = { sku: '30001', name: 'ЭТИКЕТКА', category: '28', machine: 'Gallus', print: 'CMYK' };
+  assert.match(articleFormProblem({ ...values, category: '' }), /Укажите категорию/);
+  assert.equal(articleFormProblem(values, { machinesShown: true }), '');
+  assert.match(articleFormProblem({ ...values, machine: '' }, { machinesShown: true }), /машину/);
+  assert.equal(articleFormProblem({ ...values, print: '' }, { machinesShown: true }), 'Укажите печать');
+  // Старый скрипт без машин — поля не требуются.
+  assert.equal(articleFormProblem({ ...values, machine: '', print: '' }), '');
+  assert.equal(articleFormProblem({ ...values, sku: ' ' }), 'Укажите артикул');
 });
 
 test('layoutFileProblem: JPG, PNG и PDF до 20 МБ; тип берётся и по расширению', async () => {

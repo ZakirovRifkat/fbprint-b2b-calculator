@@ -1,0 +1,119 @@
+// Техтаблица: действие techData в поддельном Apps Script — листы «Формы» и «Машины», категории с материалом
+// и намоткой, артикулы с машиной и печатью.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { GF, SV, TEST_PASSWORDS, defaultSheets, loadCodeGs, makeSheet, plain } from './gas-harness.js';
+
+const ADMIN = TEST_PASSWORDS.admin;
+const CLIENT = TEST_PASSWORDS.client;
+const FORMS = ['Размер', 'Машина', 'Рапорт, мм', 'Кол-во рядов', 'Кол-во на форме', 'Ширина материала, мм'];
+const MACHINES = ['Машина', 'Краски', 'Ширина материала от, мм', 'Ширина материала до, мм', 'Валы, мм', 'Круглые'];
+// «Категории» как в таблице: A–R с переносами строк в заголовках, дальше S «Материал» и T «Намотка».
+const CATEGORIES = ['Категория', 'Размер\nэтикетки', 'Цветность', 'Стоимость\n(руб/шт)*', 'Минимальный\nтираж', 'Кол-во\nв\nроле', 'Кол-во\nручьев', 'Кратность\nкол-ва',
+  '', 'Экстренный\nзаказ *', '', 'Срочный\nзаказ *', '', 'Сниженное\nкол-во\nтиража', '', '', '', 'Стоимость\nсниженного\nтиража', 'Материал', 'Намотка'];
+const categoryRow = (id, size, color, roll, lanes, material, winding) => [id, size, color, 1, 1000, roll, lanes, '', '', 2, '', 1.5, '', 'от', '', 'до', '', 1.35, material, winding];
+
+// Листы артикулов как в таблице: A–H, затем «Машина» и «Печать».
+function articles(name, company, items) {
+  return makeSheet(name, [
+    ['', '', '', '', '', company],
+    ['Категория', 'Площадка', 'Арт.', 'Размер\nэтикетки', 'Цветность', 'Наименование', 'Тираж', 'Макет', 'Машина', 'Печать'],
+    ...items.map(([sku, category, machine = '', print = '']) => [category, '', sku, '', '', `Этикетка ${sku}`, '', '', machine, print])
+  ]);
+}
+
+function sheets(change = {}) {
+  const all = defaultSheets();
+  all['Категории'] = makeSheet('Категории', [CATEGORIES,
+    categoryRow(1, '80 х 120', 'Цветная', 1400, 3, 'Термо Топ', 2),
+    categoryRow(2, '80 х 120', 'Ч/Б', 1400, 3, 'п/гл', '4'),
+    categoryRow(3, '60 х 330', 'Цветная', '', '', '', ''),
+    ['* — примечание под таблицей'],
+    ['ВАЖНО!']
+  ]);
+  all['Формы'] = makeSheet('Формы', [FORMS,
+    ['80х120', 'Gallus', 247.65, 2, 4, 170],
+    ['80х120', 'Nilpeter', '238,125', 3, 6, 255],
+    ['', '', '', '', '', ''],
+    ['70х60', 'Gallus', 355.6, 2, 10, 145]
+  ]);
+  all['Машины'] = makeSheet('Машины', [MACHINES,
+    ['Nilpeter', 'Pantones, 698, Черн.', 165, 260, '238,125; 295,275', 'да'],
+    ['Gallus', 'CMYK, Черн.', 85, 170, '247,65; 279,4; 355,6', 'да'],
+    ['CDS', '', '', '', '', '']
+  ]);
+  all[GF] = articles(GF, 'Глобал Фуд', [['10165', 1, 'Nilpeter', '698'], ['10167', 2], ['', 1, 'Gallus', 'CMYK'], ['19743', '', 'Gallus', 'CMYK']]);
+  all[SV] = articles(SV, 'Студия Вкуса', [['19018', 2, 'Nilpeter', 'Черн.']]);
+  return Object.assign(all, change);
+}
+
+const call = (h, password = ADMIN) => plain(h.call({ action: 'techData', password }));
+
+test('techData: только администратору', () => {
+  assert.equal(call(loadCodeGs({ sheets: sheets() }), CLIENT).error.code, 'ADMIN_REQUIRED');
+});
+
+test('techData: «Формы» с числами из текста, пустые строки пропускаются', () => {
+  const reply = call(loadCodeGs({ sheets: sheets() }));
+  assert.equal(reply.ok, true);
+  assert.deepEqual(reply.forms, [
+    { size: '80х120', machine: 'Gallus', rapport: 247.65, lanes: 2, perForm: 4, width: 170 },
+    { size: '80х120', machine: 'Nilpeter', rapport: 238.125, lanes: 3, perForm: 6, width: 255 },
+    { size: '70х60', machine: 'Gallus', rapport: 355.6, lanes: 2, perForm: 10, width: 145 }
+  ]);
+  assert.equal(reply.sizes, undefined);
+  assert.equal(reply.prints, undefined);
+});
+
+test('techData: категории — размер, цветность, шт. в роле, ручьи, материал, намотка; примечания не берутся', () => {
+  const reply = call(loadCodeGs({ sheets: sheets() }));
+  assert.deepEqual(reply.categories, [
+    { id: '1', size: '80 х 120', color: 'Цветная', roll: 1400, lanes: 3, material: 'Термо Топ', winding: 2 },
+    { id: '2', size: '80 х 120', color: 'Ч/Б', roll: 1400, lanes: 3, material: 'п/гл', winding: 4 },
+    { id: '3', size: '60 х 330', color: 'Цветная', roll: null, lanes: null, material: '', winding: null }
+  ]);
+});
+
+test('techData: в «Категориях» нет «Материала» и «Намотки» — пусто, остальное читается', () => {
+  const old = makeSheet('Категории', [CATEGORIES.slice(0, 18), categoryRow(1, '80 х 120', 'Цветная', 1400, 3, '', '').slice(0, 18)]);
+  const reply = call(loadCodeGs({ sheets: sheets({ 'Категории': old }) }));
+  assert.deepEqual(reply.categories, [{ id: '1', size: '80 х 120', color: 'Цветная', roll: 1400, lanes: 3, material: '', winding: null }]);
+});
+
+test('techData: «Машины» — краски через запятую, пределы, валы через «;», круглые; пустое — null', () => {
+  const reply = call(loadCodeGs({ sheets: sheets() }));
+  assert.deepEqual(reply.machines, [
+    { name: 'Nilpeter', paints: ['Pantones', '698', 'Черн.'], widthMin: 165, widthMax: 260, rapports: [238.125, 295.275], round: true },
+    { name: 'Gallus', paints: ['CMYK', 'Черн.'], widthMin: 85, widthMax: 170, rapports: [247.65, 279.4, 355.6], round: true },
+    { name: 'CDS', paints: [], widthMin: null, widthMax: null, rapports: [], round: null }
+  ]);
+});
+
+test('techData: артикулы с категорией, машиной и печатью; строка без артикула не берётся', () => {
+  const reply = call(loadCodeGs({ sheets: sheets() }));
+  assert.deepEqual(reply.articles, [
+    { company: 'Глобал Фуд', sku: '10165', category: '1', machine: 'Nilpeter', print: '698' },
+    { company: 'Глобал Фуд', sku: '10167', category: '2', machine: '', print: '' },
+    { company: 'Глобал Фуд', sku: '19743', category: '', machine: 'Gallus', print: 'CMYK' },
+    { company: 'Студия Вкуса', sku: '19018', category: '2', machine: 'Nilpeter', print: 'Черн.' }
+  ]);
+});
+
+test('techData: столбцы ищутся по заголовкам, необязательные столбцы «Машин» можно убрать', () => {
+  const reply = call(loadCodeGs({ sheets: sheets({
+    'Формы': makeSheet('Формы', [['Машина', 'Размер', 'Рапорт, мм', 'Кол-во рядов', 'Кол-во на форме', 'Ширина материала, мм'], ['CDS', 'D=10', 220, 3, 54, 45]]),
+    'Машины': makeSheet('Машины', [['Машина'], ['CDS']])
+  }) }));
+  assert.deepEqual(reply.forms, [{ size: 'D=10', machine: 'CDS', rapport: 220, lanes: 3, perForm: 54, width: 45 }]);
+  assert.deepEqual(reply.machines, [{ name: 'CDS', paints: [], widthMin: null, widthMax: null, rapports: [], round: null }]);
+});
+
+test('techData: нет листа или обязательного столбца — TECH_READ_FAILED с причиной', () => {
+  const noColumn = call(loadCodeGs({ sheets: sheets({ 'Формы': makeSheet('Формы', [FORMS.map(name => (name === 'Машина' ? 'Печатная машина' : name))]) }) }));
+  assert.equal(noColumn.error.code, 'TECH_READ_FAILED');
+  assert.equal(noColumn.error.message, 'Не удалось прочитать данные техтаблицы: на листе «Формы» нет столбца «Машина»');
+  const all = sheets();
+  delete all['Машины'];
+  const noSheet = call(loadCodeGs({ sheets: all }));
+  assert.equal(noSheet.error.message, 'Не удалось прочитать данные техтаблицы: нет листа «Машины»');
+});

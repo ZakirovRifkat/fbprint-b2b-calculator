@@ -25,7 +25,7 @@ function sheets() {
   return all;
 }
 
-const category = (over = {}) => ({ size: '50 х 90', color: 'Цветная', price: '1,40', emergency: '2,8', minimum: '6000', roll: '1500', lanes: '2', multiple: '', reducedFrom: '', ...over });
+const category = (over = {}) => ({ size: '50 х 90', color: 'Цветная', price: '1,40', emergency: '2,8', minimum: '6000', roll: '1500', lanes: '2', multiple: '', reducedFrom: '', material: 'Термо Топ', winding: '3', ...over });
 const call = (h, body) => h.call({ password: ADMIN, ...body });
 
 test('категории: только администратору', () => {
@@ -94,11 +94,62 @@ test('saveCategory: проверки как у калькулятора и за�
   assert.match(error({ price: '0' }).message, /Стоимость/);
   assert.match(error({ price: 'abc' }).message, /Стоимость/);
   assert.match(error({ minimum: '1000,5' }).message, /целое/);
-  assert.match(error({ roll: '', multiple: '' }).message, /кратность/i);
-  assert.match(error({ roll: '', multiple: '1000' }).message, /Сниженный тираж от/);
+  // «В роле» и «ручьёв» обязательны: по ним считаются кратность и рулоны.
+  assert.match(error({ roll: '' }).message, /«Кол-во в роле»/);
+  assert.match(error({ lanes: '' }).message, /«Кол-во ручьёв»/);
   assert.match(error({ reducedFrom: '6000' }).message, /больше, чем «до» \(5999/);
   assert.equal(call(h, { action: 'saveCategory', row: 3, id: '1', category: category() }).error.code, 'CATEGORY_CHANGED');
   assert.equal(call(h, { action: 'saveCategory', row: 5, id: '', category: category() }).error.code, 'CATEGORY_CHANGED');
+});
+
+// Лист как в таблице сейчас: правее R — «Материал» и «Намотка».
+function sheetsWithProduction() {
+  const all = sheets();
+  const sheet = all[CAT];
+  sheet.data[0].push('Материал', 'Намотка');
+  sheet.data[1].push('Термо Топ', 2);
+  sheet.data[2].push('', '');
+  return all;
+}
+
+test('categoryRows и saveCategory: материал и намотка по заголовку; без столбцов — пусто и ничего не пишется', () => {
+  const h = loadCodeGs({ sheets: sheetsWithProduction() });
+  const [first, second] = call(h, { action: 'categoryRows' }).categories;
+  assert.deepEqual([first.material, first.winding], ['Термо Топ', 2]);
+  assert.deepEqual([second.material, second.winding], ['', null]);
+
+  assert.equal(call(h, { action: 'saveCategory', row: 3, id: '2', category: category({ material: ' п/гл ', winding: '4' }) }).ok, true);
+  const sheet = h.sheets[CAT];
+  assert.deepEqual([sheet.data[2][18], sheet.data[2][19]], ['п/гл', 4]);
+  // Есть столбцы — материал и намотка обязательны, ячейки не трогаются.
+  assert.equal(call(h, { action: 'saveCategory', row: 3, id: '2', category: category({ material: '', winding: '4' }) }).error.message, 'Укажите материал');
+  assert.equal(call(h, { action: 'saveCategory', row: 3, id: '2', category: category({ material: 'п/гл', winding: '' }) }).error.message, 'Укажите намотку');
+  assert.deepEqual([sheet.data[2][18], sheet.data[2][19]], ['п/гл', 4]);
+  // Новая категория — тоже с материалом и намоткой.
+  const fresh = call(h, { action: 'saveCategory', category: category({ material: 'Термо Топ', winding: '3' }) });
+  assert.deepEqual([sheet.data[fresh.row - 1][18], sheet.data[fresh.row - 1][19]], ['Термо Топ', 3]);
+  // Намотка — целое от 1 до 4.
+  assert.match(call(h, { action: 'saveCategory', category: category({ winding: '5' }) }).error.message, /Намотка/);
+  assert.match(call(h, { action: 'saveCategory', category: category({ winding: '2,5' }) }).error.message, /Намотка/);
+
+  // Без столбцов «Материал» и «Намотка» лист не расширяется.
+  const old = loadCodeGs({ sheets: sheets() });
+  const reply = call(old, { action: 'categoryRows' });
+  assert.deepEqual([reply.categories[0].material, reply.categories[0].winding], ['', null]);
+  call(old, { action: 'saveCategory', row: 3, id: '2', category: category({ material: 'п/гл', winding: '4' }) });
+  assert.equal(old.sheets[CAT].data[2].length <= 18, true);
+});
+
+test('пиклисты «Цветность» и «Материал»: отдаются в categoryRows, значения не из них не сохраняются', () => {
+  const all = sheetsWithProduction();
+  all['Пиклисты'] = makeSheet('Пиклисты', [['Цветность', 'Материал'], ['Цветная', 'Термо Топ'], ['Ч/Б', 'п/гл']]);
+  const h = loadCodeGs({ sheets: all });
+  assert.deepEqual(plain(call(h, { action: 'categoryRows' }).picklists), { color: ['Цветная', 'Ч/Б'], material: ['Термо Топ', 'п/гл'], print: null });
+  const save = over => call(h, { action: 'saveCategory', row: 3, id: '2', category: category(over) });
+  assert.match(save({ color: 'Радужная' }).error.message, /^Цветности «Радужная» нет на листе «Пиклисты»/);
+  assert.match(save({ material: 'Бумага' }).error.message, /^Материала «Бумага» нет на листе «Пиклисты»/);
+  assert.equal(save({ material: '' }).error.message, 'Укажите материал');
+  assert.equal(save({ color: 'Ч/Б', material: 'п/гл' }).ok, true);
 });
 
 test('deleteCategory: занятую не удаляет и называет артикулы; пустую удаляет со сдвигом строк', () => {

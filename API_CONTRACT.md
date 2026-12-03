@@ -20,7 +20,7 @@ Content-Type: text/plain;charset=UTF-8
 ## Роли
 
 - `client` — пароль `ACCESS_PASSWORD`. Всё, что было до ролей: каталог, заявки, список заявок.
-- `admin` — пароль `ADMIN_PASSWORD`. То же, что у клиента, плюс папки макетов в списке заявок, `deleteOrder`, `rebuildLayouts`, `articleLayouts`, `layoutPreviews`, `saveArticle`, `deleteArticle`, `uploadLayout`, `setOrderStatus`, `sendCustomerEmail`, `categoryRows`, `saveCategory` и `deleteCategory`.
+- `admin` — пароль `ADMIN_PASSWORD`. То же, что у клиента, плюс папки макетов в списке заявок, `deleteOrder`, `rebuildLayouts`, `articleLayouts`, `layoutPreviews`, `saveArticle`, `deleteArticle`, `uploadLayout`, `setOrderStatus`, `sendCustomerEmail`, `categoryRows`, `saveCategory`, `deleteCategory` и `techData`.
 - `ADMIN_PASSWORD`, равный `ACCESS_PASSWORD`, админом не делает: с ним входят как клиент. Не задан `ADMIN_PASSWORD` — администратора нет.
 - Ответы `catalog` и `orders` несут `"role": "client" | "admin"`. Сайт роль не хранит, хранит только пароль; скрипт определяет роль по паролю заново на каждом запросе.
 - Действие администратора с паролем клиента получает `ADMIN_REQUIRED`. Это не выход: сайт переключается в роль клиента и не спрашивает пароль снова.
@@ -159,7 +159,8 @@ Apps Script не умеет менять HTTP-статус, поэтому ош�
 | `ACCESS_NOT_CONFIGURED` | в свойствах скрипта не задан ни `ACCESS_PASSWORD`, ни `ADMIN_PASSWORD` |
 | `ADMIN_REQUIRED` | действие администратора с паролем клиента: «Это действие доступно только администратору» |
 | `INVALID_REQUEST` | тело запроса не JSON |
-| `UNKNOWN_ACTION` | `action` не равен `catalog`, `order`, `orders`, `orderLines`, `deleteOrder`, `rebuildLayouts`, `articleLayouts`, `layoutPreviews`, `saveArticle`, `deleteArticle`, `uploadLayout`, `setOrderStatus`, `sendCustomerEmail`, `categoryRows`, `saveCategory` или `deleteCategory` |
+| `UNKNOWN_ACTION` | `action` не равен `catalog`, `order`, `orders`, `orderLines`, `deleteOrder`, `rebuildLayouts`, `articleLayouts`, `layoutPreviews`, `saveArticle`, `deleteArticle`, `uploadLayout`, `setOrderStatus`, `sendCustomerEmail`, `categoryRows`, `saveCategory`, `deleteCategory` или `techData` |
+| `TECH_READ_FAILED` | `techData`: нет листа «Формы», «Машины», «Категории» или листа артикулов, или на листе нет обязательного столбца — названо в сообщении |
 | `CATALOG_READ_FAILED` | лист не найден, нет доступа или другая ошибка чтения |
 | `INVALID_ORDER_NUMBER` | `deleteOrder`, `rebuildLayouts`: номер не начинается с `FB-` и цифр |
 | `ORDER_NOT_FOUND` | `deleteOrder`, `rebuildLayouts`: такой заявки нет на листе «Заявки» |
@@ -337,6 +338,7 @@ Content-Type: text/plain;charset=UTF-8
   "role": "admin",
   "companies": [{ "id": "global_food", "name": "Глобал Фуд" }, { "id": "studio_vkusa", "name": "Студия Вкуса" }],
   "files": 400,
+  "picklists": { "color": ["Цветная", "Ч/Б"], "material": ["Термо Топ"], "print": ["CMYK", "Черн."] },
   "articles": [
     {
       "companyId": "global_food", "row": 3, "sku": "10165", "name": "ЭТИКЕТКА ГРУДКА КУРИНАЯ…", "size": "80 х 120",
@@ -368,11 +370,14 @@ Content-Type: text/plain;charset=UTF-8
 
 ```json
 { "action": "saveArticle", "password": "…", "company": "global_food",
-  "article": { "category": "27", "sku": "19750", "size": "80 х 120", "color": "Цветная", "name": "ЭТИКЕТКА …", "layout": "" } }
+  "article": { "category": "27", "sku": "19750", "size": "80 х 120", "color": "Цветная", "name": "ЭТИКЕТКА …", "layout": "",
+               "machine": "Nilpeter", "print": "Черн." } }
 ```
 
 - Без `row` — новая строка в конце листа. С `row` и `originalSku` — замена строки `row` целиком.
-- Строка: A категория, B площадка (`ГФ`/`СВ` по листу), C артикул, D размер, E цветность, F наименование, H макет. Колонку G «Тираж» сайт не правит: при замене строки её значение остаётся, у новой строки она пустая. Категория и артикул из одних цифр пишутся числом.
+- Строка: A категория (обязательна), B площадка (`ГФ`/`СВ` по листу), C артикул, D размер и E цветность — из категории (поля формы `size` и `color` не пишутся), F наименование, H макет. Колонку G «Тираж» сайт не правит: при замене строки её значение остаётся, у новой строки она пустая. Категория и артикул из одних цифр пишутся числом.
+- `machine` и `print` пишутся в столбцы «Машина» и «Печать» (ищутся по заголовку в строке 2, сейчас I и J), если они есть на листе и заполнен лист «Машины». Тогда оба поля обязательны: машина — из столбца A листа «Машины», печать — из её красок (столбец B, через запятую) и из пиклиста «Печать». Иначе `ARTICLE_INVALID` с причиной, например «Печати «Pantones» нет на листе «Пиклисты». Выберите вариант из списка или добавьте новый на лист».
+- `picklists` в ответе `articleLayouts` и `categoryRows` — `{ color, material, print }`. Лист «Пиклисты»: в строке 1 — названия списков «Цветность», «Материал», «Печать», под ними — варианты; пустые и повторы пропускаются. Нет листа или столбца — список `null`, и значение не проверяется.
 - Если в строке `row` уже не `originalSku` — `ARTICLE_CHANGED`, ничего не пишется.
 - Повтор артикула проверяется, только если артикул новый или сменился.
 - Успех: `{ "ok": true, "company": "global_food", "row": 158, "sku": "19750" }`.
@@ -382,7 +387,7 @@ Content-Type: text/plain;charset=UTF-8
 ```
 
 - Удаляет строку целиком, если в ней этот артикул; иначе `ARTICLE_CHANGED`. Строки ниже сдвигаются вверх. Макет на Диске остаётся.
-- `articleLayouts` для формы отдаёт у каждого артикула ещё `category`, `color`, `layoutCell` (значение колонки H как есть) и общий список имён файлов `fileNames`.
+- `articleLayouts` для формы отдаёт у каждого артикула ещё `category`, `color`, `layoutCell` (значение колонки H как есть), `machine` и `print` (пусто, если столбцов нет), общий список имён файлов `fileNames` и машины с красками `machines: [{ "name": "Nilpeter", "paints": ["Pantones", "Черн."] }]` в порядке листа «Машины».
 
 ## Загрузка макета
 
@@ -433,12 +438,15 @@ Content-Type: text/plain;charset=UTF-8
 
 Только администратор. Вкладка «Категории» на сайте.
 
-`{ "action": "categoryRows", "password": "…" }` → `{ "ok": true, "nextId": 40, "categories": [{ "row": 2, "id": "1", "size": "26,6 х 60", "color": "Цветная", "price": 0.5, "minimum": 8000, "roll": 2000, "lanes": 4, "multiple": 8000, "multipleFormula": true, "emergency": 1, "urgent": 0.75, "reducedFrom": 2000, "reducedFromFormula": true, "reducedTo": 7999, "reducedPrice": 0.675, "articles": 3 }] }`.
+`{ "action": "categoryRows", "password": "…" }` → `{ "ok": true, "nextId": 40, "picklists": { "color": ["Цветная"], "material": ["Термо Топ"], "print": ["CMYK"] }, "categories": [{ "row": 2, "id": "1", "size": "26,6 х 60", "color": "Цветная", "price": 0.5, "minimum": 8000, "roll": 2000, "lanes": 4, "multiple": 8000, "multipleFormula": true, "emergency": 1, "urgent": 0.75, "reducedFrom": 2000, "reducedFromFormula": true, "reducedTo": 7999, "reducedPrice": 0.675, "material": "PP бел", "winding": 2, "articles": 3 }] }`.
 
 ```json
 { "action": "saveCategory", "password": "…", "row": 28, "id": "27",
-  "category": { "size": "80 х 120", "color": "Цветная", "price": "2,10", "emergency": "4,20", "minimum": "3000", "roll": "500", "lanes": "", "multiple": "5000", "reducedFrom": "" } }
+  "category": { "size": "80 х 120", "color": "Цветная", "price": "2,10", "emergency": "4,20", "minimum": "3000", "roll": "500", "lanes": "", "multiple": "5000", "reducedFrom": "",
+                "material": "Термо Топ", "winding": "2" } }
 ```
+
+- `material` и `winding` — столбцы «Материал» и «Намотка» правее R (ищутся по заголовку в строке 1, сейчас S и T). Калькулятор их не читает, они нужны техтаблице. Если столбцы есть, оба обязательны («Укажите материал», «Укажите намотку»). Намотка — целое от 1 до 4. `color` и `material` — из пиклистов «Цветность» и «Материал», иначе `CATEGORY_INVALID` «Цветности «…» нет на листе «Пиклисты». …» / «Материала «…» …». `roll` и `lanes` тоже обязательны. Нет столбцов на листе — `categoryRows` отдаёт `material: ""`, `winding: null`, а `saveCategory` их не пишет.
 
 - Лист «Категории»: вводимые ячейки — A номер, B размер, C цветность, D стоимость, E минимальный тираж, F в роле, G ручьёв, J экстренный заказ. Формулами считаются L срочный (`D×1,5`), Q «до» (`E−1`) и R цена сниженного тиража (`D×1,35`) — сайт их не меняет.
 - H кратность и O сниженный тираж «от»: число из формы пишется числом, пустое поле — формулой `=F*G` и `=F`.
@@ -448,3 +456,25 @@ Content-Type: text/plain;charset=UTF-8
 `{ "action": "deleteCategory", "password": "…", "row": 28, "id": "27" }` — удаляет строку, только если в категории нет артикулов (иначе `CATEGORY_IN_USE`).
 
 `saveArticle` не даёт сохранить с категорией вторую строку того же артикула у компании: калькулятор допускает у компании одну строку артикула с категорией.
+
+## Данные техтаблицы
+
+Только администратор. Страница «Техтаблица» на вкладке «Заявки» ([tech-table.md](requirements/rules/tech-table.md)).
+
+`{ "action": "techData", "password": "…" }` →
+
+```json
+{ "ok": true, "role": "admin",
+  "categories": [{ "id": "27", "size": "80 х 120", "color": "Текст с фоном", "roll": 1400, "lanes": 3, "material": "Термо Топ", "winding": 2 }],
+  "forms": [{ "size": "80х120", "machine": "Nilpeter", "rapport": 238.125, "lanes": 3, "perForm": 6, "width": 255 }],
+  "machines": [{ "name": "Nilpeter", "paints": ["Pantones", "698", "Черн."], "widthMin": 165, "widthMax": 260, "rapports": [234.95, 238.125, 254], "round": true }],
+  "articles": [{ "company": "Глобал Фуд", "sku": "10165", "category": "27", "machine": "Nilpeter", "print": "698" }] }
+```
+
+Столбцы листов «Формы» и «Машины» ищутся по заголовкам в строке 1: их можно переставлять. Строка без значения в первом столбце описания пропускается. Числа приходят числами, «247,65» тоже; пустое — `null`.
+
+- `categories` — лист «Категории», строки с номером категории в A: `size` — B, `color` — C, `roll` — F «Кол-во в роле», `lanes` — G «Кол-во ручьёв», `material` и `winding` — столбцы «Материал» и «Намотка» (по заголовку; нет столбца — `""` и `null`).
+- `forms` — лист «Формы» в его порядке: «Размер» (меньшая сторона первой; обратный порядок — разворот), «Машина», «Рапорт, мм», «Кол-во рядов», «Кол-во на форме», «Ширина материала, мм».
+- `machines` — лист «Машины» в его порядке: «Машина» и необязательные «Краски» (через запятую), «Ширина материала от, мм», «Ширина материала до, мм», «Валы, мм» (через «;»), «Круглые» («да» — `true`, «нет» — `false`, иначе `null`).
+- `articles` — все строки с артикулом на листах артикулов обеих компаний: `category` — колонка A, `machine` и `print` — столбцы «Машина» и «Печать» по заголовку в строке 2 (нет столбца — `""`); `company` — название компании.
+- Ошибки: `ADMIN_REQUIRED`, `TECH_READ_FAILED`.

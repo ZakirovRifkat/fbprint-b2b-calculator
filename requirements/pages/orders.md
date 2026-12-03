@@ -23,7 +23,7 @@ status: draft
 
 ## Состав
 
-1. Заголовок `h1` «Заявки» и подзаголовок. Справа от заголовка у админа — кнопка «Создать письмо заказчику» ([customer-email-dialog.md](../components/customer-email-dialog.md)).
+1. Заголовок `h1` «Заявки» и подзаголовок. Справа от заголовка у админа — кнопки «Создать техтаблицу» (окно выбора заявок, затем страница `#tech`, [tech-table.md](../rules/tech-table.md)) и «Создать письмо заказчику» ([customer-email-dialog.md](../components/customer-email-dialog.md)).
 2. [orders-toolbar.md](../components/orders-toolbar.md) — фильтр «Все / В работе / Отгружены» со счётчиками и время обновления.
 3. Предупреждение о Яндекс Диске (только админ) — см. [layout-bundle.md](../components/layout-bundle.md), `LBUNDLE-14`.
 4. Сообщение «ничего не найдено» для фильтра ([ui-empty-state.md](../components/ui-empty-state.md)).
@@ -121,6 +121,7 @@ status: draft
 - [order-submission.md](../rules/order-submission.md) — откуда берутся заявки и номера
 - [layouts.md](../rules/layouts.md) — папки макетов
 - [formatting.md](../rules/formatting.md) — деньги и даты
+- [tech-table.md](../rules/tech-table.md) — техтаблица из выбранных заявок
 
 > [!warning] Расхождение
 > README («Отправка заявки в Telegram») пишет: «Позиции заявки на сайте не показываются — они в Telegram и в Excel». Код показывает позиции раскрытой заявки ([order-lines.md](../components/order-lines.md)).

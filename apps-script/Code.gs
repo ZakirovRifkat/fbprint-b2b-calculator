@@ -7,6 +7,7 @@
  * POST {action: 'deleteOrder', password, number} — удаляет заявку и её позиции (только администратор).
  * POST {action: 'rebuildLayouts', password, number} — заново собирает папку макетов заявки (только администратор).
  * POST {action: 'sendCustomerEmail', password, numbers, shipDate, greeting, files} — письмо заказчику с таблицами заявок и ссылками на макеты (только администратор).
+ * POST {action: 'techData', password} — листы «Формы» и «Машины», категории и артикулы для техтаблицы (только администратор).
  * Без верного пароля не отдаёт ничего. Расчёт — в js/pricing.js.
  * Пишет только на листы «Заявки» и «Позиции заявок»; на листах артикулов — только колонку H «Макет»
  * и только функциями setupLayoutColumn и fillLayoutColumn, которые запускают в редакторе.
@@ -168,6 +169,7 @@ function doPost(e) {
   if (order.action === 'categoryRows') return json(categoryRowsReply(role));
   if (order.action === 'saveCategory') return json(saveCategoryReply(order, role));
   if (order.action === 'deleteCategory') return json(deleteCategoryReply(order, role));
+  if (order.action === 'techData') return json(techDataReply(role));
   try {
     if (order.action !== 'order') {
       return json({ error: { code: 'UNKNOWN_ACTION', message: 'Неизвестное действие' } });
@@ -1767,12 +1769,13 @@ function layoutWebUrl(path) {
   return `${DISK_WEB}/${folder}?idApp=client&dialog=slider&idDialog=${encodeURIComponent(`/disk/${relative}`)}`;
 }
 
-// Строки вкладки «Артикулы». sheets — [{ company, rows }] (строки листа без двух строк заголовка),
-// files — [{ name, path }] из папки макетов. Макет выбирается тем же правилом, что и при сборке папки заявки.
+// Строки вкладки «Артикулы». sheets — [{ company, rows, columns }] (строки листа без двух строк заголовка;
+// columns — номера столбцов «Машина» и «Печать» с нуля, -1 — столбца нет), files — [{ name, path }] из папки
+// макетов. Макет выбирается тем же правилом, что и при сборке папки заявки.
 // row — номер строки на листе, чтобы найти артикул в таблице.
 function articleLayoutList(sheets, files) {
   const list = [];
-  sheets.forEach(({ company, rows: sheetRows }) => {
+  sheets.forEach(({ company, rows: sheetRows, columns = { machine: -1, print: -1 } }) => {
     sheetRows.forEach((row, index) => {
       const sku = text(row[2] ?? '');
       if (!sku) return;
@@ -1785,6 +1788,8 @@ function articleLayoutList(sheets, files) {
         size: text(row[3] ?? ''),
         category: text(row[0] ?? ''),
         color: text(row[4] ?? ''),
+        machine: columns.machine < 0 ? '' : text(row[columns.machine] ?? ''),
+        print: columns.print < 0 ? '' : text(row[columns.print] ?? ''),
         layoutCell: text(row[LAYOUT_COLUMN - 1] ?? ''),
         layout: found.file ? found.file.name : '',
         path: found.file ? found.file.path : '',
@@ -1805,7 +1810,11 @@ function articleLayoutsReply(role) {
   try {
     const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
     const files = listLayoutFiles(config.root, config.ordersRoot);
-    const sheets = COMPANIES.map(company => ({ company, rows: rows(spreadsheet, company.sheet, 2) }));
+    const sheets = COMPANIES.map(company => ({
+      company,
+      rows: rows(spreadsheet, company.sheet, 2),
+      columns: articleExtraColumns(spreadsheet.getSheetByName(company.sheet))
+    }));
     return {
       ok: true,
       role,
@@ -1813,6 +1822,10 @@ function articleLayoutsReply(role) {
       files: files.length,
       // Имена файлов — для подсказки в поле «Макет» формы артикула.
       fileNames: files.map(file => file.name).sort(),
+      // Машины и их краски — для списков «Машина» и «Печать» формы артикула.
+      machines: readMachines(spreadsheet),
+      // Варианты с листа «Пиклисты»: «Печать» — для списка печати. Нет листа — null.
+      picklists: readPicklists(spreadsheet),
       articles: articleLayoutList(sheets, files)
     };
   } catch (error) {
@@ -1928,14 +1941,99 @@ function layoutPreviews(paths, root, token, size = LAYOUT_PREVIEW_SIZE) {
 
 const ARTICLE_COLUMNS = 8;
 const ARTICLE_LIMITS = { sku: 30, name: 300, size: 60, color: 60, layout: 200, category: 20 };
+// Машина и печать артикула — правее H, ищутся по заголовку в строке 2 (сейчас I и J). Список машин и их
+// красок — на листе «Машины»: A «Машина», B «Краски» через запятую.
+const ARTICLE_MACHINE_HEADER = 'Машина';
+const ARTICLE_PRINT_COLUMN = 'Печать';
+const MACHINE_SHEET = 'Машины';
 
 function articleError(code, message) {
   return { error: { code, message } };
 }
 
+// Заголовки строки row листа без переносов строк: «Кол-во\nв\nроле» → «Кол-во в роле».
+function headerTitles(sheet, row) {
+  const width = sheet ? sheet.getLastColumn() : 0;
+  if (!width) return [];
+  return sheet.getRange(row, 1, 1, width).getValues()[0].map(cell => text(cell).replace(/\s+/g, ' '));
+}
+
+// Номера столбцов «Машина» и «Печать» листа артикулов с нуля; -1 — столбца нет.
+function articleExtraColumns(sheet) {
+  const header = headerTitles(sheet, 2);
+  return { machine: header.indexOf(ARTICLE_MACHINE_HEADER), print: header.indexOf(ARTICLE_PRINT_COLUMN) };
+}
+
+// Лист «Машины» → [{ name, paints }] в порядке строк. Нет листа или столбца «Машина» — пустой список.
+function readMachines(spreadsheet) {
+  const sheet = spreadsheet.getSheetByName(MACHINE_SHEET);
+  if (!sheet) return [];
+  const values = sheet.getDataRange().getValues();
+  const header = (values[0] || []).map(cell => text(cell).replace(/\s+/g, ' '));
+  const nameColumn = header.indexOf('Машина');
+  const paintColumn = header.indexOf('Краски');
+  if (nameColumn < 0) return [];
+  return values.slice(1)
+    .map(row => ({
+      name: text(row[nameColumn] ?? ''),
+      paints: paintColumn < 0 ? [] : text(row[paintColumn] ?? '').split(/[,;]/).map(text).filter(Boolean)
+    }))
+    .filter(machine => machine.name);
+}
+
+// Лист «Пиклисты»: в строке 1 — названия списков, под ними — варианты. Каждый столбец — свой список.
+const PICKLIST_SHEET = 'Пиклисты';
+const PICKLIST_TITLES = { color: 'Цветность', material: 'Материал', print: 'Печать' };
+
+// { color, material, print } — варианты без пустых и повторов, в порядке листа. Нет листа или столбца —
+// null: тогда значение не проверяется.
+function readPicklists(spreadsheet) {
+  const lists = { color: null, material: null, print: null };
+  const sheet = spreadsheet.getSheetByName(PICKLIST_SHEET);
+  if (!sheet) return lists;
+  const values = sheet.getDataRange().getValues();
+  const header = (values[0] || []).map(cell => text(cell).replace(/\s+/g, ' '));
+  Object.keys(PICKLIST_TITLES).forEach(key => {
+    const column = header.indexOf(PICKLIST_TITLES[key]);
+    if (column < 0) return;
+    const list = [];
+    values.slice(1).forEach(row => {
+      const value = text(row[column] ?? '');
+      if (value && list.indexOf(value) < 0) list.push(value);
+    });
+    lists[key] = list;
+  });
+  return lists;
+}
+
+// Значение из пиклиста или ошибка. list === null — пиклиста нет, проверять не с чем.
+function picklistProblem(list, key, value) {
+  if (!list || !value || list.indexOf(value) >= 0) return '';
+  const of = { color: 'Цветности', material: 'Материала', print: 'Печати' };
+  return `${of[key]} «${value}» нет на листе «${PICKLIST_SHEET}». Выберите вариант из списка или добавьте новый на лист`;
+}
+
+// Машина и печать из формы артикула. Обе обязательны: без машины не собрать техтаблицу.
+// Машина — с листа «Машины», печать — из её красок и из пиклиста «Печать». Ошибка — { error: текст }.
+function articleMachineInput(input, machines, prints = null) {
+  const machine = field(input && input.machine, 40);
+  const print = field(input && input.print, 40);
+  if (!machine) return { error: 'Укажите машину: без неё техтаблица по артикулу не соберётся' };
+  const found = machines.find(item => item.name === machine);
+  if (!found) return { error: `Машины «${machine}» нет на листе «Машины»` };
+  if (!print) return { error: 'Укажите печать' };
+  const unknown = picklistProblem(prints, 'print', print);
+  if (unknown) return { error: unknown };
+  if (found.paints.length && found.paints.indexOf(print) < 0) {
+    return { error: `${machine} не печатает «${print}». Его краски: ${found.paints.join(', ')}` };
+  }
+  return { machine, print };
+}
+
 // Поля формы → значения строки A–H; G («Тираж») — run, его подставляет вызывающий. Ошибка — { error }.
-// categoryIds — номера из листа «Категории» (строки); пустая категория допустима, как в таблице.
-function articleRowValues(input, company, categoryIds, run = '') {
+// categories — Map номер категории → { size, color } с листа «Категории». Категория обязательна;
+// размер (D) и цветность (E) берутся из неё, а не из формы: их задаёт категория.
+function articleRowValues(input, company, categories, run = '') {
   const value = key => field(input && input[key], ARTICLE_LIMITS[key]);
   const sku = value('sku');
   const name = value('name');
@@ -1944,10 +2042,12 @@ function articleRowValues(input, company, categoryIds, run = '') {
   if (/\s/.test(sku)) return articleError('ARTICLE_INVALID', 'В артикуле не должно быть пробелов');
   if (/[_/\\]/.test(sku)) return articleError('ARTICLE_INVALID', 'В артикуле нельзя использовать «_», «/» и «\\»: по артикулу ищется файл макета');
   if (!name) return articleError('ARTICLE_INVALID', 'Укажите наименование');
-  if (category && !categoryIds.includes(category)) return articleError('ARTICLE_INVALID', `Категории ${category} нет на листе «Категории»`);
+  if (!category) return articleError('ARTICLE_INVALID', 'Укажите категорию: от неё зависят цена, размер и цветность');
+  const own = categories.get(category);
+  if (!own) return articleError('ARTICLE_INVALID', `Категории ${category} нет на листе «Категории»`);
   const asNumber = text => (/^\d{1,15}$/.test(text) ? Number(text) : text);
   return {
-    values: [asNumber(category), company.layoutPrefix, asNumber(sku), value('size'), value('color'), name, run, value('layout')]
+    values: [asNumber(category), company.layoutPrefix, asNumber(sku), own.size, own.color, name, run, value('layout')]
   };
 }
 
@@ -1986,21 +2086,35 @@ const ARTICLE_CHANGED = {
   message: 'Строку артикула уже изменили или сдвинули в таблице. Обновите страницу и попробуйте снова'
 };
 
-// saveArticle: { company, row?, originalSku?, article: { category, sku, size, color, name, run, layout } }.
+// saveArticle: { company, row?, originalSku?, article: { category, sku, size, color, name, run, layout, machine, print } }.
 // Без row — новая строка в конце листа. С row — замена строки целиком.
 function saveArticleReply(request, role) {
   if (role !== 'admin') return { error: ADMIN_REQUIRED };
   const target = articleSheetOf(request.company);
   if (target.error) return { error: target.error };
   const { company, sheet } = target;
-  let categoryIds;
+  const categories = new Map();
   try {
-    categoryIds = rows(SpreadsheetApp.getActiveSpreadsheet(), 'Категории', 1).map(row => text(row[0])).filter(Boolean);
+    rows(SpreadsheetApp.getActiveSpreadsheet(), 'Категории', 1).forEach(row => {
+      const id = text(row[0] ?? '');
+      if (id) categories.set(id, { size: text(row[1] ?? ''), color: text(row[2] ?? '') });
+    });
   } catch (error) {
     return articleError('ARTICLE_SAVE_FAILED', `Не удалось прочитать категории: ${error.message}`);
   }
-  const prepared = articleRowValues(request.article, company, categoryIds);
+  const prepared = articleRowValues(request.article, company, categories);
   if (prepared.error) return prepared;
+  // Машина и печать пишутся, только если на листе есть их столбцы и заполнен лист «Машины».
+  const columns = articleExtraColumns(sheet);
+  let machineInput = null;
+  if (columns.machine >= 0 && columns.print >= 0) {
+    const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+    const machines = readMachines(spreadsheet);
+    if (machines.length) {
+      machineInput = articleMachineInput(request.article, machines, readPicklists(spreadsheet).print);
+      if (machineInput.error) return articleError('ARTICLE_INVALID', machineInput.error);
+    }
+  }
   const sku = text(prepared.values[2]);
   const editing = request.row !== undefined && request.row !== null && request.row !== '';
   const row = editing ? Number(request.row) : 0;
@@ -2028,6 +2142,10 @@ function saveArticleReply(request, role) {
     // «Тираж» (G) сайт не показывает: у правленой строки оставляем как было, у новой — пусто.
     if (editing) prepared.values[6] = sheet.getRange(row, 7).getValue();
     sheet.getRange(writeRow, 1, 1, ARTICLE_COLUMNS).setValues([prepared.values]);
+    if (machineInput) {
+      sheet.getRange(writeRow, columns.machine + 1).setValue(machineInput.machine);
+      sheet.getRange(writeRow, columns.print + 1).setValue(machineInput.print);
+    }
     SpreadsheetApp.flush();
     return { ok: true, company: company.id, row: writeRow, sku };
   } catch (error) {
@@ -2075,6 +2193,16 @@ function deleteArticleReply(request, role) {
 
 const CATEGORY_SHEET = 'Категории';
 const CATEGORY_WIDTH = 18; // A–R
+// Материал и намотка — правее R, ищутся по заголовку в строке 1 (сейчас S и T). Калькулятор их не читает.
+const CATEGORY_MATERIAL_TITLE = 'Материал';
+const CATEGORY_WINDING_TITLE = 'Намотка';
+const WINDING_MAX = 4;
+
+// Номера столбцов «Материал» и «Намотка» листа «Категории» с нуля; -1 — столбца нет.
+function categoryExtraColumns(sheet) {
+  const header = headerTitles(sheet, 1);
+  return { material: header.indexOf(CATEGORY_MATERIAL_TITLE), winding: header.indexOf(CATEGORY_WINDING_TITLE) };
+}
 
 function categorySheet() {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(CATEGORY_SHEET);
@@ -2122,12 +2250,19 @@ function categoryRowsReply(role) {
     const count = numbers[numbers.length - 1] - first + 1;
     const values = sheet.getRange(first, 1, count, CATEGORY_WIDTH).getValues();
     const formulas = sheet.getRange(first, 1, count, CATEGORY_WIDTH).getFormulas();
-    const optional = value => (value === '' || value === null ? null : value);
+    const optional = value => (value === '' || value === null || value === undefined ? null : value);
+    const extra = categoryExtraColumns(sheet);
+    const extraWidth = Math.max(extra.material, extra.winding) + 1;
+    const extraValues = extraWidth > 0 ? sheet.getRange(first, 1, count, extraWidth).getValues() : [];
+    const extraValue = (row, column) => (column < 0 ? null : optional(extraValues[row - first][column]));
     const categories = numbers.map(row => {
       const v = values[row - first];
       const f = formulas[row - first];
       const id = text(v[0]);
+      const material = extraValue(row, extra.material);
       return {
+        material: material === null ? '' : text(material),
+        winding: extraValue(row, extra.winding),
         row,
         id,
         size: text(v[1]),
@@ -2148,7 +2283,8 @@ function categoryRowsReply(role) {
       };
     });
     const nextId = Math.max(0, ...categories.map(item => Number(item.id)).filter(Number.isFinite)) + 1;
-    return { ok: true, categories, nextId };
+    // Варианты цветности и материала для списков формы категории.
+    return { ok: true, categories, nextId, picklists: readPicklists(SpreadsheetApp.getActiveSpreadsheet()) };
   } catch (error) {
     console.error(error);
     return articleError('CATEGORIES_READ_FAILED', `Не удалось прочитать категории: ${error.message}`);
@@ -2177,14 +2313,16 @@ function categoryInput(input) {
     price: categoryNumber(data.price, 'Стоимость'),
     emergency: categoryNumber(data.emergency, 'Экстренный заказ'),
     minimum: categoryNumber(data.minimum, 'Минимальный тираж', { integer: true }),
-    roll: categoryNumber(data.roll, 'Кол-во в роле', { integer: true, optional: true }),
-    lanes: categoryNumber(data.lanes, 'Кол-во ручьёв', { integer: true, optional: true }),
+    roll: categoryNumber(data.roll, 'Кол-во в роле', { integer: true }),
+    lanes: categoryNumber(data.lanes, 'Кол-во ручьёв', { integer: true }),
     multiple: categoryNumber(data.multiple, 'Кратность', { integer: true, optional: true }),
-    reducedFrom: categoryNumber(data.reducedFrom, 'Сниженный тираж от', { integer: true, optional: true })
+    reducedFrom: categoryNumber(data.reducedFrom, 'Сниженный тираж от', { integer: true, optional: true }),
+    winding: categoryNumber(data.winding, 'Намотка', { integer: true, optional: true })
   };
   const failed = Object.keys(parts).find(key => parts[key].error);
   if (failed) return { error: parts[failed].error };
-  const out = { size, color };
+  if (parts.winding.value !== null && parts.winding.value > WINDING_MAX) return { error: `«Намотка» — номер от 1 до ${WINDING_MAX}` };
+  const out = { size, color, material: field(data.material, 40) };
   Object.keys(parts).forEach(key => { out[key] = parts[key].value; });
   if (out.multiple === null && (out.roll === null || out.lanes === null)) {
     return { error: 'Укажите кратность или «в роле» и «ручьёв»: без них кратность не посчитать' };
@@ -2198,10 +2336,14 @@ function categoryInput(input) {
 }
 
 // Пишет категорию в строку row. fresh — новая строка: ещё и формулы L, Q, R и подписи N, P.
+// Материал и намотка пишутся, если на листе есть их столбцы.
 function writeCategoryRow(sheet, row, id, data, fresh) {
-  const blank = value => (value === null ? '' : value);
+  const blank = value => (value === null || value === undefined ? '' : value);
   sheet.getRange(row, 1, 1, 7).setValues([[Number(id), data.size, data.color, data.price, data.minimum, blank(data.roll), blank(data.lanes)]]);
   sheet.getRange(row, 10).setValue(data.emergency);
+  const extra = categoryExtraColumns(sheet);
+  if (extra.material >= 0) sheet.getRange(row, extra.material + 1).setValue(blank(data.material));
+  if (extra.winding >= 0) sheet.getRange(row, extra.winding + 1).setValue(blank(data.winding));
   if (data.multiple === null) sheet.getRange(row, 8).setFormula(`=F${row}*G${row}`);
   else sheet.getRange(row, 8).setValue(data.multiple);
   if (data.reducedFrom === null) sheet.getRange(row, 15).setFormula(`=F${row}`);
@@ -2215,13 +2357,28 @@ function writeCategoryRow(sheet, row, id, data, fresh) {
   }
 }
 
-// saveCategory: { row?, id?, category: { size, color, price, emergency, minimum, roll, lanes, multiple, reducedFrom } }.
+// saveCategory: { row?, id?, category: { size, color, price, emergency, minimum, roll, lanes, multiple, reducedFrom, material, winding } }.
 // Без row — новая категория со следующим номером, строкой сразу под последней категорией (над примечаниями).
 // С row и id — правка строки, если в ней по-прежнему эта категория. Номер категории не меняется.
 function saveCategoryReply(request, role) {
   if (role !== 'admin') return { error: ADMIN_REQUIRED };
   const parsed = categoryInput(request.category);
   if (parsed.error) return articleError('CATEGORY_INVALID', parsed.error);
+  // Материал и намотка нужны техтаблице: обязательны, если на листе есть их столбцы.
+  let extra;
+  let picklists;
+  try {
+    extra = categoryExtraColumns(categorySheet());
+    picklists = readPicklists(SpreadsheetApp.getActiveSpreadsheet());
+  } catch (error) {
+    return articleError('CATEGORY_SAVE_FAILED', `Не удалось сохранить категорию: ${error.message}`);
+  }
+  // Цветность и материал — только из пиклистов, если лист «Пиклисты» есть.
+  const unknown = picklistProblem(picklists.color, 'color', parsed.data.color) ||
+    (extra.material >= 0 ? picklistProblem(picklists.material, 'material', parsed.data.material) : '');
+  if (unknown) return articleError('CATEGORY_INVALID', unknown);
+  if (extra.material >= 0 && !parsed.data.material) return articleError('CATEGORY_INVALID', 'Укажите материал');
+  if (extra.winding >= 0 && parsed.data.winding === null) return articleError('CATEGORY_INVALID', 'Укажите намотку');
   const editing = request.row !== undefined && request.row !== null && request.row !== '';
   const lock = LockService.getScriptLock();
   try {
@@ -2247,8 +2404,12 @@ function saveCategoryReply(request, role) {
     const last = numbers.length ? numbers[numbers.length - 1] : 1;
     sheet.insertRowAfter(last);
     const row = last + 1;
-    // Оформление (рамки, формат цен) — как у строки выше.
-    if (last > 1) sheet.getRange(last, 1, 1, CATEGORY_WIDTH).copyTo(sheet.getRange(row, 1, 1, CATEGORY_WIDTH), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+    // Оформление (рамки, формат цен) и списки («Материал») — как у строки выше, включая столбцы правее R.
+    const width = Math.max(CATEGORY_WIDTH, sheet.getLastColumn());
+    if (last > 1) {
+      sheet.getRange(last, 1, 1, width).copyTo(sheet.getRange(row, 1, 1, width), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+      sheet.getRange(last, 1, 1, width).copyTo(sheet.getRange(row, 1, 1, width), SpreadsheetApp.CopyPasteType.PASTE_DATA_VALIDATION, false);
+    }
     writeCategoryRow(sheet, row, id, parsed.data, true);
     SpreadsheetApp.flush();
     return { ok: true, row, id };
@@ -2478,6 +2639,143 @@ function sendCustomerEmailReply(request, role) {
   } catch (error) {
     console.error(error);
     return articleError('EMAIL_SEND_FAILED', `Письмо не отправлено: ${error.message}`);
+  }
+}
+
+// ───── Техтаблица ─────
+// Сайт собирает техтаблицу из листов каталога (API_CONTRACT.md → «Данные техтаблицы»):
+// «Категории» — размер, цветность, шт. в роле, ручьи, материал, намотка;
+// листы артикулов — категория, машина и печать артикула;
+// «Формы» — раскладка размера на машине: рапорт, ряды, на форме, ширина материала. Размер записан меньшей
+// стороной первой, как в категории; обратный порядок сторон («80х70» при категории «70 х 80») — разворот;
+// «Машины» — машины по порядку, их краски и пределы: ширина материала, валы, круглые.
+// Столбцы «Форм» и «Машин» ищутся по заголовкам: их можно переставлять и добавлять свои.
+const TECH_SHEETS = {
+  forms: {
+    name: 'Формы',
+    columns: {
+      size: 'Размер', machine: 'Машина', rapport: 'Рапорт, мм',
+      lanes: 'Кол-во рядов', perForm: 'Кол-во на форме', width: 'Ширина материала, мм'
+    },
+    optional: []
+  },
+  machines: {
+    name: MACHINE_SHEET,
+    columns: {
+      name: 'Машина', paints: 'Краски', widthMin: 'Ширина материала от, мм', widthMax: 'Ширина материала до, мм',
+      rapports: 'Валы, мм', round: 'Круглые'
+    },
+    optional: ['paints', 'widthMin', 'widthMax', 'rapports', 'round']
+  }
+};
+
+// 247.65, «247,65» → 247.65; пусто или не число → null.
+function techNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  const clean = text(value ?? '').replace(/\s/g, '').replace(',', '.');
+  if (!clean) return null;
+  const number = Number(clean);
+  return Number.isFinite(number) ? number : null;
+}
+
+// Строки листа объектами { ключ: ячейка }. Первый столбец описания обязателен: строка без него пропускается.
+function techRecords(spreadsheet, key) {
+  const spec = TECH_SHEETS[key];
+  const sheet = spreadsheet.getSheetByName(spec.name);
+  if (!sheet) throw new Error(`нет листа «${spec.name}»`);
+  const values = sheet.getDataRange().getValues();
+  const header = (values[0] || []).map(cell => text(cell).replace(/\s+/g, ' '));
+  const names = Object.keys(spec.columns);
+  const column = {};
+  names.forEach(name => {
+    column[name] = header.indexOf(spec.columns[name]);
+    if (column[name] < 0 && spec.optional.indexOf(name) < 0) throw new Error(`на листе «${spec.name}» нет столбца «${spec.columns[name]}»`);
+  });
+  return values.slice(1)
+    .map(row => {
+      const item = {};
+      names.forEach(name => { item[name] = column[name] < 0 ? '' : row[column[name]] ?? ''; });
+      return item;
+    })
+    .filter(item => text(item[names[0]]));
+}
+
+// Категории для техтаблицы — с листа «Категории»: A номер, B размер, C цветность, F шт. в роле, G ручьёв,
+// «Материал» и «Намотка» по заголовку. Строки без номера категории в A — примечания под таблицей — не берутся.
+function techCategories(spreadsheet) {
+  const sheet = spreadsheet.getSheetByName(CATEGORY_SHEET);
+  if (!sheet) throw new Error(`нет листа «${CATEGORY_SHEET}»`);
+  const extra = categoryExtraColumns(sheet);
+  return sheet.getDataRange().getValues().slice(1)
+    .filter(row => /^\d+$/.test(text(row[0] ?? '')))
+    .map(row => ({
+      id: text(row[0]),
+      size: text(row[1] ?? ''),
+      color: text(row[2] ?? ''),
+      roll: techNumber(row[5]),
+      lanes: techNumber(row[6]),
+      material: extra.material < 0 ? '' : text(row[extra.material] ?? ''),
+      winding: extra.winding < 0 ? null : techNumber(row[extra.winding])
+    }));
+}
+
+// Артикулы для техтаблицы: { company: 'Глобал Фуд', sku, category, machine, print }. Категория — колонка A,
+// «Машина» и «Печать» — по заголовку в строке 2; столбца нет — пусто. Строки без артикула не берутся.
+function techArticles(spreadsheet) {
+  const articles = [];
+  COMPANIES.forEach(company => {
+    const sheet = spreadsheet.getSheetByName(company.sheet);
+    if (!sheet) throw new Error(`нет листа «${company.sheet}»`);
+    const columns = articleExtraColumns(sheet);
+    sheet.getDataRange().getValues().slice(2).forEach(row => {
+      const sku = text(row[2] ?? '');
+      if (!sku) return;
+      articles.push({
+        company: company.name,
+        sku,
+        category: text(row[0] ?? ''),
+        machine: columns.machine < 0 ? '' : text(row[columns.machine] ?? ''),
+        print: columns.print < 0 ? '' : text(row[columns.print] ?? '')
+      });
+    });
+  });
+  return articles;
+}
+
+function readTechData() {
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  const answer = value => {
+    const word = text(value ?? '').toLowerCase();
+    if (word === 'да') return true;
+    if (word === 'нет') return false;
+    return null;
+  };
+  return {
+    categories: techCategories(spreadsheet),
+    forms: techRecords(spreadsheet, 'forms').map(row => ({
+      size: text(row.size), machine: text(row.machine), rapport: techNumber(row.rapport),
+      lanes: techNumber(row.lanes), perForm: techNumber(row.perForm), width: techNumber(row.width)
+    })),
+    machines: techRecords(spreadsheet, 'machines').map(row => ({
+      name: text(row.name),
+      paints: text(row.paints).split(/[,;]/).map(text).filter(Boolean),
+      widthMin: techNumber(row.widthMin),
+      widthMax: techNumber(row.widthMax),
+      // Валы — через «;»: в рапорте бывает запятая («247,65»).
+      rapports: text(row.rapports).split(';').map(techNumber).filter(value => value !== null),
+      round: answer(row.round)
+    })),
+    articles: techArticles(spreadsheet)
+  };
+}
+
+function techDataReply(role) {
+  if (role !== 'admin') return { error: ADMIN_REQUIRED };
+  try {
+    return Object.assign({ ok: true, role }, readTechData());
+  } catch (error) {
+    console.error(error);
+    return articleError('TECH_READ_FAILED', `Не удалось прочитать данные техтаблицы: ${error.message}`);
   }
 }
 

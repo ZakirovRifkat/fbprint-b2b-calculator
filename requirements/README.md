@@ -184,6 +184,7 @@ status: draft           # draft | reviewed | approved
 | [order-submission.md](rules/order-submission.md) | Отправка заявки: проверки, повтор, номер | `OSEND` |
 | [excel-import.md](rules/excel-import.md) | Разбор Excel клиента | `XLSIN` |
 | [excel-export.md](rules/excel-export.md) | Формат Excel заявки | `XLSOUT` |
+| [tech-table.md](rules/tech-table.md) | Техническая таблица из нескольких заявок | `TECH` |
 | [telegram.md](rules/telegram.md) | Сообщения в Telegram | `TG` |
 | [layouts.md](rules/layouts.md) | Макеты: выбор файла, имена, папка заявки, превью | `LAYOUT` |
 | [category-formulas.md](rules/category-formulas.md) | Формулы категории: срочная цена, кратность, сниженный тираж | `CFORM` |

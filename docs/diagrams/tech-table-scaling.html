@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Как расширять техтаблицу</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:       #f5f5f5;
+      --color-paper-2:     #ececec;
+      --color-ink:         #2d3142;
+      --color-muted:       #4f5d75;
+      --color-soft:        #5a6580;
+      --color-rule:        rgba(45,49,66,0.12);
+      --color-accent:      #bf4520;
+      --color-accent-tint: rgba(191,69,32,0.08);
+      --color-link:        #2e5aa8;
+      --font-sans:   'Geist', system-ui, sans-serif;
+      --font-serif:  'Instrument Serif', 'Noto Serif', 'Times New Roman', serif;
+      --font-mono:   'Geist Mono', ui-monospace, Menlo, monospace;
+    }
+    body { font-family: var(--font-sans); background: var(--color-paper); min-height: 100vh; padding: 3rem 2rem; color: var(--color-ink); }
+    .container { max-width: 1200px; margin: 0 auto; }
+    .header { margin-bottom: 2.5rem; }
+    .header-eyebrow { font-family: var(--font-mono); font-size: 0.75rem; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--color-muted); margin-bottom: 0.75rem; }
+    h1 { font-family: var(--font-serif); font-size: clamp(1.75rem, 3vw + 1rem, 2.5rem); font-weight: 400; letter-spacing: -0.02em; line-height: 1.1; color: var(--color-ink); margin-bottom: 0.5rem; }
+    .subtitle { font-size: 1rem; line-height: 1.55; color: var(--color-muted); max-width: 60ch; }
+    .section { margin-top: 3rem; }
+    .section h2 { font-family: var(--font-serif); font-size: 1.75rem; font-weight: 400; letter-spacing: -0.01em; color: var(--color-ink); margin-bottom: 0.25rem; }
+    .section .lead { font-size: 1rem; line-height: 1.55; color: var(--color-muted); max-width: 60ch; margin-bottom: 1rem; }
+    .diagram-container { width: 100%; background: transparent; border: none; padding: 0; overflow-x: auto; }
+    svg { width: 100%; min-width: 1120px; display: block; }
+    @media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+    .cards { display: grid; grid-template-columns: 1.1fr 1fr 0.9fr; gap: 1rem; margin-top: 1rem; }
+    @media (max-width: 820px) { .cards { grid-template-columns: 1fr; } }
+    .card { background: #ffffff; border-radius: 6px; border: 1px solid var(--color-rule); padding: 1.25rem; }
+    .card-header { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.875rem; padding-bottom: 0.875rem; border-bottom: 1px solid rgba(45,49,66,0.08); }
+    .card-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .card-dot.ink { background: var(--color-ink); } .card-dot.muted { background: var(--color-muted); } .card-dot.coral { background: var(--color-accent); }
+    .card h3 { font-size: 1rem; font-weight: 600; color: var(--color-ink); letter-spacing: -0.005em; }
+    .card ul { list-style: none; color: var(--color-muted); font-size: 0.875rem; line-height: 1.6; }
+    .card li { margin-bottom: 0.4rem; padding-left: 0.875rem; position: relative; }
+    .card li::before { content: '·'; position: absolute; left: 0.2rem; color: rgba(45,49,66,0.45); }
+    .footer { margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid rgba(45,49,66,0.10); font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.02em; color: var(--color-soft); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <div class="header">
+      <p class="header-eyebrow">Блок-схемы · техтаблица</p>
+      <h1>Как расширять техтаблицу</h1>
+      <p class="subtitle">Новая машина, новая краска, новый размер. Всё делается в таблице каталога, код менять не нужно: сайт читает листы «Размеры», «Формы», «Машины» и «Краски» при каждом открытии техтаблицы.</p>
+    </div>
+
+    <!-- ── 1. New machine ─────────────────────────────────────────── -->
+    <div class="section">
+      <h2>Новая машина</h2>
+      <p class="lead">Машина появляется в техтаблице, когда у неё есть формы на листе «Формы». Какие краски она печатает, записано на листе «Краски». Список машин в файле сайт соберёт сам.</p>
+      <div class="diagram-container">
+        <svg viewBox="0 0 1120 856" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="tech-table-scaling-machine-title tech-table-scaling-machine-desc">
+          <title id="tech-table-scaling-machine-title">Новая машина</title>
+          <desc id="tech-table-scaling-machine-desc">Новую машину добавляют на лист «Машины», затем формой в каждый её блок на листе «Формы»; если она по умолчанию, её форму ставят первой; потом её вписывают в машины тех красок, которые она печатает.</desc>
+          <defs>
+            <marker id="m-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+            <marker id="m-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          </defs>
+          <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+          <line x1="560" y1="104" x2="560" y2="144" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#m-arrow)"/>
+          <line x1="560" y1="224" x2="560" y2="264" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#m-arrow)"/>
+          <line x1="560" y1="344" x2="560" y2="384" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#m-arrow)"/>
+          <line x1="720" y1="448" x2="800" y2="448" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#m-arrow)"/>
+          <line x1="560" y1="512" x2="560" y2="552" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#m-arrow)"/>
+          <line x1="560" y1="632" x2="560" y2="672" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#m-arrow)"/>
+          <path d="M 940 488 L 940 584 Q 940 592 932 592 L 720 592" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#m-arrow)"/>
+
+          <rect x="748" y="424" width="24" height="16" rx="2" fill="#f5f5f5"/>
+          <text x="760" y="436" fill="#bf4520" font-size="12" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">ДА</text>
+          <rect x="568" y="524" width="32" height="16" rx="2" fill="#f5f5f5"/>
+          <text x="584" y="536" fill="#4f5d75" font-size="12" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">НЕТ</text>
+
+          <rect x="400" y="40" width="320" height="64" rx="20" fill="#f5f5f5"/>
+          <rect x="400" y="40" width="320" height="64" rx="20" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+          <text x="560" y="68" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Появилась новая машина</text>
+          <text x="560" y="88" fill="#4f5d75" font-size="12" font-family="'Geist Mono', monospace" text-anchor="middle">например, CDS</text>
+
+          <rect x="400" y="144" width="320" height="80" rx="6" fill="#f5f5f5"/>
+          <rect x="400" y="144" width="320" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+          <rect x="408" y="152" width="44" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+          <text x="430" y="161" fill="#2d3142" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">МАШИНЫ</text>
+          <text x="560" y="188" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Добавить на лист «Машины»</text>
+          <text x="560" y="208" fill="#4f5d75" font-size="12" font-family="'Geist Mono', monospace" text-anchor="middle">ширина, валы, круглые</text>
+
+          <rect x="400" y="264" width="320" height="80" rx="6" fill="#f5f5f5"/>
+          <rect x="400" y="264" width="320" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+          <rect x="408" y="272" width="36" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+          <text x="426" y="281" fill="#2d3142" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">ФОРМЫ</text>
+          <text x="560" y="308" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Форма в каждый её блок</text>
+          <text x="560" y="328" fill="#4f5d75" font-size="12" font-family="'Geist Mono', monospace" text-anchor="middle">рапорт, ряды, на форме, ширина</text>
+
+          <polygon points="560,384 720,448 560,512 400,448" fill="#f5f5f5"/>
+          <polygon points="560,384 720,448 560,512 400,448" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+          <text x="560" y="445" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Машина будет</text>
+          <text x="560" y="465" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">по умолчанию?</text>
+
+          <rect x="800" y="408" width="280" height="80" rx="6" fill="#f5f5f5"/>
+          <rect x="800" y="408" width="280" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+          <text x="940" y="446" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Форму — первой в блоке</text>
+          <text x="940" y="466" fill="#4f5d75" font-size="12" font-family="'Geist Mono', monospace" text-anchor="middle">выше форм других машин</text>
+
+          <rect x="400" y="552" width="320" height="80" rx="6" fill="#f5f5f5"/>
+          <rect x="400" y="552" width="320" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+          <rect x="408" y="560" width="44" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+          <text x="430" y="569" fill="#2d3142" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">КРАСКИ</text>
+          <text x="560" y="596" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Вписать в машины красок</text>
+          <text x="560" y="616" fill="#4f5d75" font-size="12" font-family="'Geist Mono', monospace" text-anchor="middle">на своё место по порядку</text>
+
+          <rect x="400" y="672" width="320" height="64" rx="20" fill="#f5f5f5"/>
+          <rect x="400" y="672" width="320" height="64" rx="20" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+          <text x="560" y="700" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Проверить техтаблицу</text>
+          <text x="560" y="720" fill="#4f5d75" font-size="12" font-family="'Geist Mono', monospace" text-anchor="middle">пробная заявка на этот блок</text>
+
+          <line x1="40" y1="768" x2="1080" y2="768" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+          <text x="40" y="788" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">ЛЕГЕНДА · ФОРМА = ТИП</text>
+          <rect x="40" y="804" width="24" height="12" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+          <text x="72" y="814" fill="#4f5d75" font-size="11" font-family="'Geist', sans-serif">Начало и конец</text>
+          <rect x="220" y="804" width="24" height="12" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+          <text x="252" y="814" fill="#4f5d75" font-size="11" font-family="'Geist', sans-serif">Шаг</text>
+          <polygon points="340,810 352,804 364,810 352,816" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+          <text x="372" y="814" fill="#4f5d75" font-size="11" font-family="'Geist', sans-serif">Главное решение</text>
+        </svg>
+      </div>
+    </div>
+
+    <!-- ── 2. New print colour ────────────────────────────────────── -->
+    <div class="section">
+      <h2>Новая краска</h2>
+      <p class="lead">Краска из «Печати» артикула решает, на какой машине печатать: у краски на листе «Краски» машины по порядку, берётся первая, у которой есть форма под размер.</p>
+      <div class="diagram-container">
+        <svg viewBox="0 0 1120 856" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="tech-table-scaling-color-title tech-table-scaling-color-desc">
+          <title id="tech-table-scaling-color-title">Новая краска</title>
+          <desc id="tech-table-scaling-color-desc">Новую краску добавляют на лист «Краски» с цветностью и машинами по порядку и вписывают в «Печать» артикулов; если у её машин есть формы под нужные размеры, больше ничего не нужно, иначе добавляют форму.</desc>
+          <defs>
+            <marker id="c-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+            <marker id="c-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          </defs>
+          <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+          <line x1="560" y1="104" x2="560" y2="144" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#c-arrow)"/>
+          <line x1="560" y1="224" x2="560" y2="264" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#c-arrow)"/>
+          <line x1="560" y1="344" x2="560" y2="384" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#c-arrow)"/>
+          <line x1="720" y1="448" x2="800" y2="448" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#c-arrow)"/>
+          <line x1="560" y1="512" x2="560" y2="552" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#c-arrow)"/>
+          <line x1="560" y1="632" x2="560" y2="672" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#c-arrow)"/>
+          <path d="M 940 488 L 940 696 Q 940 704 932 704 L 720 704" fill="none" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#c-arrow)"/>
+
+          <rect x="748" y="424" width="24" height="16" rx="2" fill="#f5f5f5"/>
+          <text x="760" y="436" fill="#4f5d75" font-size="12" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">ДА</text>
+          <rect x="568" y="524" width="32" height="16" rx="2" fill="#f5f5f5"/>
+          <text x="584" y="536" fill="#bf4520" font-size="12" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">НЕТ</text>
+
+          <rect x="400" y="40" width="320" height="64" rx="20" fill="#f5f5f5"/>
+          <rect x="400" y="40" width="320" height="64" rx="20" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+          <text x="560" y="68" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Появилась новая краска</text>
+          <text x="560" y="88" fill="#4f5d75" font-size="12" font-family="'Geist Mono', monospace" text-anchor="middle">новое значение «Печати»</text>
+
+          <rect x="400" y="144" width="320" height="80" rx="6" fill="#f5f5f5"/>
+          <rect x="400" y="144" width="320" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+          <rect x="408" y="152" width="44" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+          <text x="430" y="161" fill="#2d3142" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">КРАСКИ</text>
+          <text x="560" y="188" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Добавить на лист «Краски»</text>
+          <text x="560" y="208" fill="#4f5d75" font-size="12" font-family="'Geist Mono', monospace" text-anchor="middle">цветность и машины по порядку</text>
+
+          <rect x="400" y="264" width="320" height="80" rx="6" fill="#f5f5f5"/>
+          <rect x="400" y="264" width="320" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+          <rect x="408" y="272" width="48" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+          <text x="432" y="281" fill="#2d3142" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">КАТАЛОГ</text>
+          <text x="560" y="308" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Заполнить «Печать»</text>
+          <text x="560" y="328" fill="#4f5d75" font-size="12" font-family="'Geist Mono', monospace" text-anchor="middle">у её артикулов</text>
+
+          <polygon points="560,384 720,448 560,512 400,448" fill="#f5f5f5"/>
+          <polygon points="560,384 720,448 560,512 400,448" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+          <text x="560" y="445" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">У её машин есть</text>
+          <text x="560" y="465" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">формы под размеры?</text>
+
+          <rect x="800" y="408" width="280" height="80" rx="6" fill="#f5f5f5"/>
+          <rect x="800" y="408" width="280" height="80" rx="6" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.20)" stroke-width="1" stroke-dasharray="4,3"/>
+          <text x="940" y="446" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Больше ничего</text>
+          <text x="940" y="466" fill="#4f5d75" font-size="12" font-family="'Geist Mono', monospace" text-anchor="middle">машина выберется по порядку</text>
+
+          <rect x="400" y="552" width="320" height="80" rx="6" fill="#f5f5f5"/>
+          <rect x="400" y="552" width="320" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+          <rect x="408" y="560" width="36" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+          <text x="426" y="569" fill="#2d3142" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">ФОРМЫ</text>
+          <text x="560" y="596" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Добавить форму</text>
+          <text x="560" y="616" fill="#4f5d75" font-size="12" font-family="'Geist Mono', monospace" text-anchor="middle">на её машине под размер</text>
+
+          <rect x="400" y="672" width="320" height="64" rx="20" fill="#f5f5f5"/>
+          <rect x="400" y="672" width="320" height="64" rx="20" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+          <text x="560" y="700" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Проверить техтаблицу</text>
+          <text x="560" y="720" fill="#4f5d75" font-size="12" font-family="'Geist Mono', monospace" text-anchor="middle">машина в столбце F</text>
+
+          <line x1="40" y1="768" x2="1080" y2="768" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+          <text x="40" y="788" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">ЛЕГЕНДА · ФОРМА = ТИП</text>
+          <rect x="40" y="804" width="24" height="12" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+          <text x="72" y="814" fill="#4f5d75" font-size="11" font-family="'Geist', sans-serif">Начало и конец</text>
+          <rect x="220" y="804" width="24" height="12" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+          <text x="252" y="814" fill="#4f5d75" font-size="11" font-family="'Geist', sans-serif">Шаг</text>
+          <polygon points="340,810 352,804 364,810 352,816" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+          <text x="372" y="814" fill="#4f5d75" font-size="11" font-family="'Geist', sans-serif">Главное решение</text>
+          <rect x="520" y="804" width="24" height="12" rx="2" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.20)" stroke-width="1" stroke-dasharray="4,3"/>
+          <text x="552" y="814" fill="#4f5d75" font-size="11" font-family="'Geist', sans-serif">Делать ничего не нужно</text>
+        </svg>
+      </div>
+    </div>
+
+    <!-- ── 3. New size ────────────────────────────────────────────── -->
+    <div class="section">
+      <h2>Новый размер</h2>
+      <p class="lead">Размер связывается с блоком через лист «Размеры». Записывать его нужно так же, как в «Категориях».</p>
+      <div class="diagram-container">
+        <svg viewBox="0 0 1120 976" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="tech-table-scaling-size-title tech-table-scaling-size-desc">
+          <title id="tech-table-scaling-size-title">Новый размер</title>
+          <desc id="tech-table-scaling-size-desc">Новый размер добавляют в «Категории»; если для него есть форма, его дописывают на лист «Размеры» с блоком этой формы, иначе заводят новый блок по форме на машину, заполняют параметры и добавляют размер на лист «Размеры». Материал, намотка и шт. в роле записаны у категории.</desc>
+          <defs>
+            <marker id="s-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+            <marker id="s-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          </defs>
+          <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+          <line x1="560" y1="104" x2="560" y2="144" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#s-arrow)"/>
+          <line x1="560" y1="224" x2="560" y2="264" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#s-arrow)"/>
+          <line x1="720" y1="328" x2="800" y2="328" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#s-arrow)"/>
+          <line x1="560" y1="392" x2="560" y2="432" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#s-arrow)"/>
+          <line x1="560" y1="512" x2="560" y2="552" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#s-arrow)"/>
+          <line x1="560" y1="632" x2="560" y2="672" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#s-arrow)"/>
+          <line x1="560" y1="752" x2="560" y2="792" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#s-arrow)"/>
+          <path d="M 940 368 L 940 816 Q 940 824 932 824 L 720 824" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#s-arrow)"/>
+
+          <rect x="748" y="304" width="24" height="16" rx="2" fill="#f5f5f5"/>
+          <text x="760" y="316" fill="#4f5d75" font-size="12" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">ДА</text>
+          <rect x="568" y="404" width="32" height="16" rx="2" fill="#f5f5f5"/>
+          <text x="584" y="416" fill="#bf4520" font-size="12" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">НЕТ</text>
+
+          <rect x="400" y="40" width="320" height="64" rx="20" fill="#f5f5f5"/>
+          <rect x="400" y="40" width="320" height="64" rx="20" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+          <text x="560" y="68" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Появился новый размер</text>
+          <text x="560" y="88" fill="#4f5d75" font-size="12" font-family="'Geist Mono', monospace" text-anchor="middle">например, 50 х 50</text>
+
+          <rect x="400" y="144" width="320" height="80" rx="6" fill="#f5f5f5"/>
+          <rect x="400" y="144" width="320" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+          <rect x="408" y="152" width="60" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+          <text x="438" y="161" fill="#2d3142" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">КАТЕГОРИИ</text>
+          <text x="560" y="188" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Добавить в «Категории»</text>
+          <text x="560" y="208" fill="#4f5d75" font-size="12" font-family="'Geist Mono', monospace" text-anchor="middle">цена, шт. в роле, материал, намотка</text>
+
+          <polygon points="560,264 720,328 560,392 400,328" fill="#f5f5f5"/>
+          <polygon points="560,264 720,328 560,392 400,328" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+          <text x="560" y="325" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Есть форма</text>
+          <text x="560" y="345" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">под этот размер?</text>
+
+          <rect x="800" y="288" width="280" height="80" rx="6" fill="#f5f5f5"/>
+          <rect x="800" y="288" width="280" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+          <text x="940" y="326" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Дописать в «Размеры»</text>
+          <text x="940" y="346" fill="#4f5d75" font-size="12" font-family="'Geist Mono', monospace" text-anchor="middle">с блоком этой формы</text>
+
+          <rect x="400" y="432" width="320" height="80" rx="6" fill="#f5f5f5"/>
+          <rect x="400" y="432" width="320" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+          <rect x="408" y="440" width="36" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+          <text x="426" y="449" fill="#2d3142" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">ФОРМЫ</text>
+          <text x="560" y="476" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Завести новый блок</text>
+          <text x="560" y="496" fill="#4f5d75" font-size="12" font-family="'Geist Mono', monospace" text-anchor="middle">по форме на каждую машину</text>
+
+          <rect x="400" y="552" width="320" height="80" rx="6" fill="#f5f5f5"/>
+          <rect x="400" y="552" width="320" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+          <rect x="408" y="560" width="36" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+          <text x="426" y="569" fill="#2d3142" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">ФОРМЫ</text>
+          <text x="560" y="596" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Заполнить параметры</text>
+          <text x="560" y="616" fill="#4f5d75" font-size="12" font-family="'Geist Mono', monospace" text-anchor="middle">рапорт, ряды, на форме, ширина</text>
+
+          <rect x="400" y="672" width="320" height="80" rx="6" fill="#f5f5f5"/>
+          <rect x="400" y="672" width="320" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+          <rect x="408" y="680" width="48" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+          <text x="432" y="689" fill="#2d3142" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">РАЗМЕРЫ</text>
+          <text x="560" y="716" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Добавить в «Размеры»</text>
+          <text x="560" y="736" fill="#4f5d75" font-size="12" font-family="'Geist Mono', monospace" text-anchor="middle">размер и его блок форм</text>
+
+          <rect x="400" y="792" width="320" height="64" rx="20" fill="#f5f5f5"/>
+          <rect x="400" y="792" width="320" height="64" rx="20" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+          <text x="560" y="820" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Проверить техтаблицу</text>
+          <text x="560" y="840" fill="#4f5d75" font-size="12" font-family="'Geist Mono', monospace" text-anchor="middle">размер не ушёл в конец листа</text>
+
+          <line x1="40" y1="888" x2="1080" y2="888" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+          <text x="40" y="908" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">ЛЕГЕНДА · ФОРМА = ТИП</text>
+          <rect x="40" y="924" width="24" height="12" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+          <text x="72" y="934" fill="#4f5d75" font-size="11" font-family="'Geist', sans-serif">Начало и конец</text>
+          <rect x="220" y="924" width="24" height="12" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+          <text x="252" y="934" fill="#4f5d75" font-size="11" font-family="'Geist', sans-serif">Шаг</text>
+          <polygon points="340,930 352,924 364,930 352,936" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+          <text x="372" y="934" fill="#4f5d75" font-size="11" font-family="'Geist', sans-serif">Главное решение</text>
+        </svg>
+      </div>
+    </div>
+
+    <!-- ── Notes ──────────────────────────────────────────────────── -->
+    <div class="section">
+      <h2>Что важно знать</h2>
+      <div class="cards">
+        <div class="card">
+          <div class="card-header"><span class="card-dot coral"></span><h3>Как сайт сравнивает</h3></div>
+          <ul>
+            <li>Машину и краску — буква в букву. «Черн.» и «черн» для сайта разные краски.</li>
+            <li>Размер — без пробелов и регистра, «x» и «х» одинаковы. Порядок сторон важен: «65 х 125» и «125 х 65» разные.</li>
+            <li>Машины пересекаются: одну краску печатают несколько машин, под один размер бывают формы на нескольких. Выбор — первая машина краски, у которой есть форма в блоке; другую можно выбрать в строке.</li>
+            <li>Форму без машины или без чисел сайт пропускает. На листе такие ячейки красные.</li>
+            <li>Шт. в роле, материал и намотку сайт берёт из категории артикула, а не из размера и не из формы.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-dot ink"></span><h3>Что сайт сделает сам</h3></div>
+          <ul>
+            <li>Добавит машину в список столбца F.</li>
+            <li>Добавит краску в список столбца G.</li>
+            <li>Если у машин блока разные параметры, поставит формулу от машины в F.</li>
+            <li>Поставит блок в файле там же, где его формы стоят на листе «Формы».</li>
+            <li>Проверит формы: влезает ли этикетка в вал и в ширину, есть ли такой вал у машины.</li>
+            <li>Для размера без формы назовёт машины, которые могли бы его печатать: по пределам машин и краске.</li>
+            <li>Забытый размер уйдёт в конец листа без параметров, сайт предупредит над таблицей.</li>
+            <li>Машину строки можно сменить в таблице на сайте перед скачиванием.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-dot muted"></span><h3>Когда нужен программист</h3></div>
+          <ul>
+            <li>Нужен новый параметр печати, то есть новый столбец на листе «Формы» или «Размеры».</li>
+            <li>Меняется формула метров или рулонов.</li>
+            <li>Нужны метры по новой машине в скрытых столбцах S–V: там только Gallus и Nilpeter.</li>
+            <li>Перенос в базу данных: план в docs/platform-plan.md.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <span>техтаблица · как расширять</span>
+      <span>30.11.2026</span>
+    </div>
+
+  </div>
+</body>
+</html>

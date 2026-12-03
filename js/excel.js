@@ -118,17 +118,21 @@ export function downloadSentOrderExcel(number, lines) {
 
 async function saveOrderWorkbook(lines, fileName) {
   try {
-    const book = await buildOrderWorkbook(lines);
-    const buffer = await book.xlsx.writeBuffer();
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-    link.download = fileName;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(link.href), 0);
+    await saveWorkbook(await buildOrderWorkbook(lines), fileName);
     toast('Файл Excel скачан.');
   } catch (error) {
     toast(`${error.message}. Попробуйте ещё раз.`, { persist: true });
   }
+}
+
+// Отдаёт книгу браузеру как скачанный файл.
+export async function saveWorkbook(book, fileName) {
+  const buffer = await book.xlsx.writeBuffer();
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  link.download = fileName;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 0);
 }
