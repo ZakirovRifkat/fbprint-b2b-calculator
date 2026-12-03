@@ -8,9 +8,9 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <!-- Версии файлов: node tools/stamp-version.mjs. Не правьте руками. -->
-  <meta name="app-version" content="5af9aa2049">
+  <meta name="app-version" content="4ec77486a6">
   <link rel="stylesheet" href="tokens.css?v=deb5f92ab7">
-  <link rel="stylesheet" href="style.css?v=c70be533a6">
+  <link rel="stylesheet" href="style.css?v=79da4a1cd3">
   <script type="importmap">
   {
     "imports": {
@@ -32,8 +32,8 @@
       "./js/state.js": "./js/state.js?v=bae9cf03f1",
       "./js/submit.js": "./js/submit.js?v=90b030e5f3",
       "./js/tech-dialog.js": "./js/tech-dialog.js?v=ee7111a06a",
-      "./js/tech-page.js": "./js/tech-page.js?v=14b54886a6",
-      "./js/tech-table.js": "./js/tech-table.js?v=ec9fc2f8eb",
+      "./js/tech-page.js": "./js/tech-page.js?v=dac2bf8d0e",
+      "./js/tech-table.js": "./js/tech-table.js?v=dd8cabc343",
       "./js/toast.js": "./js/toast.js?v=61ea1dc139",
       "./js/version.js": "./js/version.js?v=050adb82fa"
     }
@@ -399,8 +399,9 @@
         <h1 id="tech-title" tabindex="-1">Техтаблица</h1>
         <div class="orders-actions">
           <button class="tech-table-button" id="tech-pick" type="button">Выбрать другие заявки</button>
+          <button class="tech-table-button" id="tech-download-all" type="button" disabled>Скачать все</button>
           <button class="primary-button add-article login-submit" id="tech-download" type="button" disabled>
-            <span class="button-spinner" aria-hidden="true"></span><span id="tech-download-label">Скачать техтаблицу</span>
+            <span class="button-spinner" aria-hidden="true"></span><span id="tech-download-label">Скачать</span>
           </button>
         </div>
       </div>
@@ -413,6 +414,13 @@
       <button class="text-button" id="tech-retry" type="button">Повторить</button>
     </div>
     <div class="tech-loading" id="tech-loading" aria-hidden="true" hidden></div>
+    <div class="orders-toolbar tech-toolbar" id="tech-toolbar" hidden>
+      <details class="machine-select" id="tech-machine-select">
+        <summary><span class="machine-select-label">Машины:</span> <span id="tech-machine-summary">все</span></summary>
+        <div class="machine-select-list" id="tech-machines" role="group" aria-label="Машины"></div>
+      </details>
+      <p class="orders-sync" id="tech-filter-note" aria-live="polite"></p>
+    </div>
     <div class="tech-table-wrap" id="tech-table-wrap" hidden>
       <table class="tech-preview-table" id="tech-grid" aria-labelledby="tech-title"></table>
     </div>

@@ -2,13 +2,17 @@
 // Сайт загружает позиции заявок и данные техтаблицы (действие techData: листы «Формы» и «Машины», категории
 // и артикулы) и показывает техтаблицу блоками. Машина строки — из артикула, форма — по размеру категории и машине.
 // Если у машины есть разворот этой этикетки, у строки активна галочка «Разворот»: параметры, метры и рулоны
-// пересчитываются. «Скачать техтаблицу» отдаёт файл (js/tech-table.js). В таблицу Google ничего не пишется.
+// пересчитываются. Над таблицей — фильтр по машинам: скрытые машины пропадают из таблицы, блок без строк — целиком.
+// «Скачать» отдаёт файл по фильтру, «Скачать все» — без фильтра (js/tech-table.js). В таблицу Google ничего не пишется.
 import { $, cell, integer, skeletonLine } from './format.js';
 import { toast } from './toast.js';
 import { orderLinesFor } from './orders.js';
 import { saveWorkbook } from './excel.js';
 import { postAction, isAdmin } from './admin.js';
-import { blockTitle, buildTechWorkbook, setTechRotation, techBlockers, techFileName, techIssues, techModel, techRowValues } from './tech-table.js';
+import {
+  blockTitle, buildTechWorkbook, filterTechModel, setTechRotation, techBlockers, techFileName, techIssues, techMachineCounts,
+  techModel, techModelLines, techRowValues
+} from './tech-table.js';
 import { openTechTable } from './tech-dialog.js';
 
 const COLOR_DEFAULT = 'Указать!';
@@ -159,7 +163,46 @@ function itemRow(group, row, index) {
   return { tr, meters: Number(values.meters) || 0 };
 }
 
-// Таблица блок за блоком, как в файле.
+// Модель по фильтру машин: её показывает таблица и скачивает «Скачать».
+const shownModel = () => filterTechModel(page.model, page.hidden);
+
+// Можно ли скачать модель: есть строки и нет ошибок, без которых не собрать параметры.
+const canDownload = model => Boolean(model?.groups.length) && techBlockers(model).length === 0;
+
+// Подпись машины в фильтре; без машины — «Без машины».
+const machineLabel = machine => machine || 'Без машины';
+
+// Фильтр по машинам — выпадающий список с галочками, можно выбрать несколько. Отмечена — машина видна.
+// На кнопке списка — что выбрано: «все», «Nilpeter, CDS» или «не выбраны».
+function renderFilter() {
+  const counts = techMachineCounts(page.model);
+  $('#tech-machines').replaceChildren(...counts.map(({ machine, rows }) => {
+    const label = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.dataset.machine = machine;
+    box.checked = !page.hidden.has(machine);
+    box.disabled = busy;
+    label.append(box, cell('span', machineLabel(machine)), cell('small', String(rows)));
+    return label;
+  }));
+  const shown = counts.filter(({ machine }) => !page.hidden.has(machine)).map(({ machine }) => machineLabel(machine));
+  $('#tech-machine-summary').textContent = shown.length === counts.length ? 'все' : shown.length ? shown.join(', ') : 'не выбраны';
+  let note = '';
+  if (!shown.length) note = 'Выберите хотя бы одну машину, чтобы скачать по фильтру.';
+  else if (shown.length < counts.length) note = '«Скачать» — только выбранные машины, «Скачать все» — все.';
+  $('#tech-filter-note').textContent = note;
+}
+
+function toggleMachine(machine, on) {
+  if (busy || page?.status !== 'ready') return;
+  if (on) page.hidden.delete(machine);
+  else page.hidden.add(machine);
+  render();
+  [...$('#tech-machines').querySelectorAll('input')].find(box => box.dataset.machine === machine)?.focus();
+}
+
+// Таблица блок за блоком, как в файле, — только машины, которые не скрыты фильтром.
 function renderTable() {
   const table = $('#tech-grid');
   const head = document.createElement('thead');
@@ -172,7 +215,10 @@ function renderTable() {
   head.append(headRow);
   let index = 0;
   let total = 0;
-  const bodies = page.model.groups.map(group => {
+  const model = shownModel();
+  // Строки по номеру галочки «Разворот»: номер — порядок строки в показанной таблице.
+  page.shown = model.groups.flatMap(group => group.rows);
+  const bodies = model.groups.map(group => {
     const body = document.createElement('tbody');
     const title = document.createElement('tr');
     title.className = 'tech-block';
@@ -214,7 +260,7 @@ function render() {
   $('#tech-view').ariaBusy = String(status === 'loading');
   const numbers = page?.numbers ?? [];
   $('#tech-summary').textContent = numbers.length
-    ? `По ${plural(numbers.length)} ${numbers.map(number => number.split(' от ')[0].replace(/-/g, '‑')).join(', ')}. Машина — из артикула. Если у машины есть разворот этикетки, его можно включить галочкой: параметры, метры и рулоны пересчитаются.`
+    ? `По ${plural(numbers.length)} ${numbers.map(number => number.split(' от ')[0].replace(/-/g, '‑')).join(', ')}. Машина — из артикула. Если у машины есть разворот этикетки, его можно включить галочкой: параметры, метры и рулоны пересчитаются. Фильтр по машинам скрывает их строки: «Скачать» отдаёт таблицу по фильтру, «Скачать все» — целиком.`
     : 'Заявки не выбраны. Нажмите «Выбрать другие заявки» и отметьте нужные.';
   $('#tech-loading').hidden = status !== 'loading';
   if (status === 'loading' && !$('#tech-loading').childElementCount) {
@@ -229,11 +275,13 @@ function render() {
   const warnings = ready ? techWarnings(page.model, page.empty) : [];
   $('#tech-warnings').replaceChildren(...warnings.map(note => cell('p', note)));
   $('#tech-warnings').hidden = !warnings.length;
+  $('#tech-toolbar').hidden = !ready;
   $('#tech-table-wrap').hidden = !ready;
-  $('#tech-download').disabled = busy || !ready || techBlockers(page.model).length > 0;
-  $('#tech-pick').disabled = busy;
-  if (ready) renderTable();
-  else $('#tech-grid').replaceChildren();
+  setButtons();
+  if (ready) {
+    renderFilter();
+    renderTable();
+  } else $('#tech-grid').replaceChildren();
 }
 
 async function load(numbers) {
@@ -264,7 +312,7 @@ async function load(numbers) {
       throw new Error(techErrorText(error));
     }
     if (page !== current) return;
-    Object.assign(page, { status: 'ready', lines, empty, model: techModel(lines, tech) });
+    Object.assign(page, { status: 'ready', lines, empty, model: techModel(lines, tech), hidden: new Set() });
   } catch (error) {
     if (page !== current) return;
     Object.assign(page, { status: 'error', error: `${error.message}.` });
@@ -293,25 +341,37 @@ export function forgetTechPage() {
   page = null;
 }
 
+// Кнопки скачивания: «Скачать» — по фильтру, «Скачать все» — вся модель.
+function setButtons() {
+  const ready = page?.status === 'ready';
+  $('#tech-download').disabled = busy || !ready || !canDownload(shownModel());
+  $('#tech-download-all').disabled = busy || !ready || !canDownload(page.model);
+  $('#tech-pick').disabled = busy;
+}
+
 function setBusy(value) {
   busy = value;
   $('#tech-download').ariaBusy = String(busy);
-  $('#tech-download-label').textContent = busy ? 'Готовим файл…' : 'Скачать техтаблицу';
-  $('#tech-download').disabled = busy || page?.status !== 'ready' || techBlockers(page.model).length > 0;
-  $('#tech-pick').disabled = busy;
+  $('#tech-download-label').textContent = busy ? 'Готовим файл…' : 'Скачать';
+  setButtons();
+  $('#tech-machines').querySelectorAll('input').forEach(box => { box.disabled = busy; });
   $('#tech-grid').querySelectorAll('input[data-key]').forEach(box => {
-    const row = page?.model?.groups.flatMap(group => group.rows)[Number(box.dataset.key)];
+    const row = page?.shown?.[Number(box.dataset.key)];
     box.disabled = busy || !row?.rotated;
   });
 }
 
-async function download() {
-  if (busy || page?.status !== 'ready' || techBlockers(page.model).length) return;
+// all — без фильтра. По фильтру в имени файла — видимые машины.
+async function download({ all = false } = {}) {
+  if (busy || page?.status !== 'ready') return;
+  const model = all ? page.model : shownModel();
+  if (!canDownload(model)) return;
+  const machines = all || !page.hidden.size ? [] : techMachineCounts(model).map(item => item.machine);
   setBusy(true);
   try {
-    const { book } = await buildTechWorkbook(page.lines, { model: page.model });
-    await saveWorkbook(book, techFileName());
-    toast('Техтаблица скачана.');
+    const { book } = await buildTechWorkbook(techModelLines(page.lines, model), { model });
+    await saveWorkbook(book, techFileName(new Date(), machines));
+    toast(machines.length ? `Техтаблица скачана: ${machines.map(machineLabel).join(', ')}.` : 'Техтаблица скачана.');
   } catch (error) {
     console.warn('Техтаблица не собрана:', error);
     toast('Не удалось собрать файл техтаблицы. Попробуйте ещё раз.', { persist: true });
@@ -321,7 +381,22 @@ async function download() {
 }
 
 export function initTechPage() {
-  $('#tech-download').addEventListener('click', download);
+  $('#tech-download').addEventListener('click', () => download());
+  $('#tech-download-all').addEventListener('click', () => download({ all: true }));
+  $('#tech-machines').addEventListener('change', event => {
+    const box = event.target.closest('input[data-machine]');
+    if (box) toggleMachine(box.dataset.machine, box.checked);
+  });
+  // Список закрывается кликом мимо него и по Esc.
+  document.addEventListener('click', event => {
+    const select = $('#tech-machine-select');
+    if (select.open && !select.contains(event.target)) select.open = false;
+  });
+  $('#tech-machine-select').addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    $('#tech-machine-select').open = false;
+    $('#tech-machine-select summary').focus();
+  });
   $('#tech-pick').addEventListener('click', () => openTechTable(page?.numbers ?? []));
   $('#tech-retry').addEventListener('click', () => loadTechPage({ retry: true }));
 }

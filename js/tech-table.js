@@ -265,6 +265,35 @@ export function techModel(lines, tech = {}) {
   return Object.assign(model, techIssues(model));
 }
 
+// Машины строк модели для фильтра: в порядке листа «Машины», остальные — по алфавиту; '' — машина не указана.
+// rows — сколько строк на машине.
+export function techMachineCounts(model) {
+  const counts = new Map();
+  model.groups.forEach(group => group.rows.forEach(row => counts.set(row.machine, (counts.get(row.machine) ?? 0) + 1)));
+  const order = [...(model.machines?.keys() ?? [])];
+  const rank = name => (name === '' ? Infinity : order.includes(name) ? order.indexOf(name) : order.length);
+  return [...counts.entries()]
+    .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b, 'ru'))
+    .map(([machine, rows]) => ({ machine, rows }));
+}
+
+// Модель без строк скрытых машин (hidden — Set имён, '' — без машины). Блок, где не осталось строк,
+// пропадает целиком. Строки — те же объекты: развороты сохраняются. Сводки пересчитываются по оставшимся строкам.
+export function filterTechModel(model, hidden = new Set()) {
+  if (!hidden.size) return model;
+  const groups = model.groups
+    .map(group => ({ ...group, rows: group.rows.filter(row => !hidden.has(row.machine)) }))
+    .filter(group => group.rows.length);
+  const filtered = { ...model, groups };
+  return Object.assign(filtered, techIssues(filtered));
+}
+
+// Позиции заявок, чьи строки остались в модели: по ним файл называет компании в шапке.
+export function techModelLines(lines, model) {
+  const kept = new Set(model.groups.flatMap(group => group.rows.map(row => `${row.company}\u0000${row.sku}`)));
+  return lines.filter(line => kept.has(articleKey(line.company, line.sku)));
+}
+
 // Ошибки, из-за которых файл не собирается: позиции без артикула в каталоге, без категории, без машины.
 export function techBlockers(model) {
   return [...(model.noArticle ?? []), ...(model.noCategory ?? []), ...(model.noMachine ?? [])];
@@ -685,7 +714,8 @@ export async function buildTechWorkbook(lines, { date = new Date(), tech = {}, m
   return { book, unknownSizes: model.unknownSizes, noPrint: model.noPrint };
 }
 
-// Имя файла: «Техтаблица 27.11.2026.xlsx».
-export function techFileName(date = new Date()) {
-  return `Техтаблица ${techDate(date)}.xlsx`;
+// Имя файла: «Техтаблица 27.11.2026.xlsx»; только часть машин — «Техтаблица 27.11.2026 Gallus, CDS.xlsx».
+export function techFileName(date = new Date(), machines = []) {
+  const names = machines.map(name => name || 'без машины').join(', ');
+  return `Техтаблица ${techDate(date)}${names ? ` ${names}` : ''}.xlsx`;
 }

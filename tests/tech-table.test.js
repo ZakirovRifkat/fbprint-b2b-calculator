@@ -380,8 +380,44 @@ test('адрес страницы техтаблицы: заявки в адре
   assert.equal(isTechHash('#technology'), false);
 });
 
-test('techFileName — «Техтаблица ДД.ММ.ГГГГ.xlsx»', () => {
+test('techFileName — «Техтаблица ДД.ММ.ГГГГ.xlsx», по фильтру — с машинами', () => {
   assert.equal(techFileName(new Date(2026, 10, 7)), 'Техтаблица 07.11.2026.xlsx');
+  assert.equal(techFileName(new Date(2026, 10, 7), ['Gallus', '']), 'Техтаблица 07.11.2026 Gallus, без машины.xlsx');
+});
+
+test('фильтр по машинам: счёт строк, блок без строк пропадает, развороты и позиции сохраняются', async () => {
+  const { filterTechModel, techMachineCounts, techModelLines } = await import('../js/tech-table.js');
+  const lines = [
+    line('19505', '87 х 117', 3800),
+    line('19018', '70 х 80', 5400, 'Студия Вкуса'),
+    line('19018', '70 х 80', 1800),
+    line('19999', '80 х 120', 1400)
+  ];
+  const model = techModel(lines, TECH);
+  const machines = techMachineCounts(model);
+  assert.ok(machines.every(item => item.rows > 0));
+  assert.equal(machines.reduce((sum, item) => sum + item.rows, 0), model.groups.flatMap(group => group.rows).length);
+  // Порядок — как на листе «Машины».
+  const order = [...model.machines.keys()];
+  assert.deepEqual(machines.map(item => item.machine), order.filter(name => machines.some(item => item.machine === name)));
+
+  // Без фильтра — та же модель.
+  assert.equal(filterTechModel(model, new Set()), model);
+  const gallus = filterTechModel(model, new Set(['Gallus']));
+  const rows = gallus.groups.flatMap(group => group.rows);
+  assert.ok(rows.length && rows.every(row => row.machine !== 'Gallus'));
+  assert.ok(gallus.groups.every(group => group.rows.length));
+  // 80 х 120 был только на Gallus — блока нет.
+  assert.equal(gallus.groups.some(group => group.block.key === '80х120'), false);
+  // Строки — те же объекты: разворот не теряется. Модель страницы не меняется.
+  assert.ok(rows.every(row => model.groups.some(group => group.rows.includes(row))));
+  assert.ok(model.groups.some(group => group.block.key === '80х120'));
+  // Позиции для шапки файла — только оставшихся строк.
+  const kept = techModelLines(lines, gallus).map(item => `${item.company} ${item.sku}`);
+  assert.equal(kept.includes('Глобал Фуд 19999'), false);
+  assert.ok(kept.length < lines.length);
+  // Всё скрыто — блоков нет.
+  assert.deepEqual(filterTechModel(model, new Set(machines.map(item => item.machine))).groups, []);
 });
 
 test('techOrderNumbers: выбранные заявки от старых к новым, как позиции идут в таблицу', async () => {
