@@ -81,7 +81,7 @@ export function techWarnings({ noForm = [], unknownSizes = [], sizeCandidates = 
   if (unknownMachine.length) notes.push(`Машины нет на листе «Машины»: ${unknownMachine.join(', ')}.`);
   if (formProblems.length) notes.push(`Проверьте формы. ${formProblems.join('. ')}.`);
   if (lanesMismatch.length) notes.push(`Ручьи категории не совпадают с рядами формы: ${lanesMismatch.join(', ')}. Кратность тиража посчитана под другое число рядов — рулоны могут выйти неполными.`);
-  if (mixedMaterials.length) notes.push(`В одном блоке разные материалы: ${mixedMaterials.join('; ')}. В итоге блока назван материал первой позиции.`);
+  if (mixedMaterials.length) notes.push(`В одном блоке разные материалы: ${mixedMaterials.join('; ')}. В итоге по ширине названы все материалы этой ширины.`);
   if (noRoll.length) notes.push(`У категории артикулов ${noRoll.join(', ')} не заполнено «Кол-во в роле»: метры посчитаны, рулоны — нет.`);
   if (noMaterial.length) notes.push(`У категории артикулов ${noMaterial.join(', ')} не заполнен «Материал»: в итоге блока назван «Термо Топ».`);
   if (noWinding.length) notes.push(`У категории артикулов ${noWinding.join(', ')} не заполнена «Намотка»: в файле она пустая.`);

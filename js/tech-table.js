@@ -610,9 +610,54 @@ function writeBlock(sheet, start, { block, rows }) {
   frameMerge(sheet, `E${totalRow}:M${totalRow}`, box('thick', null, 'thick', 'thick'));
   frameMerge(sheet, `N${totalRow}:Q${totalRow}`, box('thin', 'thick', 'thick', 'thick'));
 
-  sheet.getRow(totalRow + 1).getCell('A').value = block.label;
-  styleRow(sheet, totalRow + 1, GAP_STYLE);
-  return { totalRow, next: totalRow + 2, quantity, firstItem: first, lastItem: last };
+  // В блоке несколько ширин материала (разные машины или разворот) — итог п/м по каждой ширине своей строкой:
+  // «Итого Термо Топ 170 мм: …», под ним «Итого Термо Топ 255 мм: …». Сумма — SUMIF по ширине (M) позиций.
+  const widths = materialWidths(rows, written);
+  let end = totalRow;
+  if (widths.length > 1) {
+    widths.forEach((item, index) => {
+      const r = totalRow + index;
+      const target = sheet.getRow(r);
+      const label = `Итого ${item.material} ${item.width} мм:`;
+      const sum = formula(`SUMIF(M${first}:M${last},${item.width},N${first}:N${last})`, round2(item.meters));
+      if (index === 0) {
+        total.getCell('E').value = label;
+        total.getCell('N').value = sum;
+        return;
+      }
+      target.getCell('A').value = block.label;
+      target.getCell('E').value = label;
+      target.getCell('N').value = sum;
+      ['B:C', 'E:M', 'N:Q'].forEach(span => sheet.mergeCells(span.replace(/([A-Z]+)/g, `$1${r}`)));
+      styleRow(sheet, r, TOTAL_STYLE);
+      // Тираж блока — только в первой строке итога.
+      target.getCell('D').fill = WHITE;
+      frameMerge(sheet, `B${r}:C${r}`, box('thick', 'thick', 'thick', 'thick'));
+      frameMerge(sheet, `E${r}:M${r}`, box('thick', null, 'thick', 'thick'));
+      frameMerge(sheet, `N${r}:Q${r}`, box('thin', 'thick', 'thick', 'thick'));
+      end = r;
+    });
+  }
+
+  sheet.getRow(end + 1).getCell('A').value = block.label;
+  styleRow(sheet, end + 1, GAP_STYLE);
+  return { totalRow, next: end + 2, quantity, firstItem: first, lastItem: last };
+}
+
+// Ширины материала строк блока в порядке строк: { width, material, meters }. Материал — строк этой ширины
+// («Термо Топ / п/гл», если разные). Строки без формы не входят: у них нет ширины.
+export function materialWidths(rows, written) {
+  const widths = new Map();
+  rows.forEach((row, index) => {
+    const width = row.form?.params[3];
+    if (width === undefined || width === null) return;
+    if (!widths.has(width)) widths.set(width, { width, materials: [], meters: 0 });
+    const item = widths.get(width);
+    const material = row.material || THERMO;
+    if (!item.materials.includes(material)) item.materials.push(material);
+    item.meters += written[index]?.meters ?? 0;
+  });
+  return [...widths.values()].map(({ width, materials, meters }) => ({ width, material: materials.join(' / '), meters }));
 }
 
 // «27.11.2026» по дате на устройстве.

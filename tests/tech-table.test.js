@@ -295,17 +295,24 @@ test('buildTechWorkbook: блоки, машина из артикула, пар�
   assert.equal(cell('J12').value, 247.65);
   assert.equal(cell('M12').value, 155);
   assert.equal(cell('I12').value, 3);
+  // Две ширины в блоке — итог п/м по каждой своей строкой; тираж блока — только в первой.
+  assert.match(cell('E13').value, /^Итого .+ 260 мм:$/);
+  assert.equal(cell('N13').value.formula, 'SUMIF(M11:M12,260,N11:N12)');
+  assert.match(cell('E14').value, /^Итого .+ 155 мм:$/);
+  assert.equal(cell('N14').value.formula, 'SUMIF(M11:M12,155,N11:N12)');
+  assert.equal(cell('D14').value, null);
+  assert.equal(cell('N14').border.right.style, 'thick');
 
   // 60 х 330: формы нет — в конце, без параметров печати, машина из артикула.
-  assert.equal(cell('B15').value, 'Этикетки 60 Х 330');
-  assert.equal(cell('F16').value, 'Gallus');
-  assert.equal(cell('H16').value, '60 х 330');
-  assert.equal(cell('J16').value, null);
-  assert.equal(cell('P16').value, null);
+  assert.equal(cell('B16').value, 'Этикетки 60 Х 330');
+  assert.equal(cell('F17').value, 'Gallus');
+  assert.equal(cell('H17').value, '60 х 330');
+  assert.equal(cell('J17').value, null);
+  assert.equal(cell('P17').value, null);
 
-  assert.equal(cell('C19').value, 'Общий тираж:');
-  assert.equal(cell('D19').value.formula, 'D4+D8+D13+D17');
-  assert.equal(cell('D19').value.result, 13400);
+  assert.equal(cell('C20').value, 'Общий тираж:');
+  assert.equal(cell('D20').value.formula, 'D4+D8+D13+D18');
+  assert.equal(cell('D20').value.result, 13400);
   assert.equal(cell('F3').dataValidation.formulae[0], '"Nilpeter,Gallus"');
   assert.equal(cell('G3').dataValidation.formulae[0], '"Pantones,2706,351,698,7694,Черн.,CMYK,CMYK+P,Указать!"');
   // Рамки: F и G позиции — со всех сторон; у итога блока N:Q (R скрыт), правый край виден и у соседа R.
@@ -317,11 +324,11 @@ test('buildTechWorkbook: блоки, машина из артикула, пар�
   assert.equal(sheet.getCell('R4').isMerged, false);
   // Машины и краски красятся по значению, как цветные списки технолога.
   const colors = Object.fromEntries(sheet.conditionalFormattings.map(item => [item.ref, item.rules]));
-  const gallus = colors['F2:F19'].find(rule => rule.formulae[0] === 'F2&""="Gallus"');
+  const gallus = colors['F2:F20'].find(rule => rule.formulae[0] === 'F2&""="Gallus"');
   assert.equal(gallus.style.fill.fgColor.argb, 'FFBFE1F6');
-  const black = colors['G2:G19'].find(rule => rule.formulae[0] === 'G2&""="Черн."');
+  const black = colors['G2:G20'].find(rule => rule.formulae[0] === 'G2&""="Черн."');
   assert.deepEqual([black.style.fill.fgColor.argb, black.style.font.color.argb], ['FF3D3D3D', 'FFFFFFFF']);
-  assert.ok(colors['G2:G19'].some(rule => rule.formulae[0] === 'G2&""="698"'));
+  assert.ok(colors['G2:G20'].some(rule => rule.formulae[0] === 'G2&""="698"'));
   assert.ok((await book.xlsx.writeBuffer()).byteLength > 0);
 });
 
@@ -358,7 +365,7 @@ test('techErrors и techWarnings: по строке на тему', async () => 
     'Машины нет на листе «Машины»: 19900 (Xerox).',
     'Проверьте формы. Форма 65х125, Gallus: этикетка не влезает в шаг вала 123,83 мм (рапорт 247,65 на 2 шт.).',
     'Ручьи категории не совпадают с рядами формы: 19999 (в категории 3, в форме 2). Кратность тиража посчитана под другое число рядов — рулоны могут выйти неполными.',
-    'В одном блоке разные материалы: 70х80: Термо Топ, п/гл. В итоге блока назван материал первой позиции.',
+    'В одном блоке разные материалы: 70х80: Термо Топ, п/гл. В итоге по ширине названы все материалы этой ширины.',
     'У категории артикулов 19801 не заполнено «Кол-во в роле»: метры посчитаны, рулоны — нет.',
     'У категории артикулов 19700 не заполнен «Материал»: в итоге блока назван «Термо Топ».',
     'У категории артикулов 19700 не заполнена «Намотка»: в файле она пустая.',
