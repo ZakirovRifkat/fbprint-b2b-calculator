@@ -293,6 +293,16 @@ export function techIssues(model) {
   };
 }
 
+// Версия макета из имени файла: «ГФ_10165_3_80x120.jpg» → 3 — третья часть имени, если это номер до двух цифр;
+// номера нет («ГФ_10338_D80.jpg») — 1. Файла нет — null.
+export function layoutVersion(fileName) {
+  const name = String(fileName ?? '').trim();
+  if (!name) return null;
+  const stem = name.includes('.') ? name.slice(0, name.lastIndexOf('.')) : name;
+  const part = stem.split('_')[2] ?? '';
+  return /^\d{1,2}$/.test(part) ? Number(part) : 1;
+}
+
 // Номер заявки без даты: «FB-0041 от 07.11.2026» → «FB-0041».
 export const orderNumber = value => String(value ?? '').split(' от ')[0].trim();
 
@@ -317,7 +327,10 @@ export function techModel(lines, tech = {}, { orders = [] } = {}) {
   const forms = techForms(tech);
   const machines = techMachines(tech);
   const groups = groupTechLines(lines, { forms, categories: techCategories(tech), articles: techArticles(tech.articles) });
-  groups.forEach(group => group.rows.forEach(row => { row.repeat = printedStatus(row.layout, tech.printed, orders); }));
+  groups.forEach(group => group.rows.forEach(row => {
+    row.repeat = printedStatus(row.layout, tech.printed, orders);
+    row.version = layoutVersion(row.layout);
+  }));
   const model = { tech, forms, machines, groups, orders: orders.map(orderNumber), layoutsChecked: tech.layoutsChecked !== false };
   return Object.assign(model, techIssues(model));
 }
@@ -368,7 +381,7 @@ export function techBlockers(model) {
 const ceil = value => Math.ceil(value - 1e-9);
 
 // То же, что считают формулы строки шаблона: погонные метры, рулоны.
-// O «шт. в роле»: «полный рулон / остаток» или только остаток; Q — то же в погонных метрах.
+// P «шт. в роле»: «полный рулон / остаток» или только остаток; R — то же в погонных метрах.
 // Нет формы — пусто. Нет шт. в роле — только погонные метры.
 export function techRowValues(quantity, params, roll) {
   const empty = { meters: '', rollMeters: '', fullSet: '', whole: 0, part: 0, rest: 0, restMeters: 0, rollText: '', rollMetersText: '' };
@@ -413,98 +426,103 @@ const MONEY = '#,##0.00';
 const HEADER_STYLE = {
   A: { font: arial(10, { color: { argb: 'FFFFFFFF' } }), fill: GREY, alignment: center('middle') },
   B: { font: arial(10), fill: GREY, border: box('thick', 'thin', 'thick', 'thick'), alignment: center('middle') },
-  C: { font: arial(9, { bold: true, color: { argb: 'FF1A1A1A' } }), fill: GREY, border: box('thin', 'thin', 'thick', 'thick'), alignment: center('middle') },
-  D: { font: { name: 'Times', size: 9, bold: true, color: { argb: 'FF2C2D2E' } }, fill: GREY, border: box('thin', 'thin', 'thick', 'thick'), alignment: center('middle') },
-  E: { font: times(9), fill: GREY, border: box('thin', 'thin', 'thick', 'thick'), alignment: center('middle') },
-  N: { font: arial(9, { bold: true, color: { argb: 'FF2C2D2E' } }), fill: GREY, border: box(null, 'thin', 'thick', 'thick'), alignment: center('middle'), numFmt: MONEY },
-  O: { font: arial(9, { bold: true }), fill: GREY, border: box(null, 'thin', 'thick', 'thick'), alignment: center('middle') },
-  Q: { font: arial(9, { bold: true }), fill: GREY, border: box('thin', 'thick', 'thick', 'thick'), alignment: center('middle') },
-  S: { font: arial(10), alignment: center('middle') }
+  D: { font: arial(9, { bold: true, color: { argb: 'FF1A1A1A' } }), fill: GREY, border: box('thin', 'thin', 'thick', 'thick'), alignment: center('middle') },
+  E: { font: { name: 'Times', size: 9, bold: true, color: { argb: 'FF2C2D2E' } }, fill: GREY, border: box('thin', 'thin', 'thick', 'thick'), alignment: center('middle') },
+  F: { font: times(9), fill: GREY, border: box('thin', 'thin', 'thick', 'thick'), alignment: center('middle') },
+  O: { font: arial(9, { bold: true, color: { argb: 'FF2C2D2E' } }), fill: GREY, border: box(null, 'thin', 'thick', 'thick'), alignment: center('middle'), numFmt: MONEY },
+  P: { font: arial(9, { bold: true }), fill: GREY, border: box(null, 'thin', 'thick', 'thick'), alignment: center('middle') },
+  R: { font: arial(9, { bold: true }), fill: GREY, border: box('thin', 'thick', 'thick', 'thick'), alignment: center('middle') },
+  T: { font: arial(10), alignment: center('middle') }
 };
-['F', 'G', 'H', 'I', 'J', 'K', 'L', 'M'].forEach(column => { HEADER_STYLE[column] = HEADER_STYLE.E; });
-HEADER_STYLE.P = HEADER_STYLE.O;
-HEADER_STYLE.R = HEADER_STYLE.Q;
-['T', 'U', 'V'].forEach(column => { HEADER_STYLE[column] = HEADER_STYLE.S; });
+['G', 'H', 'I', 'J', 'K', 'L', 'M', 'N'].forEach(column => { HEADER_STYLE[column] = HEADER_STYLE.F; });
+HEADER_STYLE.C = HEADER_STYLE.E;
+HEADER_STYLE.Q = HEADER_STYLE.P;
+HEADER_STYLE.S = HEADER_STYLE.R;
+['U', 'V', 'W'].forEach(column => { HEADER_STYLE[column] = HEADER_STYLE.T; });
 
 const HIDDEN_LABEL = { font: arial(8, { color: { argb: 'FFFFFFFF' } }), fill: WHITE };
 const BLOCK_STYLE = {
   A: HIDDEN_LABEL,
   B: { font: arial(10, { bold: true, color: { argb: 'FF1A1A1A' } }), fill: BLUE_SOFT, border: box('thick', null, 'thick', 'thick'), alignment: center() },
-  C: { border: box(null, null, 'thick', 'thick') },
-  H: { border: box(null, 'thick', 'thick', 'thick') },
-  I: { font: times(9, { bold: true }), fill: BLUE_SOFT, border: box(null, 'thin', 'thick', 'thick'), alignment: center() },
-  N: { font: arial(10), fill: BLUE_SOFT, border: box(null, 'thin', 'thick', 'thick'), numFmt: MONEY },
-  O: { font: arial(10), fill: BLUE_SOFT, border: box(null, null, 'thick', 'thick') },
-  Q: { font: arial(10), fill: BLUE_SOFT, border: box(null, 'thick', 'thick', 'thick') }
+  D: { border: box(null, null, 'thick', 'thick') },
+  I: { border: box(null, 'thick', 'thick', 'thick') },
+  J: { font: times(9, { bold: true }), fill: BLUE_SOFT, border: box(null, 'thin', 'thick', 'thick'), alignment: center() },
+  O: { font: arial(10), fill: BLUE_SOFT, border: box(null, 'thin', 'thick', 'thick'), numFmt: MONEY },
+  P: { font: arial(10), fill: BLUE_SOFT, border: box(null, null, 'thick', 'thick') },
+  R: { font: arial(10), fill: BLUE_SOFT, border: box(null, 'thick', 'thick', 'thick') }
 };
-['D', 'E', 'F', 'G'].forEach(column => { BLOCK_STYLE[column] = BLOCK_STYLE.C; });
-['J', 'K', 'L', 'M'].forEach(column => { BLOCK_STYLE[column] = BLOCK_STYLE.I; });
-BLOCK_STYLE.P = BLOCK_STYLE.O;
-BLOCK_STYLE.R = BLOCK_STYLE.Q;
+['E', 'F', 'G', 'H'].forEach(column => { BLOCK_STYLE[column] = BLOCK_STYLE.D; });
+['K', 'L', 'M', 'N'].forEach(column => { BLOCK_STYLE[column] = BLOCK_STYLE.J; });
+BLOCK_STYLE.C = BLOCK_STYLE.D;
+BLOCK_STYLE.Q = BLOCK_STYLE.P;
+BLOCK_STYLE.S = BLOCK_STYLE.R;
 
 const ITEM_STYLE = {
   A: HIDDEN_LABEL,
   B: { font: arial(8, { color: { argb: 'FF1A1A1A' } }), fill: WHITE, border: box('thick', 'thin', null, 'thin') },
-  C: { font: arial(8, { color: { argb: 'FF1A1A1A' } }), fill: WHITE, border: box(null, 'thin', null, 'thin') },
-  D: { font: arial(8, { color: { argb: 'FF1A1A1A' } }), fill: WHITE, border: box(null, 'thin', 'thin', 'thin'), alignment: center() },
-  E: { font: arial(8, { bold: true, color: { argb: 'FF1A1A1A' } }), fill: WHITE, border: box(null, 'thin', 'thin') },
+  D: { font: arial(8, { color: { argb: 'FF1A1A1A' } }), fill: WHITE, border: box(null, 'thin', null, 'thin') },
+  E: { font: arial(8, { color: { argb: 'FF1A1A1A' } }), fill: WHITE, border: box(null, 'thin', 'thin', 'thin'), alignment: center() },
+  F: { font: arial(8, { bold: true, color: { argb: 'FF1A1A1A' } }), fill: WHITE, border: box(null, 'thin', 'thin') },
   // F и G — с рамкой со всех сторон: у технолога её рисуют цветные списки, в Excel их нет.
-  F: { font: times(9, { bold: true }), fill: WHITE, border: box('thin', 'thin', 'thin', 'thin'), alignment: center() },
   G: { font: times(9, { bold: true }), fill: WHITE, border: box('thin', 'thin', 'thin', 'thin'), alignment: center() },
-  H: { font: times(9, { bold: true }), fill: BLUE, border: box('thin', 'thin', 'thin', 'thin'), alignment: center() },
-  I: { font: times(9, { bold: true }), border: box('thin', 'thin', 'thin', 'thin'), alignment: center() },
-  J: { font: times(9, { bold: true }), fill: GREEN, border: box('thin', 'thin', 'thin', 'thin'), alignment: center() },
-  N: { font: arial(10), border: box('thin', 'thin', null, 'thin'), numFmt: MONEY },
-  O: { font: arial(10), border: box('thin', null, null, 'thin'), alignment: center() },
-  P: { font: arial(10), border: box('thin', null, null, 'thin') },
-  Q: { font: arial(10), border: box('thin', 'thick', null, 'thin'), alignment: center(), numFmt: '0' },
-  R: { font: arial(10), border: box(null, 'thick', null, 'thin'), numFmt: '0' },
-  S: { font: arial(10) },
-  V: { font: arial(10), numFmt: MONEY }
+  H: { font: times(9, { bold: true }), fill: WHITE, border: box('thin', 'thin', 'thin', 'thin'), alignment: center() },
+  I: { font: times(9, { bold: true }), fill: BLUE, border: box('thin', 'thin', 'thin', 'thin'), alignment: center() },
+  J: { font: times(9, { bold: true }), border: box('thin', 'thin', 'thin', 'thin'), alignment: center() },
+  K: { font: times(9, { bold: true }), fill: GREEN, border: box('thin', 'thin', 'thin', 'thin'), alignment: center() },
+  O: { font: arial(10), border: box('thin', 'thin', null, 'thin'), numFmt: MONEY },
+  P: { font: arial(10), border: box('thin', null, null, 'thin'), alignment: center() },
+  Q: { font: arial(10), border: box('thin', null, null, 'thin') },
+  R: { font: arial(10), border: box('thin', 'thick', null, 'thin'), alignment: center(), numFmt: '0' },
+  S: { font: arial(10), border: box(null, 'thick', null, 'thin'), numFmt: '0' },
+  T: { font: arial(10) },
+  W: { font: arial(10), numFmt: MONEY }
 };
-['K', 'L', 'M'].forEach(column => { ITEM_STYLE[column] = ITEM_STYLE.J; });
-['T', 'U'].forEach(column => { ITEM_STYLE[column] = ITEM_STYLE.S; });
+['L', 'M', 'N'].forEach(column => { ITEM_STYLE[column] = ITEM_STYLE.K; });
+// C «Версия» — крупно и по центру: по ней печатник берёт форму.
+ITEM_STYLE.C = { font: arial(10, { bold: true }), fill: WHITE, border: box('thin', 'thin', 'thin', 'thin'), alignment: center('middle') };
+['U', 'V'].forEach(column => { ITEM_STYLE[column] = ITEM_STYLE.T; });
 
 const TOTAL_STYLE = {
   A: HIDDEN_LABEL,
   B: { font: arial(10), fill: WHITE, border: box('thick', null, 'thick', 'thick'), alignment: { horizontal: 'right', vertical: 'bottom' } },
-  C: { border: box(null, 'thick', 'thick', 'thick') },
-  D: { font: arial(9, { bold: true }), fill: YELLOW, border: box('thick', 'thick', 'thick', 'thick'), alignment: center() },
-  E: { font: arial(10), border: box('thick', null, 'thick', 'thick'), alignment: { horizontal: 'right', vertical: 'bottom' } },
-  F: { border: box(null, null, 'thick', 'thick') },
-  N: { font: arial(10), border: box('thin', null, 'thick', 'thick'), alignment: { horizontal: 'left', vertical: 'bottom' }, numFmt: MONEY },
-  R: { border: box(null, 'thick', 'thick', 'thick') },
-  U: { font: arial(10) },
-  V: { font: arial(10), numFmt: MONEY }
+  D: { border: box(null, 'thick', 'thick', 'thick') },
+  E: { font: arial(9, { bold: true }), fill: YELLOW, border: box('thick', 'thick', 'thick', 'thick'), alignment: center() },
+  F: { font: arial(10), border: box('thick', null, 'thick', 'thick'), alignment: { horizontal: 'right', vertical: 'bottom' } },
+  G: { border: box(null, null, 'thick', 'thick') },
+  O: { font: arial(10), border: box('thin', null, 'thick', 'thick'), alignment: { horizontal: 'left', vertical: 'bottom' }, numFmt: MONEY },
+  S: { border: box(null, 'thick', 'thick', 'thick') },
+  V: { font: arial(10) },
+  W: { font: arial(10), numFmt: MONEY }
 };
-['G', 'H', 'I', 'J', 'K', 'L', 'M', 'O', 'P', 'Q'].forEach(column => { TOTAL_STYLE[column] = TOTAL_STYLE.F; });
+['H', 'I', 'J', 'K', 'L', 'M', 'N', 'P', 'Q', 'R'].forEach(column => { TOTAL_STYLE[column] = TOTAL_STYLE.G; });
+TOTAL_STYLE.C = TOTAL_STYLE.G;
 
 const GAP_STYLE = {
   A: HIDDEN_LABEL,
   B: HIDDEN_LABEL,
-  C: { font: arial(10), fill: WHITE, alignment: { horizontal: 'right', vertical: 'bottom' } },
-  D: { font: arial(9, { bold: true }), fill: WHITE, alignment: center() }
+  D: { font: arial(10), fill: WHITE, alignment: { horizontal: 'right', vertical: 'bottom' } },
+  E: { font: arial(9, { bold: true }), fill: WHITE, alignment: center() }
 };
 
 const FINAL_STYLE = {
   A: { font: arial(10, { color: { argb: 'FFFFFFFF' } }), fill: WHITE },
-  C: { font: arial(10), alignment: { horizontal: 'right', vertical: 'bottom' } },
-  D: { font: arial(10, { bold: true }) }
+  D: { font: arial(10), alignment: { horizontal: 'right', vertical: 'bottom' } },
+  E: { font: arial(10, { bold: true }) }
 };
 FINAL_STYLE.B = FINAL_STYLE.A;
 
 const HEADER_TEXT = {
-  B: 'Арт.', D: 'Кол-во', E: 'Новый/\nПовтор', F: 'Печатная\nмашина', G: 'Цветность', H: 'Размер',
-  I: 'Вариант\n намотки', J: 'Рапорт', K: 'Кол-во\n рядов', L: 'Кол-во \n на форме', M: 'Ширина\n материала',
-  N: 'Кол-во\nп/м', O: 'шт.\nв роле', P: 'шт.\nв роле', Q: 'п/м в \nроле', R: 'п/м в \nроле',
-  S: 'Gallus', T: 'Nilpeter', U: 'Метры\nGallus', V: 'Метры\nNilpeter'
+  B: 'Арт.', C: 'Версия', E: 'Кол-во', F: 'Новый/\nПовтор', G: 'Печатная\nмашина', H: 'Цветность', I: 'Размер',
+  J: 'Вариант\n намотки', K: 'Рапорт', L: 'Кол-во\n рядов', M: 'Кол-во \n на форме', N: 'Ширина\n материала',
+  O: 'Кол-во\nп/м', P: 'шт.\nв роле', Q: 'шт.\nв роле', R: 'п/м в \nроле', S: 'п/м в \nроле',
+  T: 'Gallus', U: 'Nilpeter', V: 'Метры\nGallus', W: 'Метры\nNilpeter'
 };
 
 // Ширина столбцов как на листах таблицы. Скрыты те же, что там: A, P, R, S–V и служебные W–AA.
-const COLUMN_WIDTHS = { A: 6.88, B: 5.88, C: 66.88, D: 10.75, E: 18.63, F: 9.5, G: 9.75, H: 8.38, I: 6.88, J: 7.75, K: 7.25, L: 7.5, M: 8.13, N: 9.13, O: 8.63, P: 8.63, Q: 10.13, R: 10.13, S: 7.5, T: 8, U: 7.5, V: 8.13, W: 12.63, X: 12.63, Y: 12.63, Z: 12.63, AA: 12.63 };
-const HIDDEN_COLUMNS = ['A', 'P', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 'AA'];
+const COLUMN_WIDTHS = { A: 6.88, B: 5.88, C: 7.5, D: 66.88, E: 10.75, F: 18.63, G: 9.5, H: 9.75, I: 8.38, J: 6.88, K: 7.75, L: 7.25, M: 7.5, N: 8.13, O: 9.13, P: 8.63, Q: 8.63, R: 10.13, S: 10.13, T: 7.5, U: 8, V: 7.5, W: 8.13, X: 12.63, Y: 12.63, Z: 12.63, AA: 12.63, AB: 12.63 };
+const HIDDEN_COLUMNS = ['A', 'Q', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 'AA', 'AB'];
 const COLUMNS = Object.keys(COLUMN_WIDTHS);
-const BORDERED = ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R'];
+const BORDERED = ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S'];
 
 const NEW_OR_REPEAT = 'Повтор/Новый?';
 const COLOR_DEFAULT = 'Указать!';
@@ -574,15 +592,15 @@ function formValue(block, form, pick, row) {
   if (!byMachine.includes(form) || byMachine.length < 2 || values.every(other => other === values[0])) return value;
   const last = byMachine.length - 1;
   const text = byMachine.slice(0, last)
-    .reduceRight((rest, other) => `IF(F${row}="${other.machine}",${pick(other)},${rest})`, String(pick(byMachine[last])));
+    .reduceRight((rest, other) => `IF(G${row}="${other.machine}",${pick(other)},${rest})`, String(pick(byMachine[last])));
   return formula(text, value);
 }
 
 const PARAM_COLUMNS = [
-  ['J', form => form.params[0]],
-  ['K', form => form.params[1]],
-  ['L', form => form.params[2]],
-  ['M', form => form.params[3]]
+  ['K', form => form.params[0]],
+  ['L', form => form.params[1]],
+  ['M', form => form.params[2]],
+  ['N', form => form.params[3]]
 ];
 
 function writeItem(sheet, rowNumber, block, item) {
@@ -597,31 +615,32 @@ function writeItem(sheet, rowNumber, block, item) {
   const set = (column, value) => { if (value !== null && value !== undefined) row.getCell(column).value = value; };
   set('A', block.label);
   set('B', item.sku);
-  set('C', item.name);
-  set('D', item.quantity);
-  set('E', item.repeat || NEW_OR_REPEAT);
-  set('F', name || COLOR_DEFAULT);
-  set('G', item.print || COLOR_DEFAULT);
+  set('C', item.version ?? null);
+  set('D', item.name);
+  set('E', item.quantity);
+  set('F', item.repeat || NEW_OR_REPEAT);
+  set('G', name || COLOR_DEFAULT);
+  set('H', item.print || COLOR_DEFAULT);
   // Размер — как у формы строки: у разворота стороны в обратном порядке («80х70»), как в шаблоне технолога.
-  set('H', form ? form.size : block.unknown ? block.size : block.label);
-  set('I', item.winding ?? null);
+  set('I', form ? form.size : block.unknown ? block.size : block.label);
+  set('J', item.winding ?? null);
   PARAM_COLUMNS.forEach(([column, pick]) => set(column, formValue(block, form, pick, r)));
-  set('P', roll);
-  set('N', formula(`IFERROR(D${r}*(J${r}/1000)/(L${r}),"")`, values.meters));
-  set('O', formula(`IF(D${r}="","",IF(D${r}>=W${r},P${r}&" / "&Z${r},IF(Y${r}>0,Z${r},"")))`, values.rollText));
-  set('Q', formula(`IF(D${r}="","",IF(D${r}>=W${r},R${r}&" / "&AA${r},IF(Y${r}>0,AA${r},"")))`, values.rollMetersText));
-  set('R', formula(`IFERROR(ROUNDUP((P${r}*(J${r}/1000)/(L${r}/K${r})),0),"")`, values.rollMeters));
-  set('S', formula(`IF(F${r}="Gallus",1,0)`, name === 'Gallus' ? 1 : 0));
-  set('T', formula(`IF(F${r}="Nilpeter",1,0)`, name === 'Nilpeter' ? 1 : 0));
+  set('Q', roll);
+  set('O', formula(`IFERROR(E${r}*(K${r}/1000)/(M${r}),"")`, values.meters));
+  set('P', formula(`IF(E${r}="","",IF(E${r}>=X${r},Q${r}&" / "&AA${r},IF(Z${r}>0,AA${r},"")))`, values.rollText));
+  set('R', formula(`IF(E${r}="","",IF(E${r}>=X${r},S${r}&" / "&AB${r},IF(Z${r}>0,AB${r},"")))`, values.rollMetersText));
+  set('S', formula(`IFERROR(ROUNDUP((Q${r}*(K${r}/1000)/(M${r}/L${r})),0),"")`, values.rollMeters));
+  set('T', formula(`IF(G${r}="Gallus",1,0)`, name === 'Gallus' ? 1 : 0));
+  set('U', formula(`IF(G${r}="Nilpeter",1,0)`, name === 'Nilpeter' ? 1 : 0));
   const meters = Number(values.meters) || 0;
-  set('U', formula(`IFERROR(N${r}*S${r},0)`, name === 'Gallus' ? meters : 0));
-  set('V', formula(`IFERROR(N${r}*T${r},0)`, name === 'Nilpeter' ? meters : 0));
+  set('V', formula(`IFERROR(O${r}*T${r},0)`, name === 'Gallus' ? meters : 0));
+  set('W', formula(`IFERROR(O${r}*U${r},0)`, name === 'Nilpeter' ? meters : 0));
   // Служебные столбцы для O и Q — те же расчёты, что в столбцах AI–AN шаблона.
-  set('W', formula(`IFERROR(P${r}*K${r},0)`, values.fullSet || 0));
-  set('X', formula(`IFERROR(ROUNDDOWN(D${r}/W${r},0),0)`, values.whole));
-  set('Y', formula(`IFERROR(D${r}/W${r}-X${r},0)`, values.part));
-  set('Z', formula(`IFERROR(ROUNDUP((D${r}-(W${r}*X${r}))/K${r},0),0)`, values.rest));
-  set('AA', formula(`IFERROR(ROUNDUP((Z${r}*(J${r}/1000)/(L${r}/K${r})),0),0)`, values.restMeters));
+  set('X', formula(`IFERROR(Q${r}*L${r},0)`, values.fullSet || 0));
+  set('Y', formula(`IFERROR(ROUNDDOWN(E${r}/X${r},0),0)`, values.whole));
+  set('Z', formula(`IFERROR(E${r}/X${r}-Y${r},0)`, values.part));
+  set('AA', formula(`IFERROR(ROUNDUP((E${r}-(X${r}*Y${r}))/L${r},0),0)`, values.rest));
+  set('AB', formula(`IFERROR(ROUNDUP((AA${r}*(K${r}/1000)/(M${r}/L${r})),0),0)`, values.restMeters));
   styleRow(sheet, r, ITEM_STYLE);
   if (PINK_COMPANIES.includes(item.company)) row.getCell('B').fill = PINK;
   return { meters, machine: name };
@@ -644,12 +663,12 @@ function writeBlock(sheet, start, { block, rows }) {
   const main = block.forms[0];
   const winding = rows[0].winding ?? null;
   if (main) {
-    if (winding !== null) header.getCell('I').value = winding;
-    ['J', 'K', 'L', 'M'].forEach((column, index) => { header.getCell(column).value = main.params[index]; });
+    if (winding !== null) header.getCell('J').value = winding;
+    ['K', 'L', 'M', 'N'].forEach((column, index) => { header.getCell(column).value = main.params[index]; });
   }
-  sheet.mergeCells(`B${start}:H${start}`);
+  sheet.mergeCells(`B${start}:I${start}`);
   styleRow(sheet, start, BLOCK_STYLE);
-  frameMerge(sheet, `B${start}:H${start}`, box('thick', 'thick', 'thick', 'thick'));
+  frameMerge(sheet, `B${start}:I${start}`, box('thick', 'thick', 'thick', 'thick'));
 
   const first = start + 1;
   const written = rows.map((item, index) => writeItem(sheet, first + index, block, item));
@@ -662,19 +681,19 @@ function writeBlock(sheet, start, { block, rows }) {
   const material = rows[0].material || THERMO;
   total.getCell('A').value = block.label;
   total.getCell('B').value = `Общий тираж этикеток ${block.label}:`;
-  total.getCell('D').value = formula(`SUM(D${first}:D${last})`, quantity);
-  total.getCell('E').value = formula(`"Итого ${material} "&M${first}&" мм:"`, `Итого ${material} ${lead?.params[3] ?? ''} мм:`);
-  total.getCell('N').value = formula(`SUM(N${first}:N${last})`, round2(written.reduce((sum, item) => sum + item.meters, 0)));
-  total.getCell('U').value = formula(`SUM(U${first}:U${last})`, sumOf('Gallus'));
-  total.getCell('V').value = formula(`SUM(V${first}:V${last})`, sumOf('Nilpeter'));
-  sheet.mergeCells(`B${totalRow}:C${totalRow}`);
-  sheet.mergeCells(`E${totalRow}:M${totalRow}`);
+  total.getCell('E').value = formula(`SUM(E${first}:E${last})`, quantity);
+  total.getCell('F').value = formula(`"Итого ${material} "&N${first}&" мм:"`, `Итого ${material} ${lead?.params[3] ?? ''} мм:`);
+  total.getCell('O').value = formula(`SUM(O${first}:O${last})`, round2(written.reduce((sum, item) => sum + item.meters, 0)));
+  total.getCell('V').value = formula(`SUM(V${first}:V${last})`, sumOf('Gallus'));
+  total.getCell('W').value = formula(`SUM(W${first}:W${last})`, sumOf('Nilpeter'));
+  sheet.mergeCells(`B${totalRow}:D${totalRow}`);
+  sheet.mergeCells(`F${totalRow}:N${totalRow}`);
   // До Q, а не до R: R скрыт, и Excel не рисует правый край объединения по скрытой ячейке.
-  sheet.mergeCells(`N${totalRow}:Q${totalRow}`);
+  sheet.mergeCells(`O${totalRow}:R${totalRow}`);
   styleRow(sheet, totalRow, TOTAL_STYLE);
-  frameMerge(sheet, `B${totalRow}:C${totalRow}`, box('thick', 'thick', 'thick', 'thick'));
-  frameMerge(sheet, `E${totalRow}:M${totalRow}`, box('thick', null, 'thick', 'thick'));
-  frameMerge(sheet, `N${totalRow}:Q${totalRow}`, box('thin', 'thick', 'thick', 'thick'));
+  frameMerge(sheet, `B${totalRow}:D${totalRow}`, box('thick', 'thick', 'thick', 'thick'));
+  frameMerge(sheet, `F${totalRow}:N${totalRow}`, box('thick', null, 'thick', 'thick'));
+  frameMerge(sheet, `O${totalRow}:R${totalRow}`, box('thin', 'thick', 'thick', 'thick'));
 
   // В блоке несколько ширин материала (разные машины или разворот) — итог п/м по каждой ширине своей строкой:
   // «Итого Термо Топ 170 мм: …», под ним «Итого Термо Топ 255 мм: …». Сумма — SUMIF по ширине (M) позиций.
@@ -685,22 +704,22 @@ function writeBlock(sheet, start, { block, rows }) {
       const r = totalRow + index;
       const target = sheet.getRow(r);
       const label = `Итого ${item.material} ${item.width} мм:`;
-      const sum = formula(`SUMIF(M${first}:M${last},${item.width},N${first}:N${last})`, round2(item.meters));
+      const sum = formula(`SUMIF(N${first}:N${last},${item.width},O${first}:O${last})`, round2(item.meters));
       if (index === 0) {
-        total.getCell('E').value = label;
-        total.getCell('N').value = sum;
+        total.getCell('F').value = label;
+        total.getCell('O').value = sum;
         return;
       }
       target.getCell('A').value = block.label;
-      target.getCell('E').value = label;
-      target.getCell('N').value = sum;
-      ['B:C', 'E:M', 'N:Q'].forEach(span => sheet.mergeCells(span.replace(/([A-Z]+)/g, `$1${r}`)));
+      target.getCell('F').value = label;
+      target.getCell('O').value = sum;
+      ['B:D', 'F:N', 'O:R'].forEach(span => sheet.mergeCells(span.replace(/([A-Z]+)/g, `$1${r}`)));
       styleRow(sheet, r, TOTAL_STYLE);
       // Тираж блока — только в первой строке итога.
-      target.getCell('D').fill = WHITE;
-      frameMerge(sheet, `B${r}:C${r}`, box('thick', 'thick', 'thick', 'thick'));
-      frameMerge(sheet, `E${r}:M${r}`, box('thick', null, 'thick', 'thick'));
-      frameMerge(sheet, `N${r}:Q${r}`, box('thin', 'thick', 'thick', 'thick'));
+      target.getCell('E').fill = WHITE;
+      frameMerge(sheet, `B${r}:D${r}`, box('thick', 'thick', 'thick', 'thick'));
+      frameMerge(sheet, `F${r}:N${r}`, box('thick', null, 'thick', 'thick'));
+      frameMerge(sheet, `O${r}:R${r}`, box('thin', 'thick', 'thick', 'thick'));
       end = r;
     });
   }
@@ -756,10 +775,10 @@ export async function buildTechWorkbook(lines, { date = new Date(), tech = {}, m
   const companies = [...new Set(lines.map(line => String(line.company ?? '').trim()).filter(Boolean))];
   const header = sheet.getRow(1);
   Object.entries(HEADER_TEXT).forEach(([column, text]) => { header.getCell(column).value = text; });
-  header.getCell('C').value = `${companies.map(name => name.toUpperCase()).join('_')} заказ от ${day}`;
+  header.getCell('D').value = `${companies.map(name => name.toUpperCase()).join('_')} заказ от ${day}`;
   header.height = 30;
   styleRow(sheet, 1, HEADER_STYLE);
-  BORDERED.concat(['S', 'T', 'U', 'V']).forEach(column => {
+  BORDERED.concat(['T', 'U', 'V', 'W']).forEach(column => {
     const cell = header.getCell(column);
     cell.alignment = { ...cell.alignment, wrapText: true };
   });
@@ -780,8 +799,8 @@ export async function buildTechWorkbook(lines, { date = new Date(), tech = {}, m
   const final = sheet.getRow(row);
   final.getCell('A').value = 'Итого';
   final.getCell('B').value = 'Итого';
-  final.getCell('C').value = 'Общий тираж:';
-  final.getCell('D').value = formula(totals.length ? totals.map(total => `D${total}`).join('+') : '0', quantity);
+  final.getCell('D').value = 'Общий тираж:';
+  final.getCell('E').value = formula(totals.length ? totals.map(total => `E${total}`).join('+') : '0', quantity);
   styleRow(sheet, row, FINAL_STYLE);
 
   // Списки и цвета столбца «Новый/Повтор» — как на листах таблицы. Машины и краски — с листа «Машины»
@@ -794,14 +813,14 @@ export async function buildTechWorkbook(lines, { date = new Date(), tech = {}, m
   const colorList = listOf([...(paints.length ? paints : COLOR_LIST), COLOR_DEFAULT]);
   itemRanges.forEach(([first, last]) => {
     for (let r = first; r <= last; r++) {
-      sheet.getCell(`E${r}`).dataValidation = { type: 'list', allowBlank: true, showErrorMessage: true, formulae: ['"Повтор,Новый,Повтор/Новый?,Перевывод повтора"'] };
-      sheet.getCell(`F${r}`).dataValidation = { type: 'list', allowBlank: true, showErrorMessage: true, formulae: [machineList] };
-      sheet.getCell(`G${r}`).dataValidation = { type: 'list', allowBlank: true, showErrorMessage: true, formulae: [colorList] };
+      sheet.getCell(`F${r}`).dataValidation = { type: 'list', allowBlank: true, showErrorMessage: true, formulae: ['"Повтор,Новый,Повтор/Новый?,Перевывод повтора"'] };
+      sheet.getCell(`G${r}`).dataValidation = { type: 'list', allowBlank: true, showErrorMessage: true, formulae: [machineList] };
+      sheet.getCell(`H${r}`).dataValidation = { type: 'list', allowBlank: true, showErrorMessage: true, formulae: [colorList] };
     }
   });
   const solid = argb => ({ type: 'pattern', pattern: 'solid', bgColor: { argb }, fgColor: { argb } });
   sheet.addConditionalFormatting({
-    ref: `E1:E${row}`,
+    ref: `F1:F${row}`,
     rules: [
       { type: 'cellIs', operator: 'equal', formulae: ['"Повтор"'], priority: 1, style: { fill: solid('FF00FF00') } },
       { type: 'cellIs', operator: 'equal', formulae: ['"Новый"'], priority: 2, style: { fill: solid('FFFFFF00') } },
@@ -818,8 +837,8 @@ export async function buildTechWorkbook(lines, { date = new Date(), tech = {}, m
     style: { fill: solid(background), font: { color: { argb: text }, bold: true } }
   }));
   if (itemRanges.length) {
-    sheet.addConditionalFormatting({ ref: `F2:F${row}`, rules: colorRules('F', MACHINE_COLORS, 10) });
-    sheet.addConditionalFormatting({ ref: `G2:G${row}`, rules: colorRules('G', PAINT_COLORS, 20) });
+    sheet.addConditionalFormatting({ ref: `G2:G${row}`, rules: colorRules('G', MACHINE_COLORS, 10) });
+    sheet.addConditionalFormatting({ ref: `H2:H${row}`, rules: colorRules('H', PAINT_COLORS, 20) });
   }
 
   return { book, unknownSizes: model.unknownSizes, noPrint: model.noPrint };

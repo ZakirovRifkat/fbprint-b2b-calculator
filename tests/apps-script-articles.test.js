@@ -265,9 +265,13 @@ test('layoutSizePart и layoutFileName: имя по правилу, занято
   assert.equal(h.ctx.layoutSizePart('40,5 × 95,6'), '40,5x95,6');
   assert.equal(h.ctx.layoutSizePart(' D80 '), 'D80');
   assert.equal(h.ctx.layoutSizePart('60_70/1'), '60701');
-  assert.equal(h.ctx.layoutFileName('ГФ', '19747', '80 х 120', 'jpg', []), 'ГФ_19747_80x120.jpg');
-  assert.equal(h.ctx.layoutFileName('СВ', '19392', '', 'png', []), 'СВ_19392.png');
+  // Всегда с версией: первый макет — 1, дальше — старшая версия артикула + 1; файл без номера — версия 1.
+  assert.equal(h.ctx.layoutFileName('ГФ', '19747', '80 х 120', 'jpg', []), 'ГФ_19747_1_80x120.jpg');
+  assert.equal(h.ctx.layoutFileName('ГФ', '10338', 'D80', 'jpg', ['ГФ_10338_D80.jpg']), 'ГФ_10338_2_D80.jpg');
+  assert.equal(h.ctx.layoutFileVersion('ГФ_10165_12_80x120.jpg'), 12);
+  assert.equal(h.ctx.layoutFileName('СВ', '19392', '', 'png', []), 'СВ_19392_1.png');
   assert.equal(h.ctx.layoutFileName('ГФ', '10165', '80 х 120', 'jpg', ['гф_10165_80x120.JPG', 'ГФ_10165_2_80x120.jpg']), 'ГФ_10165_3_80x120.jpg');
+  assert.equal(h.ctx.layoutFileName('ГФ', '10165', '80 х 120', 'jpg', ['ГФ_10165_3_80x120.jpg', 'ГФ_10350_7.jpg']), 'ГФ_10165_4_80x120.jpg');
 });
 
 test('uploadLayout: только администратору; тип, размер и строка проверяются до Диска', () => {
@@ -286,22 +290,22 @@ test('uploadLayout: новый файл без токена в PUT, имя в «
   h.sheets[GF].data[2][3] = '80 х 120';
   const reply = upload(h);
   assert.equal(reply.ok, true);
-  assert.equal(reply.name, 'ГФ_10165_80x120.jpg');
-  assert.deepEqual(h.disk.uploads.map(u => [u.path, u.auth]), [[path('ГФ_10165_80x120.jpg'), '']]);
+  assert.equal(reply.name, 'ГФ_10165_4_80x120.jpg');
+  assert.deepEqual(h.disk.uploads.map(u => [u.path, u.auth]), [[path('ГФ_10165_4_80x120.jpg'), '']]);
   assert.ok(h.disk.uploads[0].bytes > 0);
-  assert.equal(sheetRow(h, GF, 3)[7], 'ГФ_10165_80x120.jpg');
+  assert.equal(sheetRow(h, GF, 3)[7], 'ГФ_10165_4_80x120.jpg');
   assert.deepEqual(plain(reply.trashed), ['ГФ_10165_3_80x120.jpg']);
   assert.deepEqual(h.disk.trash, [path('ГФ_10165_3_80x120.jpg')]);
-  assert.deepEqual(h.disk.filesIn(DISK_ROOT).filter(n => n.includes('10165')), ['ГФ_10165_80x120.jpg']);
+  assert.deepEqual(h.disk.filesIn(DISK_ROOT).filter(n => n.includes('10165')), ['ГФ_10165_4_80x120.jpg']);
 });
 
 test('uploadLayout: общий артикул 15053 — имя у обеих компаний, старый общий файл в корзину', () => {
   const h = loadCodeGs({ layouts: LAYOUTS, sheetOptions: { layoutColumn: true } });
   const gfRow = h.sheets[GF].data.findIndex(r => r[2] === '15053') + 1;
   const reply = upload(h, { row: gfRow, sku: '15053', type: 'image/png' });
-  assert.equal(reply.name, 'ГФ_15053.png');
+  assert.equal(reply.name, 'ГФ_15053_2.png');
   const names = [GF, SV].map(name => h.sheets[name].data.find(r => r[2] === '15053')[7]);
-  assert.deepEqual(names, ['ГФ_15053.png', 'ГФ_15053.png']);
+  assert.deepEqual(names, ['ГФ_15053_2.png', 'ГФ_15053_2.png']);
   assert.deepEqual(plain(reply.trashed), ['ГФ_15053_D35.jpg']);
 });
 
@@ -440,4 +444,26 @@ test('sendCustomerEmail: папку не посчитать — строка б�
   h.mailState.fail = 'Service invoked too many times';
   assert.equal(send().error.message, 'Письмо не отправлено: Service invoked too many times');
   assert.equal(h.mail.length, 1);
+});
+
+test('столбец «Версия»: articleLayouts пишет версию найденного файла, загрузка — новую версию у всех строк артикула', () => {
+  const all = defaultSheets({ layoutColumn: true });
+  [GF, SV].forEach(name => {
+    const data = all[name].data;
+    data[1].push('Версия');
+    data.slice(2).forEach(row => { row[8] = ''; });
+  });
+  const h = loadCodeGs({ sheets: all, layouts: LAYOUTS });
+  const reply = h.call({ action: 'articleLayouts', password: ADMIN });
+  const first = reply.articles.find(item => item.companyId === 'global_food' && item.sku === '10165');
+  assert.deepEqual([first.layout, first.version], ['ГФ_10165_3_80x120.jpg', 3]);
+  const gf = h.sheets[GF].data;
+  const at = sku => gf.find(row => String(row[2]) === sku)?.[8];
+  assert.equal(at('10165'), 3);
+  // Файл без номера — версия 1; файла нет — пусто.
+  assert.equal(at('10338'), 1);
+  assert.equal(at('13470') ?? '', '');
+  h.sheets[GF].data[2][3] = '80 х 120';
+  assert.equal(h.call({ action: 'uploadLayout', password: ADMIN, company: 'global_food', row: 3, sku: '10165', fileName: 'макет.jpg', type: 'image/jpeg', data: JPG }).name, 'ГФ_10165_4_80x120.jpg');
+  assert.equal(h.sheets[GF].data[2][8], 4);
 });

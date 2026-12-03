@@ -1793,6 +1793,7 @@ function articleLayoutList(sheets, files) {
         print: columns.print < 0 ? '' : text(row[columns.print] ?? ''),
         layoutCell: text(row[LAYOUT_COLUMN - 1] ?? ''),
         layout: found.file ? found.file.name : '',
+        version: found.file ? layoutFileVersion(found.file.name) : null,
         path: found.file ? found.file.path : '',
         url: found.file ? layoutWebUrl(found.file.path) : '',
         problem: found.problem,
@@ -1816,6 +1817,17 @@ function articleLayoutsReply(role) {
       rows: rows(spreadsheet, company.sheet, 2),
       columns: articleExtraColumns(spreadsheet.getSheetByName(company.sheet))
     }));
+    const articles = articleLayoutList(sheets, files);
+    // Столбец «Версия» на листах — по найденным файлам. Не записалось — список всё равно отдаём.
+    try {
+      sheets.forEach(({ company, rows: sheetRows, columns }) => {
+        const byRow = new Map(articles.filter(item => item.companyId === company.id).map(item => [item.row, item.version]));
+        const versions = sheetRows.map((row, index) => (byRow.has(index + 3) && byRow.get(index + 3) !== null ? byRow.get(index + 3) : ''));
+        writeArticleVersions(spreadsheet.getSheetByName(company.sheet), columns.version, versions);
+      });
+    } catch (error) {
+      console.warn(`Версии макетов не записаны: ${error.message}`);
+    }
     return {
       ok: true,
       role,
@@ -1827,7 +1839,7 @@ function articleLayoutsReply(role) {
       machines: readMachines(spreadsheet),
       // Варианты с листа «Пиклисты»: «Печать» — для списка печати. Нет листа — null.
       picklists: readPicklists(spreadsheet),
-      articles: articleLayoutList(sheets, files)
+      articles
     };
   } catch (error) {
     console.error(error);
@@ -1946,6 +1958,7 @@ const ARTICLE_LIMITS = { sku: 30, name: 300, size: 60, color: 60, layout: 200, c
 // красок — на листе «Машины»: A «Машина», B «Краски» через запятую.
 const ARTICLE_MACHINE_HEADER = 'Машина';
 const ARTICLE_PRINT_COLUMN = 'Печать';
+const ARTICLE_VERSION_HEADER = 'Версия';
 const MACHINE_SHEET = 'Машины';
 
 function articleError(code, message) {
@@ -1959,10 +1972,25 @@ function headerTitles(sheet, row) {
   return sheet.getRange(row, 1, 1, width).getValues()[0].map(cell => text(cell).replace(/\s+/g, ' '));
 }
 
-// Номера столбцов «Машина» и «Печать» листа артикулов с нуля; -1 — столбца нет.
+// Номера столбцов «Машина», «Печать» и «Версия» листа артикулов с нуля; -1 — столбца нет.
 function articleExtraColumns(sheet) {
   const header = headerTitles(sheet, 2);
-  return { machine: header.indexOf(ARTICLE_MACHINE_HEADER), print: header.indexOf(ARTICLE_PRINT_COLUMN) };
+  return {
+    machine: header.indexOf(ARTICLE_MACHINE_HEADER),
+    print: header.indexOf(ARTICLE_PRINT_COLUMN),
+    version: header.indexOf(ARTICLE_VERSION_HEADER)
+  };
+}
+
+// Столбец «Версия» (рядом с «Макетом») — версия файла макета, который нашёлся по правилу. Пишет его скрипт:
+// при чтении вкладки «Артикулы» и при загрузке макета. versions — [версия | ''] по строкам с 3-й.
+// Пишет, только если что-то поменялось.
+function writeArticleVersions(sheet, column, versions) {
+  if (column < 0 || !versions.length) return;
+  const range = sheet.getRange(3, column + 1, versions.length, 1);
+  const current = range.getValues().map(row => text(row[0] ?? ''));
+  if (versions.every((value, index) => String(value) === current[index])) return;
+  range.setValues(versions.map(value => [value]));
 }
 
 // Лист «Машины» → [{ name, paints }] в порядке строк. Нет листа или столбца «Машина» — пустой список.
@@ -2889,15 +2917,28 @@ function layoutSizePart(size) {
     .replace(/[\\/:*?"<>|_]/g, '');
 }
 
-// Свободное имя: «ГФ_19747_80x120.jpg»; занято — «ГФ_19747_2_80x120.jpg», «…_3_…» и так далее.
+// Версия макета из имени: третья часть, если это номер до двух цифр («ГФ_10165_3_80x120.jpg» → 3); нет — 1.
+function layoutFileVersion(fileName) {
+  const part = fileStem(String(fileName === undefined || fileName === null ? '' : fileName).trim()).split('_')[2] || '';
+  return /^\d{1,2}$/.test(part.trim()) ? Number(part) : 1;
+}
+
+// Имя нового макета — всегда со следующей версией: «ГФ_19747_1_80x120.jpg» у первого, дальше на один больше
+// самой старшей версии файлов этого артикула («ГФ_10165_3_…» → «ГФ_10165_4_…»; файл без номера — версия 1).
+// Имя занято — номер растёт дальше.
 function layoutFileName(prefix, sku, size, ext, takenNames) {
   const sizePart = layoutSizePart(size);
-  const taken = new Set((takenNames || []).map(layoutKey));
-  const build = version => [prefix, sku].concat(version ? [String(version)] : [], sizePart ? [sizePart] : []).join('_') + `.${ext}`;
-  let version = 0;
+  const names = takenNames || [];
+  const taken = new Set(names.map(layoutKey));
+  const own = names.filter(name => {
+    const parsed = parseLayoutName(name);
+    return parsed && layoutKey(parsed.sku) === layoutKey(sku);
+  });
+  const build = version => [prefix, sku, String(version)].concat(sizePart ? [sizePart] : []).join('_') + `.${ext}`;
+  let version = own.length ? Math.max(...own.map(layoutFileVersion)) + 1 : 1;
   let name = build(version);
   while (taken.has(layoutKey(name))) {
-    version = version ? version + 1 : 2;
+    version += 1;
     name = build(version);
   }
   return name;
@@ -2979,6 +3020,8 @@ function uploadLayoutReply(request, role) {
         const found = resolveLayout(sku, cell.getValue(), files);
         if (found.file) old.set(found.file.path, found.file);
         cell.setValue(name);
+        const version = articleExtraColumns(place.sheet).version;
+        if (version >= 0) place.sheet.getRange(place.row, version + 1).setValue(layoutFileVersion(name));
       });
       SpreadsheetApp.flush();
     } finally {

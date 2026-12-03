@@ -20,7 +20,7 @@ const COLOR_DEFAULT = 'Указать!';
 const decimal = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 });
 const meters = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const COLUMNS = [
-  ['Артикул'], ['Наименование'], ['Тираж', 'num'], ['Новый/Повтор'], ['Машина'], ['Разворот'], ['Печать'], ['Рапорт, мм', 'num'], ['Рядов', 'num'],
+  ['Артикул'], ['Версия', 'num'], ['Наименование'], ['Тираж', 'num'], ['Новый/Повтор'], ['Машина'], ['Разворот'], ['Печать'], ['Рапорт, мм', 'num'], ['Рядов', 'num'],
   ['На форме', 'num'], ['Ширина, мм', 'num'], ['П/м', 'num'], ['Шт. в роле', 'num'], ['П/м в роле', 'num']
 ];
 
@@ -195,6 +195,7 @@ function itemRow(group, row, index) {
   const name = cell('td', row.name, 'name');
   tr.append(
     cell('td', row.sku, 'sku'),
+    cell('td', row.version ?? '—', 'version'),
     name,
     numberCell(row.quantity, integer),
     repeatCell(row),
@@ -280,7 +281,7 @@ function renderTable() {
     const sum = document.createElement('tr');
     sum.className = 'tech-total';
     const label = cell('td', 'Итого по блоку');
-    label.colSpan = 2;
+    label.colSpan = 3;
     const filler = cell('td', '');
     filler.colSpan = 8;
     const tail = cell('td', '');
@@ -292,9 +293,9 @@ function renderTable() {
   const foot = document.createElement('tfoot');
   const final = document.createElement('tr');
   const label = cell('td', 'Общий тираж');
-  label.colSpan = 2;
+  label.colSpan = 3;
   const rest = cell('td', '');
-  rest.colSpan = COLUMNS.length - 3;
+  rest.colSpan = COLUMNS.length - 4;
   final.append(label, numberCell(total, integer), rest);
   foot.append(final);
   table.replaceChildren(head, ...bodies, foot);

@@ -6,6 +6,7 @@ import { $, plural } from './format.js';
 import { TRASH_ICON, adminErrorText, isAdmin, postAction } from './admin.js';
 import { confirmAction } from './confirm.js';
 import { toast } from './toast.js';
+import { layoutVersion } from './tech-table.js';
 
 // Превью за один запрос к Apps Script и сколько таких запросов идёт одновременно.
 export const PREVIEW_BATCH = 12;
@@ -278,7 +279,11 @@ function articleCard(article) {
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     link.append(node('span', 'visually-hidden', ' (откроется в новой вкладке)'));
-    body.append(link);
+    // Версия макета — по ней печатник берёт форму. Старый скрипт её не отдаёт — считаем по имени файла.
+    const version = article.version ?? layoutVersion(article.layout);
+    const file = node('p', 'article-file-row');
+    file.append(node('span', 'article-version', `Версия ${version}`), link);
+    body.append(file);
   } else {
     body.append(node('p', 'article-problem', problemText(article)));
   }
