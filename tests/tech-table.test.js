@@ -308,6 +308,20 @@ test('buildTechWorkbook: блоки, машина из артикула, пар�
   assert.equal(cell('D19').value.result, 13400);
   assert.equal(cell('F3').dataValidation.formulae[0], '"Nilpeter,Gallus"');
   assert.equal(cell('G3').dataValidation.formulae[0], '"Pantones,2706,351,698,7694,Черн.,CMYK,CMYK+P,Указать!"');
+  // Рамки: F и G позиции — со всех сторон; у итога блока N:Q (R скрыт), правый край виден и у соседа R.
+  assert.deepEqual(['left', 'right', 'top', 'bottom'].map(side => cell('G3').border[side]?.style), ['thin', 'thin', 'thin', 'thin']);
+  assert.equal(cell('N4').border.right.style, 'thick');
+  assert.equal(cell('N4').border.left.style, 'thin');
+  assert.equal(cell('R4').border.left.style, 'thick');
+  assert.equal(sheet.getCell('Q4').isMerged, true);
+  assert.equal(sheet.getCell('R4').isMerged, false);
+  // Машины и краски красятся по значению, как цветные списки технолога.
+  const colors = Object.fromEntries(sheet.conditionalFormattings.map(item => [item.ref, item.rules]));
+  const gallus = colors['F2:F19'].find(rule => rule.formulae[0] === 'F2&""="Gallus"');
+  assert.equal(gallus.style.fill.fgColor.argb, 'FFBFE1F6');
+  const black = colors['G2:G19'].find(rule => rule.formulae[0] === 'G2&""="Черн."');
+  assert.deepEqual([black.style.fill.fgColor.argb, black.style.font.color.argb], ['FF3D3D3D', 'FFFFFFFF']);
+  assert.ok(colors['G2:G19'].some(rule => rule.formulae[0] === 'G2&""="698"'));
   assert.ok((await book.xlsx.writeBuffer()).byteLength > 0);
 });
 

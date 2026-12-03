@@ -353,8 +353,9 @@ const ITEM_STYLE = {
   C: { font: arial(8, { color: { argb: 'FF1A1A1A' } }), fill: WHITE, border: box(null, 'thin', null, 'thin') },
   D: { font: arial(8, { color: { argb: 'FF1A1A1A' } }), fill: WHITE, border: box(null, 'thin', 'thin', 'thin'), alignment: center() },
   E: { font: arial(8, { bold: true, color: { argb: 'FF1A1A1A' } }), fill: WHITE, border: box(null, 'thin', 'thin') },
-  F: { font: times(9, { bold: true }), fill: WHITE, border: box(null, 'thin', 'thin'), alignment: center() },
-  G: { font: times(9, { bold: true }), fill: WHITE, border: box(null, 'thin'), alignment: center() },
+  // F и G — с рамкой со всех сторон: у технолога её рисуют цветные списки, в Excel их нет.
+  F: { font: times(9, { bold: true }), fill: WHITE, border: box('thin', 'thin', 'thin', 'thin'), alignment: center() },
+  G: { font: times(9, { bold: true }), fill: WHITE, border: box('thin', 'thin', 'thin', 'thin'), alignment: center() },
   H: { font: times(9, { bold: true }), fill: BLUE, border: box('thin', 'thin', 'thin', 'thin'), alignment: center() },
   I: { font: times(9, { bold: true }), border: box('thin', 'thin', 'thin', 'thin'), alignment: center() },
   J: { font: times(9, { bold: true }), fill: GREEN, border: box('thin', 'thin', 'thin', 'thin'), alignment: center() },
@@ -415,9 +416,39 @@ const COLOR_DEFAULT = 'Указать!';
 // Списки F и G, если листы «Машины» и «Формы» пусты.
 const MACHINE_LIST = ['Gallus', 'Nilpeter', 'CDS'];
 const COLOR_LIST = ['2706', '351', '698', 'Черн.', 'CMYK', 'Pantones', '7694', 'CMYK+P'];
+// Цвета машин (F) и красок (G) — как у выпадающих списков на листах технолога: [заливка, текст].
+// Значение без цвета остаётся белым.
+export const MACHINE_COLORS = {
+  Gallus: ['FFBFE1F6', 'FF000000'],
+  Nilpeter: ['FFFFC8AA', 'FF000000'],
+  CDS: ['FFE8EAED', 'FF000000']
+};
+export const PAINT_COLORS = {
+  2706: ['FFE6CFF2', 'FF000000'],
+  351: ['FFD4EDBC', 'FF000000'],
+  698: ['FFFFCFC9', 'FF000000'],
+  'Черн.': ['FF3D3D3D', 'FFFFFFFF'],
+  CMYK: ['FFE6E6E6', 'FF000000'],
+  Pantones: ['FF5A3286', 'FFFFFFFF'],
+  7694: ['FF11734B', 'FFFFFFFF'],
+  'CMYK+P': ['FFCFF1F2', 'FF000000'],
+  'Указать!': ['FFB10202', 'FFFFFFFF']
+};
 // Как на листах таблицы: артикулы «Студии Вкуса» — розовые.
 const PINK_COMPANIES = ['Студия Вкуса'];
 const PINK = fill('FFFF00FF');
+
+// Рамка объединённых ячеек. ExcelJS даёт всем ячейкам диапазона один стиль, поэтому рамка последней ячейки
+// затирает рамку первой. Здесь — одна рамка на весь диапазон, а соседу справа — левая линия того же вида:
+// так край виден в любой программе.
+function frameMerge(sheet, range, border) {
+  const [from, to] = range.split(':');
+  sheet.getCell(from).border = border;
+  if (!border.right) return;
+  const last = sheet.getCell(to);
+  const neighbour = sheet.getRow(last.row).getCell(last.col + 1);
+  neighbour.border = { ...(neighbour.border || {}), left: border.right };
+}
 
 function styleRow(sheet, rowNumber, styles, columns = COLUMNS) {
   const row = sheet.getRow(rowNumber);
@@ -523,6 +554,7 @@ function writeBlock(sheet, start, { block, rows }) {
   }
   sheet.mergeCells(`B${start}:H${start}`);
   styleRow(sheet, start, BLOCK_STYLE);
+  frameMerge(sheet, `B${start}:H${start}`, box('thick', 'thick', 'thick', 'thick'));
 
   const first = start + 1;
   const written = rows.map((item, index) => writeItem(sheet, first + index, block, item));
@@ -542,8 +574,12 @@ function writeBlock(sheet, start, { block, rows }) {
   total.getCell('V').value = formula(`SUM(V${first}:V${last})`, sumOf('Nilpeter'));
   sheet.mergeCells(`B${totalRow}:C${totalRow}`);
   sheet.mergeCells(`E${totalRow}:M${totalRow}`);
-  sheet.mergeCells(`N${totalRow}:R${totalRow}`);
+  // До Q, а не до R: R скрыт, и Excel не рисует правый край объединения по скрытой ячейке.
+  sheet.mergeCells(`N${totalRow}:Q${totalRow}`);
   styleRow(sheet, totalRow, TOTAL_STYLE);
+  frameMerge(sheet, `B${totalRow}:C${totalRow}`, box('thick', 'thick', 'thick', 'thick'));
+  frameMerge(sheet, `E${totalRow}:M${totalRow}`, box('thick', null, 'thick', 'thick'));
+  frameMerge(sheet, `N${totalRow}:Q${totalRow}`, box('thin', 'thick', 'thick', 'thick'));
 
   sheet.getRow(totalRow + 1).getCell('A').value = block.label;
   styleRow(sheet, totalRow + 1, GAP_STYLE);
@@ -633,6 +669,18 @@ export async function buildTechWorkbook(lines, { date = new Date(), tech = {}, m
       { type: 'containsText', operator: 'containsText', text: 'Перевывод повтора', priority: 4, style: { fill: solid('FFD9D2E9') } }
     ]
   });
+
+  // Машина и краска красятся по значению, как цветные списки технолога. Условным форматированием — чтобы цвет
+  // менялся, если технолог выберет другое значение. «&""» — краска «698» может стать числом после выбора из списка.
+  const colorRules = (column, colors, start) => Object.entries(colors).map(([value, [background, text]], index) => ({
+    type: 'expression', priority: start + index,
+    formulae: [`${column}2&""="${value}"`],
+    style: { fill: solid(background), font: { color: { argb: text }, bold: true } }
+  }));
+  if (itemRanges.length) {
+    sheet.addConditionalFormatting({ ref: `F2:F${row}`, rules: colorRules('F', MACHINE_COLORS, 10) });
+    sheet.addConditionalFormatting({ ref: `G2:G${row}`, rules: colorRules('G', PAINT_COLORS, 20) });
+  }
 
   return { book, unknownSizes: model.unknownSizes, noPrint: model.noPrint };
 }
