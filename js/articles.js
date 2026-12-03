@@ -263,6 +263,12 @@ function articleCard(article) {
     preview.append(node('span', 'article-preview-note', 'Нет макета'));
   }
   card.append(preview);
+  // Версия макета — тегом в верхнем левом углу карточки: по ней печатник берёт форму.
+  // Старый скрипт её не отдаёт — считаем по имени файла.
+  if (ok) {
+    const version = node('span', 'article-version', `Версия ${article.version ?? layoutVersion(article.layout)}`);
+    card.append(version);
+  }
 
   const body = node('div', 'article-body');
   const head = node('p', 'article-head');
@@ -279,11 +285,7 @@ function articleCard(article) {
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     link.append(node('span', 'visually-hidden', ' (откроется в новой вкладке)'));
-    // Версия макета — по ней печатник берёт форму. Старый скрипт её не отдаёт — считаем по имени файла.
-    const version = article.version ?? layoutVersion(article.layout);
-    const file = node('p', 'article-file-row');
-    file.append(node('span', 'article-version', `Версия ${version}`), link);
-    body.append(file);
+    body.append(link);
   } else {
     body.append(node('p', 'article-problem', problemText(article)));
   }
