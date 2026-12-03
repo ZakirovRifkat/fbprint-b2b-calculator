@@ -10,7 +10,8 @@ import { orderLinesFor } from './orders.js';
 import { saveWorkbook } from './excel.js';
 import { postAction, isAdmin } from './admin.js';
 import {
-  blockTitle, buildTechWorkbook, filterTechModel, setTechRotation, techBlockers, techFileName, techIssues, techMachineCounts,
+  blockTitle, buildTechWorkbook, filterTechModel, setTechMachine, setTechRotation, techBlockers, techFileName, techIssues,
+  techMachineCounts, techMachineOptions,
   techModel, techModelLines, techRowValues
 } from './tech-table.js';
 import { openTechTable } from './tech-dialog.js';
@@ -53,7 +54,7 @@ export function techErrorText(error) {
 // Ошибки над таблицей: без них по строке не собрать параметры печати, поэтому файл не скачивается.
 export function techErrors({ noArticle = [], noCategory = [], noMachine = [] } = {}) {
   const notes = [];
-  if (noMachine.length) notes.push(`У артикулов ${noMachine.join(', ')} не указана машина. Укажите её на вкладке «Артикулы».`);
+  if (noMachine.length) notes.push(`У артикулов ${noMachine.join(', ')} не указана машина. Выберите её в строке таблицы или укажите на вкладке «Артикулы».`);
   if (noCategory.length) notes.push(`У артикулов ${noCategory.join(', ')} нет категории или её нет на листе «Категории». Укажите её на вкладке «Артикулы».`);
   if (noArticle.length) notes.push(`Артикулов ${noArticle.join(', ')} нет в каталоге: их удалили или сменили номер.`);
   return notes;
@@ -106,14 +107,45 @@ const ISSUE_TEXT = {
   noForm: 'Нет формы этого размера'
 };
 
-// Ячейка «Машина»: машина артикула. Не указана или у неё нет формы — подсветка и подсказка.
-function machineCell(row) {
+// Ячейка «Машина»: список машин, сначала — машина артикула. Сменили — форма, параметры, метры и рулоны строки
+// пересчитываются сразу (артикул в каталоге не меняется). Машина без формы этого размера — с пометкой.
+// Артикула или категории нет — списка нет: без размера форму не подобрать.
+function machineCell(row, index) {
   const td = document.createElement('td');
   td.dataset.cell = 'machine';
-  td.textContent = row.machine || '—';
+  if (row.issue === 'noArticle' || row.issue === 'noCategory') {
+    td.textContent = row.machine || '—';
+  } else {
+    const select = document.createElement('select');
+    select.dataset.machineKey = index;
+    select.disabled = busy;
+    select.setAttribute('aria-label', `Машина для артикула ${row.sku}`);
+    const options = techMachineOptions(row, page.model).map(({ value, hasForm, printsColor }) => {
+      const note = [
+        value === row.articleMachine ? 'из артикула' : '',
+        hasForm ? '' : 'нет формы',
+        printsColor ? '' : `не печатает ${row.print}`
+      ].filter(Boolean).join(', ');
+      return new Option(note ? `${value} — ${note}` : value, value);
+    });
+    if (!row.machine) options.unshift(new Option('Выберите машину', ''));
+    select.replaceChildren(...options);
+    select.value = row.machine;
+    if (row.machine !== row.articleMachine) {
+      select.classList.add('is-changed');
+      select.title = row.articleMachine ? `В артикуле — ${row.articleMachine}` : 'В артикуле машина не указана';
+    }
+    if (row.issue === 'noForm') select.classList.add('is-warning');
+    select.addEventListener('change', () => {
+      setTechMachine(row, select.value, page.model.forms);
+      Object.assign(page.model, techIssues(page.model));
+      render();
+      $('#tech-grid').querySelector(`select[data-machine-key="${page.shown.indexOf(row)}"]`)?.focus();
+    });
+    td.append(select);
+  }
   if (row.issue) {
     td.classList.add(row.issue === 'noForm' ? 'is-warning' : 'is-error');
-    td.title = ISSUE_TEXT[row.issue];
     td.append(cell('small', ISSUE_TEXT[row.issue]));
   }
   return td;
@@ -152,7 +184,7 @@ function itemRow(group, row, index) {
     cell('td', row.sku, 'sku'),
     name,
     numberCell(row.quantity, integer),
-    machineCell(row),
+    machineCell(row, index),
     rotationCell(row, index),
     cell('td', row.print || COLOR_DEFAULT, row.print ? 'print' : 'missing'),
     numberCell(rapport), numberCell(lanes), numberCell(perForm), numberCell(width),
@@ -260,7 +292,7 @@ function render() {
   $('#tech-view').ariaBusy = String(status === 'loading');
   const numbers = page?.numbers ?? [];
   $('#tech-summary').textContent = numbers.length
-    ? `По ${plural(numbers.length)} ${numbers.map(number => number.split(' от ')[0].replace(/-/g, '‑')).join(', ')}. Машина — из артикула. Если у машины есть разворот этикетки, его можно включить галочкой: параметры, метры и рулоны пересчитаются. Фильтр по машинам скрывает их строки: «Скачать» отдаёт таблицу по фильтру, «Скачать все» — целиком.`
+    ? `По ${plural(numbers.length)} ${numbers.map(number => number.split(' от ')[0].replace(/-/g, '‑')).join(', ')}. Машина — из артикула, её можно сменить в строке: рапорт, ряды, форма, ширина, метры и рулоны подтянутся сразу. Если у машины есть разворот этикетки, его можно включить галочкой. Фильтр по машинам скрывает их строки: «Скачать» отдаёт таблицу по фильтру, «Скачать все» — целиком.`
     : 'Заявки не выбраны. Нажмите «Выбрать другие заявки» и отметьте нужные.';
   $('#tech-loading').hidden = status !== 'loading';
   if (status === 'loading' && !$('#tech-loading').childElementCount) {
@@ -359,6 +391,7 @@ function setBusy(value) {
     const row = page?.shown?.[Number(box.dataset.key)];
     box.disabled = busy || !row?.rotated;
   });
+  $('#tech-grid').querySelectorAll('select[data-machine-key]').forEach(select => { select.disabled = busy; });
 }
 
 // all — без фильтра. По фильтру в имени файла — видимые машины.

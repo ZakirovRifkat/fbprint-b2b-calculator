@@ -118,7 +118,7 @@ export function groupTechLines(lines, { forms = [], categories = new Map(), arti
     const item = {
       company: label(line.company), sku: label(line.sku), name: String(line.name ?? ''), quantity,
       inCatalog: Boolean(own), category: category?.id ?? '', size, sizeKey: sizeId,
-      machine, print: own?.print ?? '', color: category?.color ?? '',
+      machine, articleMachine: machine, print: own?.print ?? '', color: category?.color ?? '',
       roll: category?.roll ?? null, lanes: category?.lanes ?? null,
       material: category?.material ?? '', winding: category?.winding ?? null,
       normal, rotated, form: normal, turned: false
@@ -154,6 +154,41 @@ export function setTechRotation(row, on) {
     row.turned = false;
   }
   return row.form;
+}
+
+// Меняет машину строки на странице: форма — этого размера на новой машине, разворот снимается.
+// Артикул в каталоге не меняется: машина из артикула остаётся в articleMachine. Возвращает выбранную форму.
+export function setTechMachine(row, machine, forms = []) {
+  const name = label(machine);
+  const flip = rotatedKey(row.sizeKey);
+  row.machine = name;
+  row.normal = name ? forms.find(form => form.key === row.sizeKey && form.machine === name) ?? null : null;
+  row.rotated = name && flip ? forms.find(form => form.key === flip && form.machine === name) ?? null : null;
+  row.form = row.normal;
+  row.turned = false;
+  row.issue = rowIssue(row);
+  return row.form;
+}
+
+// Пункты списка «Машина» строки, по порядку листа «Машины»: только машины, у которых есть форма этого размера
+// (или её разворот) и которые печатают «Печать» артикула. Краски машины не заданы или «Печать» пуста —
+// краска не проверяется. Текущая машина строки и машина артикула остаются в списке, даже если не подходят,
+// чтобы их не потерять молча: hasForm и printsColor говорят, чего не хватает.
+export function techMachineOptions(row, model) {
+  const names = [...(model.machines?.keys() ?? [])];
+  (model.forms ?? []).forEach(form => { if (!names.includes(form.machine)) names.push(form.machine); });
+  [row.articleMachine, row.machine].forEach(name => { if (name && !names.includes(name)) names.push(name); });
+  const flip = rotatedKey(row.sizeKey);
+  return names
+    .map(name => {
+      const paints = model.machines?.get(name)?.paints ?? [];
+      return {
+        value: name,
+        hasForm: (model.forms ?? []).some(form => form.machine === name && (form.key === row.sizeKey || (flip && form.key === flip))),
+        printsColor: !row.print || !paints.length || paints.includes(row.print)
+      };
+    })
+    .filter(item => (item.hasForm && item.printsColor) || item.value === row.machine || item.value === row.articleMachine);
 }
 
 // Стороны этикетки по размеру: [a, b] у прямоугольной, [d, d] и round у круглой.

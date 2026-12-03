@@ -344,7 +344,7 @@ test('techErrors и techWarnings: по строке на тему', async () => 
   const { techErrors, techWarnings } = await import('../js/tech-page.js');
   assert.deepEqual(techErrors({}), []);
   assert.deepEqual(techErrors({ noArticle: ['777'], noCategory: ['19803'], noMachine: ['19802'] }), [
-    'У артикулов 19802 не указана машина. Укажите её на вкладке «Артикулы».',
+    'У артикулов 19802 не указана машина. Выберите её в строке таблицы или укажите на вкладке «Артикулы».',
     'У артикулов 19803 нет категории или её нет на листе «Категории». Укажите её на вкладке «Артикулы».',
     'Артикулов 777 нет в каталоге: их удалили или сменили номер.'
   ]);
@@ -385,6 +385,45 @@ test('адрес страницы техтаблицы: заявки в адре
   assert.equal(isTechHash('#tech?orders=FB-0041'), true);
   assert.equal(isTechHash('#tech'), true);
   assert.equal(isTechHash('#technology'), false);
+});
+
+test('смена машины строки: форма и параметры новой машины, разворот снимается, машина артикула помнится', async () => {
+  const { setTechMachine, techMachineOptions } = await import('../js/tech-table.js');
+  const model = techModel([line('19505', '87 х 117', 3800), line('19018', '70 х 80', 1800), line('19802', '70 х 80', 1000)], TECH);
+  const rows = model.groups.flatMap(group => group.rows);
+  const gallus = rows.find(row => row.sku === '19018');
+  setTechRotation(gallus, true);
+  assert.equal(gallus.form.size, '80х70');
+  // Gallus → Nilpeter: форма 70х80 Nilpeter, разворота у Nilpeter нет.
+  setTechMachine(gallus, 'Nilpeter', model.forms);
+  assert.deepEqual([gallus.machine, gallus.articleMachine, gallus.form.params, gallus.turned, gallus.rotated, gallus.issue],
+    ['Nilpeter', 'Gallus', [295.275, 3, 12, 260], false, null, '']);
+  // Машина без формы этого размера — noForm, параметров нет.
+  const nilpeter = rows.find(row => row.sku === '19505');
+  setTechMachine(nilpeter, 'Gallus', model.forms);
+  assert.deepEqual([nilpeter.form, nilpeter.issue], [null, 'noForm']);
+  // Машина не указана в артикуле — выбрали на странице, ошибка уходит.
+  const empty = rows.find(row => row.sku === '19802');
+  assert.equal(empty.issue, 'noMachine');
+  setTechMachine(empty, 'Gallus', model.forms);
+  assert.deepEqual([empty.issue, empty.form.size, empty.rotated.size], ['', '70х80', '80х70']);
+  assert.deepEqual(techIssues(model).noMachine, []);
+  // Пункты списка: машины листа по порядку, у которых есть форма размера (или разворот) и краска артикула.
+  // Текущая машина и машина артикула остаются, даже если не подходят.
+  assert.deepEqual(techMachineOptions(nilpeter, model), [
+    { value: 'Nilpeter', hasForm: true, printsColor: true },
+    { value: 'Gallus', hasForm: false, printsColor: true }
+  ]);
+  // «Печать» пуста — краска не проверяется.
+  assert.deepEqual(techMachineOptions(empty, model).map(item => item.value), ['Nilpeter', 'Gallus']);
+  // CMYK у Gallus: Nilpeter стоит (текущая), но не печатает CMYK; Gallus — машина артикула.
+  assert.deepEqual(techMachineOptions(gallus, model), [
+    { value: 'Nilpeter', hasForm: true, printsColor: false },
+    { value: 'Gallus', hasForm: true, printsColor: true }
+  ]);
+  // 87 х 117 в CMYK: у Nilpeter форма есть, но CMYK он не печатает — его в списке нет.
+  const cmyk = techModel([line('19600', '87 х 117', 1000)], TECH).groups[0].rows[0];
+  assert.deepEqual(techMachineOptions(cmyk, model).map(item => item.value), ['Gallus']);
 });
 
 test('techFileName — «Техтаблица ДД.ММ.ГГГГ.xlsx», по фильтру — с машинами', () => {
