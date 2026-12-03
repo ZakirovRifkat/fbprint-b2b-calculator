@@ -155,9 +155,12 @@ function machineCell(row, index) {
 
 // Ячейка «Новый/Повтор»: метка, как в файле. Подсказка — какой файл макета проверялся.
 function repeatCell(row) {
-  const td = cell('td', row.repeat || 'Повтор/Новый?', 'repeat');
-  td.dataset.state = row.repeat === 'Повтор' ? 'repeat' : row.repeat === 'Новый' ? 'new' : 'unknown';
-  td.title = row.layout ? `Макет: ${row.layout}` : 'Файл макета не найден';
+  const td = document.createElement('td');
+  td.dataset.cell = 'repeat';
+  const tag = cell('span', row.repeat || 'Не определён', 'repeat-tag');
+  tag.dataset.state = row.repeat === 'Повтор' ? 'repeat' : row.repeat === 'Новый' ? 'new' : 'unknown';
+  tag.title = row.layout ? `Макет: ${row.layout}` : 'Файл макета не найден: в файле будет «Повтор/Новый?»';
+  td.append(tag);
   return td;
 }
 
