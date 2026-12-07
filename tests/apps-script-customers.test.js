@@ -96,7 +96,7 @@ test('customers, saveCustomer, saveCompany: список с компаниями
 
   assert.match(admin(h, { action: 'saveCustomer', name: '' }).error.message, /название/);
   assert.match(admin(h, { action: 'saveCustomer', name: 'демо' }).error.message, /уже есть/);
-  assert.deepEqual(admin(h, { action: 'saveCustomer', name: 'Новый заказчик' }), { ok: true, id: '3' });
+  assert.deepEqual(admin(h, { action: 'saveCustomer', name: 'Новый заказчик' }), { ok: true, id: '3', moved: 0 });
   assert.equal(admin(h, { action: 'saveCustomer', id: '3', name: 'Новый заказчик 2' }).ok, true);
   assert.equal(h.sheets['Заказчики'].data[3][1], 'Новый заказчик 2');
 
@@ -133,4 +133,26 @@ test('категории: заказчик обязателен; артикул 
   const foreign = admin(h, { action: 'saveArticle', company: 'ГФ', article });
   assert.match(foreign.error.message, /другого заказчика/);
   assert.equal(admin(h, { action: 'saveArticle', company: 'ДМ', article }).ok, true);
+});
+
+test('saveCustomer с companies: отмеченные компании переходят к заказчику, снятые остаются без заказчика', () => {
+  const h = loadCodeGs({ sheets: twoCustomers() });
+  const owners = () => Object.fromEntries(admin(h, { action: 'customers' }).customers.map(item => [item.id, item.companies.map(c => c.id).join(',')]));
+  // Неизвестный префикс — ничего не пишется, даже название.
+  const stale = admin(h, { action: 'saveCustomer', id: '2', name: 'Демо 2', companies: ['ДМ', 'ЗЗ'] });
+  assert.match(stale.error.message, /Компании ЗЗ уже нет/);
+  assert.equal(admin(h, { action: 'customers' }).customers[1].name, 'Демо');
+  // СВ уходит от заказчика 1 к заказчику 2, регистр префикса не важен.
+  assert.deepEqual(admin(h, { action: 'saveCustomer', id: '2', name: 'Демо', companies: ['ДМ', 'св'] }), { ok: true, id: '2', moved: 1 });
+  assert.deepEqual(owners(), { 1: 'ГФ', 2: 'СВ,ДМ' });
+  // Сняли ДМ — компания без заказчика.
+  assert.equal(admin(h, { action: 'saveCustomer', id: '2', name: 'Демо', companies: ['СВ'] }).moved, 1);
+  assert.deepEqual(owners(), { 1: 'ГФ', 2: 'СВ' });
+  assert.deepEqual(admin(h, { action: 'customers' }).orphans.map(c => c.id), ['ДМ']);
+  // Новый заказчик сразу с компанией.
+  assert.deepEqual(admin(h, { action: 'saveCustomer', name: 'Третий', companies: ['ДМ'] }), { ok: true, id: '3', moved: 1 });
+  assert.deepEqual(owners(), { 1: 'ГФ', 2: 'СВ', 3: 'ДМ' });
+  // Без поля companies компании не трогаются.
+  assert.equal(admin(h, { action: 'saveCustomer', id: '3', name: 'Третий заказчик' }).moved, 0);
+  assert.deepEqual(owners(), { 1: 'ГФ', 2: 'СВ', 3: 'ДМ' });
 });

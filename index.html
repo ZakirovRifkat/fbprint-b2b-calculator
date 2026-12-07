@@ -8,9 +8,9 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <!-- Версии файлов: node tools/stamp-version.mjs. Не правьте руками. -->
-  <meta name="app-version" content="ce82f3dd1c">
+  <meta name="app-version" content="20c28e0f53">
   <link rel="stylesheet" href="tokens.css?v=deb5f92ab7">
-  <link rel="stylesheet" href="style.css?v=ebadbb1522">
+  <link rel="stylesheet" href="style.css?v=bcf4a3ccf4">
   <script type="importmap">
   {
     "imports": {
@@ -22,7 +22,7 @@
       "./js/categories.js": "./js/categories.js?v=83bf48fa47",
       "./js/confirm.js": "./js/confirm.js?v=eae6c4b86c",
       "./js/customer-email.js": "./js/customer-email.js?v=23868d8689",
-      "./js/customers.js": "./js/customers.js?v=8b29bcd783",
+      "./js/customers.js": "./js/customers.js?v=5f1cdfdf7e",
       "./js/excel.js": "./js/excel.js?v=afb0565a91",
       "./js/format.js": "./js/format.js?v=1cbee78a2f",
       "./js/import.js": "./js/import.js?v=cfc2ae589f",
@@ -478,6 +478,15 @@
             <input name="name" required maxlength="100" autocomplete="off" placeholder="Глобал Фуд">
             <small>Так заказчик подписан на сайте у администратора.</small>
           </label>
+          <div class="article-field article-field--wide">
+            <span id="customer-companies-label">Компании</span>
+            <!-- Выбор нескольких компаний — как фильтр машин на странице техтаблицы. -->
+            <details class="machine-select customer-company-select" id="customer-company-select">
+              <summary aria-describedby="customer-companies-note"><span id="customer-companies-summary">не выбраны</span></summary>
+              <div class="machine-select-list" id="customer-companies" role="group" aria-labelledby="customer-companies-label"></div>
+            </details>
+            <small id="customer-companies-note">Заказчик видит артикулы, категории и заявки выбранных компаний. Компания другого заказчика перейдёт к этому; снятая останется без заказчика.</small>
+          </div>
         </div>
         <p class="dialog-error" id="customer-form-error" role="alert" hidden></p>
         <div class="dialog-actions">

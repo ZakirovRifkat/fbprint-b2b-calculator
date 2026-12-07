@@ -153,20 +153,14 @@ function customerCard(customer) {
 
   const companies = node('ul', 'company-chips');
   companies.setAttribute('aria-label', `Компании заказчика ${customer.name}`);
-  // Компании здесь только видны: добавляются и меняют заказчика в разделе «Компании».
+  // Компании меняются в окне «Изменить»; новые компании создаются в разделе «Компании».
   if (customer.companies.length) companies.append(...customer.companies.map(companyChip));
-  else {
-    const empty = node('li', 'company-empty', 'Компаний нет: заказчик не увидит ни одного артикула. ');
-    const link = node('a', '', 'Добавить в разделе «Компании»');
-    link.href = '#companies';
-    empty.append(link);
-    companies.append(empty);
-  }
+  else companies.append(node('li', 'company-empty', 'Компаний нет: заказчик не увидит ни одного артикула.'));
 
   const actions = node('div', 'customer-actions');
   actions.append(
     button(customer.hasPassword ? 'Сменить пароль' : 'Задать пароль', 'secondary-button', `Пароль заказчика ${customer.name}`, () => openPasswordForm(customer)),
-    button('Переименовать', 'text-button', `Переименовать заказчика ${customer.name}`, () => openCustomerForm(customer))
+    button('Изменить', 'text-button', `Изменить заказчика ${customer.name}`, () => openCustomerForm(customer))
   );
   card.append(head, companies, actions);
   return card;
@@ -192,9 +186,33 @@ function openCustomerForm(customer = null) {
   form.reset();
   $('#customer-form-title').textContent = customer ? `Заказчик № ${customer.id}` : 'Новый заказчик';
   form.elements.name.value = customer?.name ?? '';
+  // Все компании листа в выпадающем списке: отмечены компании этого заказчика, у чужих подписан их заказчик.
+  const options = companyRows(view.list, view.orphans).map(company => {
+    const mine = Boolean(customer) && company.customer === customer.id;
+    const label = node('label');
+    const box = node('input');
+    box.type = 'checkbox';
+    box.name = 'companies';
+    box.value = company.id;
+    box.checked = mine;
+    const owner = node('small', '', mine ? '' : company.customerName ? `у «${company.customerName}»` : 'без заказчика');
+    if (!mine && company.customerName) owner.dataset.state = 'other';
+    label.append(box, node('span', '', `${company.id} · ${company.name}`), owner);
+    return label;
+  });
+  if (!options.length) options.push(node('p', 'company-empty', 'Компаний пока нет: добавьте их в разделе «Компании».'));
+  $('#customer-companies').replaceChildren(...options);
+  $('#customer-company-select').open = false;
+  renderCompanySummary();
   showError('#customer-form-error', '');
   $('#customer-dialog').showModal();
   form.elements.name.focus();
+}
+
+// Строка выбора компаний: префиксы выбранных через запятую или «не выбраны».
+function renderCompanySummary() {
+  const chosen = [...document.querySelectorAll('#customer-companies input:checked')].map(box => box.value);
+  $('#customer-companies-summary').textContent = chosen.length ? chosen.join(', ') : 'не выбраны';
 }
 
 function openPasswordForm(customer) {
@@ -258,14 +276,29 @@ export function initCustomers({ onCatalogChange } = {}) {
   refreshCatalog = onCatalogChange;
   $('#add-customer').addEventListener('click', () => openCustomerForm());
   $('#add-company').addEventListener('click', () => openCompanyForm({}));
+  // Выбор компаний: строка обновляется на каждую галочку; список закрывается кликом мимо и по Esc,
+  // причём Esc закрывает только список, а не всё окно.
+  $('#customer-companies').addEventListener('change', renderCompanySummary);
+  $('#customer-dialog').addEventListener('click', event => {
+    const select = $('#customer-company-select');
+    if (select.open && !select.contains(event.target)) select.open = false;
+  });
+  $('#customer-company-select').addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !$('#customer-company-select').open) return;
+    event.preventDefault();
+    event.stopPropagation();
+    $('#customer-company-select').open = false;
+    $('#customer-company-select summary').focus();
+  });
 
   $('#customer-form').addEventListener('submit', event => {
     const name = $('#customer-form').elements.name.value.trim();
     const editing = dialogTarget;
+    const companies = [...document.querySelectorAll('#customer-companies input[name=companies]:checked')].map(box => box.value);
     submit({
       event, dialog: '#customer-dialog', submitId: '#customer-submit', idle: 'Сохранить', errorId: '#customer-form-error',
       problem: () => (name ? '' : 'Укажите название заказчика'),
-      request: () => saveCustomerRequest(editing ? { id: editing.id, name } : { name }),
+      request: () => saveCustomerRequest(editing ? { id: editing.id, name, companies } : { name, companies }),
       done: reply => (editing ? `Заказчик ${name} сохранён.` : `Заказчик ${name} добавлен, № ${reply.id}. Задайте ему пароль.`)
     });
   });

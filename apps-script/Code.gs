@@ -2425,30 +2425,67 @@ function customersReply(role) {
 }
 
 // saveCustomer: { id?, name }. Без id — новый заказчик со следующим номером.
+// saveCustomer: { id?, name, companies? }. companies — префиксы компаний заказчика: отмеченные переходят к нему
+// (в том числе от другого заказчика), его компании не из списка остаются без заказчика. Нет поля — компании не трогаются.
 function saveCustomerReply(request, role) {
   if (role !== 'admin') return { error: ADMIN_REQUIRED };
   const name = field(request.name, 100);
   if (!name) return articleError('CUSTOMER_INVALID', 'Укажите название заказчика');
   const id = field(request.id, 20);
+  const wanted = Array.isArray(request.companies) ? request.companies.map(prefix => field(prefix, 20)).filter(Boolean) : null;
   return withScriptLock('CUSTOMER_SAVE_FAILED', () => {
     const sheet = customersSheet();
     const customers = readCustomers();
     if (customers.some(item => item.id !== id && layoutKey(item.name) === layoutKey(name))) {
       return articleError('CUSTOMER_INVALID', `Заказчик «${name}» уже есть`);
     }
+    // Компании проверяются до записи: неизвестный префикс — ничего не пишется.
+    const companies = wanted ? readCompanies() : [];
+    const unknown = (wanted ?? []).filter(prefix => !companies.some(company => layoutKey(company.prefix) === layoutKey(prefix)));
+    if (unknown.length) return articleError('CUSTOMER_CHANGED', `Компании ${unknown.join(', ')} уже нет на листе «${COMPANIES_SHEET}». Обновите страницу`);
     const nameColumn = headerColumn(sheet, 'Название');
+    let saved = id;
     if (id) {
       const own = customers.find(item => item.id === id);
       if (!own) return articleError('CUSTOMER_CHANGED', 'Заказчика уже нет на листе. Обновите страницу');
       sheet.getRange(own.row, nameColumn).setValue(name);
-      return { ok: true, id };
+    } else {
+      saved = String(Math.max(0, ...customers.map(item => Number(item.id)).filter(Number.isFinite)) + 1);
+      const row = Math.max(sheet.getLastRow(), 1) + 1;
+      sheet.getRange(row, headerColumn(sheet, 'Заказчик')).setNumberFormat('@').setValue(saved);
+      sheet.getRange(row, nameColumn).setValue(name);
     }
-    const next = String(Math.max(0, ...customers.map(item => Number(item.id)).filter(Number.isFinite)) + 1);
-    const row = Math.max(sheet.getLastRow(), 1) + 1;
-    sheet.getRange(row, headerColumn(sheet, 'Заказчик')).setNumberFormat('@').setValue(next);
-    sheet.getRange(row, nameColumn).setValue(name);
-    return { ok: true, id: next };
+    const moved = wanted ? assignCompanies(saved, wanted) : 0;
+    return { ok: true, id: saved, moved };
   });
+}
+
+// Заказчик компаний на листе «Компании»: из prefixes — customerId, прежние его компании не из списка — пусто.
+// Возвращает число изменённых строк.
+function assignCompanies(customerId, prefixes) {
+  const sheet = companiesSheet();
+  const last = sheet.getLastRow();
+  if (last < 2) return 0;
+  const prefixColumn = headerColumn(sheet, 'Префикс');
+  const customerColumn = headerColumn(sheet, 'Заказчик');
+  const keys = new Set(prefixes.map(layoutKey));
+  const prefixesOnSheet = sheet.getRange(2, prefixColumn, last - 1, 1).getValues();
+  const range = sheet.getRange(2, customerColumn, last - 1, 1);
+  const values = range.getValues();
+  let changed = 0;
+  const next = values.map(([value], index) => {
+    const current = text(value);
+    const prefix = text(prefixesOnSheet[index][0]);
+    if (!prefix) return [value];
+    const target = keys.has(layoutKey(prefix)) ? customerId : current === customerId ? '' : current;
+    if (target !== current) changed += 1;
+    return [target];
+  });
+  if (changed) {
+    range.setNumberFormat('@').setValues(next);
+    companiesCache = null;
+  }
+  return changed;
 }
 
 // setCustomerPassword: { id, newPassword }. Пароль задаёт админ; на лист пишутся соль и хеш, сам пароль — нигде.
