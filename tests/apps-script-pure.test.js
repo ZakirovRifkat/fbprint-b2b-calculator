@@ -53,33 +53,14 @@ test('parseLayoutName на настоящих именах файлов', () => 
   assert.equal(c.parseLayoutName(null), null);
 });
 
-test('matchLayoutFiles: без префикса буквы ГФ/СВ не важны, 101650 — не 10165, два файла — оба по пути', () => {
-  const files = ['ГФ_10165_3_80x120.jpg', 'ГФ_101650_1.jpg', 'СВ_15054_1.jpg', 'ГФ_15053_1.jpg', 'ГФ_10350_2.jpg', 'ГФ_10350_1.jpg', 'гф_10167.JPG'].map(file);
-  assert.deepEqual(plain(c.matchLayoutFiles('10165', files)).map(f => f.name), ['ГФ_10165_3_80x120.jpg']);
-  assert.deepEqual(plain(c.matchLayoutFiles('15053', files)).map(f => f.name), ['ГФ_15053_1.jpg']);
-  assert.deepEqual(plain(c.matchLayoutFiles('15054', files)).map(f => f.name), ['СВ_15054_1.jpg']);
-  assert.deepEqual(plain(c.matchLayoutFiles('10350', files)).map(f => f.name), ['ГФ_10350_1.jpg', 'ГФ_10350_2.jpg']);
-  assert.deepEqual(plain(c.matchLayoutFiles('10167', files)).map(f => f.name), ['гф_10167.JPG']);
-  assert.deepEqual(plain(c.matchLayoutFiles('10003', files)), []);
-  // С префиксом компании — только её файлы, регистр букв не важен.
-  assert.deepEqual(plain(c.matchLayoutFiles('15054', files, 'ГФ')), []);
-  assert.deepEqual(plain(c.matchLayoutFiles('15054', files, 'СВ')).map(f => f.name), ['СВ_15054_1.jpg']);
-  assert.deepEqual(plain(c.matchLayoutFiles('10167', files, 'ГФ')).map(f => f.name), ['гф_10167.JPG']);
-});
-
-test('resolveLayout: H побеждает правило; H без файла — notFound без запасного правила', () => {
-  const files = ['ГФ_10165_3_80x120.jpg', 'ГФ_10165_old.jpg', 'ГФ_10338_D80.jpg', 'ГФ_10350_1.jpg', 'ГФ_10350_2.jpg'].map(file);
+test('resolveLayout: только колонка H; пустая — missing, по номеру файл не ищется; H без файла — notFound', () => {
+  const files = ['ГФ_10165_3_80x120.jpg', 'ГФ_10165_old.jpg', 'ГФ_10338_D80.jpg'].map(file);
   assert.equal(c.resolveLayout('10165', 'ГФ_10165_old.jpg', files).file.name, 'ГФ_10165_old.jpg');
   assert.equal(c.resolveLayout('10165', ' гф_10165_OLD.jpg ', files).file.name, 'ГФ_10165_old.jpg');
-  const lost = plain(c.resolveLayout('10338', 'ГФ_10338_new.jpg', files));
-  assert.deepEqual(lost, { file: null, problem: 'notFound', candidates: ['ГФ_10338_new.jpg'] });
-  assert.equal(c.resolveLayout('10338', '', files).file.name, 'ГФ_10338_D80.jpg');
-  assert.deepEqual(plain(c.resolveLayout('10003', '', files)), { file: null, problem: 'missing', candidates: [] });
-  const conflict = plain(c.resolveLayout('10350', '', files));
-  assert.equal(conflict.problem, 'conflict');
-  assert.deepEqual(conflict.candidates, ['ГФ_10350_1.jpg', 'ГФ_10350_2.jpg']);
-  // Без H оба файла 10165 подходят правилу — конфликт.
-  assert.equal(c.resolveLayout('10165', undefined, files).problem, 'conflict');
+  assert.deepEqual(plain(c.resolveLayout('10338', 'ГФ_10338_new.jpg', files)), { file: null, problem: 'notFound', candidates: ['ГФ_10338_new.jpg'] });
+  // Файл ГФ_10338_D80.jpg есть, но в H пусто — макета нет.
+  assert.deepEqual(plain(c.resolveLayout('10338', '', files)), { file: null, problem: 'missing', candidates: [] });
+  assert.equal(c.resolveLayout('10165', undefined, files).problem, 'missing');
 });
 
 test('planLayoutCopies: повтор один раз, один номер у двух компаний — у каждой свой файл, неизвестная компания — missing', () => {
@@ -90,7 +71,9 @@ test('planLayoutCopies: повтор один раз, один номер у д�
     { company: 'Глобал Фуд', sku: '10350' }, { company: 'Глобал Фуд', sku: '10003' },
     { company: 'Рога и копыта', sku: '1' }, { company: 'Глобал Фуд', sku: '' }
   ];
-  const plan = plain(c.planLayoutCopies(lines, new Map(), COMPANIES, files));
+  // Макет — только из колонки H (ключ companyId/sku); у 10350 два файла по номеру, но H пуста — макета нет.
+  const layouts = new Map([['ГФ/10165', 'ГФ_10165_3_80x120.jpg'], ['ГФ/15053', 'ГФ_15053_a.jpg'], ['СВ/15053', 'СВ_15053_a.jpg']]);
+  const plan = plain(c.planLayoutCopies(lines, layouts, COMPANIES, files));
   assert.equal(plan.total, 6);
   assert.deepEqual(plan.copies, [
     { label: 'ГФ 10165', from: 'disk:/r/ГФ_10165_3_80x120.jpg', name: 'ГФ_10165_3_80x120.jpg' },
@@ -98,7 +81,7 @@ test('planLayoutCopies: повтор один раз, один номер у д�
     { label: 'СВ 15053', from: 'disk:/r/СВ_15053_a.jpg', name: 'СВ_15053_a.jpg' }
   ]);
   assert.deepEqual(plan.problems.map(p => [p.label, p.kind]), [
-    ['ГФ 10350', 'conflict'], ['ГФ 10003', 'missing'], ['Рога и копыта 1', 'missing']
+    ['ГФ 10350', 'missing'], ['ГФ 10003', 'missing'], ['Рога и копыта 1', 'missing']
   ]);
 });
 
@@ -118,24 +101,6 @@ test('planLayoutCopies: один и тот же файл в H двух арти�
   assert.equal(plan.copies.length, 1);
   assert.equal(plan.total, 2);
   assert.deepEqual(plan.problems, []);
-});
-
-test('planLayoutFill: только пустые H, ручные значения не трогает, 19743 дважды — один файл', () => {
-  const files = ['ГФ_10165_3_80x120.jpg', 'ГФ_19743_1.jpg', 'ГФ_10350_1.jpg', 'ГФ_10350_2.jpg', 'ГФ_10338_D80.jpg', 'СВ_99999_x.jpg', 'readme.txt', 'ГФ_manual.jpg'].map(file);
-  const a = (row, sku, layout = '') => ({ sheet: 'g', row, companyId: 'ГФ', prefix: 'ГФ', sku, layout });
-  const plan = plain(c.planLayoutFill([
-    a(3, '10165'), a(4, '19743'), a(5, '19743'), a(6, '10350'), a(7, '10003'),
-    a(8, '10338', 'ГФ_manual.jpg'), a(9, '10347', 'ГФ_10347_gone.jpg'), a(10, '10350'), a(11, '')
-  ], files));
-  assert.deepEqual(plan.fills, [
-    { sheet: 'g', row: 3, value: 'ГФ_10165_3_80x120.jpg' },
-    { sheet: 'g', row: 4, value: 'ГФ_19743_1.jpg' },
-    { sheet: 'g', row: 5, value: 'ГФ_19743_1.jpg' }
-  ]);
-  assert.deepEqual(plan.missing, ['ГФ 10003']);
-  assert.deepEqual(plan.conflicts, [{ label: 'ГФ 10350', files: ['ГФ_10350_1.jpg', 'ГФ_10350_2.jpg'] }]);
-  assert.deepEqual(plan.notFound, [{ label: 'ГФ 10347', value: 'ГФ_10347_gone.jpg' }]);
-  assert.deepEqual(plan.unusedFiles.sort(), ['readme.txt', 'СВ_99999_x.jpg'].sort());
 });
 
 test('orderFolderName, layoutStatusCode, diskErrorKind', () => {

@@ -34,7 +34,7 @@ test('articleLayouts: каждый артикул листа со своим м�
   assert.equal(first.path, path('ГФ_10165_3_80x120.jpg'));
   assert.equal(first.problem, '');
   assert.equal(first.category, '1');
-  assert.equal(first.layoutCell, '');
+  assert.equal(first.layoutCell, 'ГФ_10165_3_80x120.jpg');
   assert.deepEqual(plain(reply.fileNames), [...LAYOUTS].sort());
   assert.match(first.url, /^https:\/\/disk\.yandex\.ru\/client\/disk\/.+\?idApp=client&dialog=slider&idDialog=%2Fdisk%2F/);
   assert.equal(decodeURIComponent(first.url.split('idDialog=')[1]), `/disk/${path('ГФ_10165_3_80x120.jpg').slice('disk:/'.length)}`);
@@ -42,9 +42,9 @@ test('articleLayouts: каждый артикул листа со своим м�
   // Один номер у двух компаний: файл ищется с префиксом своей компании. «ГФ_15053…» — только у ГФ.
   assert.equal(find('ГФ', '15053')[0].layout, 'ГФ_15053_D35.jpg');
   assert.equal(find('СВ', '15053')[0].problem, 'missing');
-  // Два файла по правилу имени — макета нет, кандидаты названы.
-  assert.deepEqual(plain(find('ГФ', '10350')[0]).candidates, ['ГФ_10350_1.jpg', 'ГФ_10350_2.jpg']);
-  assert.equal(find('ГФ', '10350')[0].problem, 'conflict');
+  // Два файла с номером 10350, а «Макет» пуст — макета нет: по номеру файл не ищется.
+  assert.deepEqual(plain(find('ГФ', '10350')[0]).candidates, []);
+  assert.equal(find('ГФ', '10350')[0].problem, 'missing');
   assert.equal(find('ГФ', '10350')[0].url, '');
   // Файла нет вовсе.
   assert.equal(find('ГФ', '10003')[0].problem, 'missing');
@@ -132,11 +132,12 @@ test('saveArticle: только администратору', () => {
 test('saveArticle: новый артикул — строка в конце листа своей компании, с площадкой и числами', () => {
   const h = loadCodeGs();
   const before = h.sheets[SV].data.length;
+  // «Макет» из формы не пишется: его ставит только загрузка файла.
   const reply = h.call({ action: 'saveArticle', password: ADMIN, company: 'СВ', article: article({ layout: 'СВ_30001_1.jpg' }) });
   assert.equal(reply.ok, true);
   assert.equal(reply.row, before + 1);
   // Размер и цветность — из категории 1 («80x120», «цвет»), а не из формы.
-  assert.deepEqual(plain(sheetRow(h, SV, reply.row)), [1, 'СВ', 30001, '80x120', 'цвет', 'ЭТИКЕТКА НОВАЯ', '', 'СВ_30001_1.jpg']);
+  assert.deepEqual(plain(sheetRow(h, SV, reply.row)), [1, 'СВ', 30001, '80x120', 'цвет', 'ЭТИКЕТКА НОВАЯ', '', '']);
   // Каталог сразу видит новый артикул.
   const catalog = h.call({ action: 'catalog', password: CLIENT });
   assert.ok(catalog.articles.some(a => a.companyId === 'СВ' && a.sku === '30001'));
@@ -315,12 +316,21 @@ test('uploadLayout: один номер у двух компаний — мен�
   assert.deepEqual(plain(reply.trashed), ['ГФ_15053_D35.jpg'], 'файл СВ_15053 не в корзине');
 });
 
-test('uploadLayout: два старых файла по правилу — оба в корзину, остаётся новый', () => {
-  const h = loadCodeGs({ layouts: LAYOUTS, sheetOptions: { layoutColumn: true } });
+test('uploadLayout: в корзину — только файл из «Макета»; файлы того же номера не трогаются', () => {
+  const h = loadCodeGs({ layouts: LAYOUTS, sheetOptions: { layoutColumn: true, gfLayouts: { 10350: 'ГФ_10350_1.jpg' } } });
   const row = h.sheets[GF].data.findIndex(r => r[2] === '10350') + 1;
   const reply = upload(h, { row, sku: '10350' });
-  assert.deepEqual(plain(reply.trashed).sort(), ['ГФ_10350_1.jpg', 'ГФ_10350_2.jpg']);
-  assert.deepEqual(h.disk.filesIn(DISK_ROOT).filter(n => n.includes('10350')), [reply.name]);
+  assert.deepEqual(plain(reply.trashed), ['ГФ_10350_1.jpg']);
+  assert.deepEqual(h.disk.filesIn(DISK_ROOT).filter(n => n.includes('10350')).sort(), ['ГФ_10350_2.jpg', reply.name].sort());
+  assert.equal(h.sheets[GF].data[row - 1][7], reply.name);
+});
+
+test('saveArticle: правка не трогает «Макет», даже если форма прислала другое имя', () => {
+  const h = loadCodeGs({ layouts: LAYOUTS, sheetOptions: { layoutColumn: true, gfLayouts: { 10165: 'ГФ_10165_3_80x120.jpg' } } });
+  const row = h.sheets[GF].data.findIndex(r => r[2] === '10165') + 1;
+  const reply = h.call({ action: 'saveArticle', password: ADMIN, company: 'ГФ', row, originalSku: '10165', article: article({ sku: '10165', layout: 'чужой.jpg' }) });
+  assert.equal(reply.ok, true);
+  assert.equal(h.sheets[GF].data[row - 1][7], 'ГФ_10165_3_80x120.jpg');
 });
 
 test('setOrderStatus: «Отгружено» и обратно, только администратору', () => {

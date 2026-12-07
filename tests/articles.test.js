@@ -21,8 +21,9 @@ const LIST = [
 
 test('problemText: понятная причина для каждой проблемы, у макета без проблем — пусто', () => {
   assert.equal(problemText(LIST[0]), '');
-  assert.equal(problemText(LIST[2]), 'На Диске нет файла с этим артикулом');
-  assert.equal(problemText(LIST[4]), 'На Диске несколько файлов: ГФ_15867_2_70x80.jpg, СВ_15867_60x230.jpg. Впишите нужный в колонку «Макет»');
+  assert.equal(problemText(LIST[2]), 'Макет не прикреплён. Загрузите файл');
+  // «Несколько файлов» больше не бывает: по номеру файл не ищется.
+  assert.equal(problemText(LIST[4]), '');
   assert.equal(problemText(bad('global_food', '10338', '', 'notFound', ['ГФ_10338_old.jpg'])),
     'В колонке «Макет» указан «ГФ_10338_old.jpg», но такого файла на Диске нет');
   assert.equal(hasLayout(LIST[0]), true);
@@ -68,10 +69,10 @@ test('запросы: articleLayouts и layoutPreviews уходят с паро�
 
 test('articleSavePayload: новый артикул — компания из формы; правка — строка, прежний артикул и компания строки', async () => {
   const { articleSavePayload, sheetSize } = await import('../js/articles.js');
-  const form = { company: 'studio_vkusa', category: '27', sku: ' 30001 ', size: '80 х 120', color: 'Цветная', name: ' ЭТИКЕТКА ', run: '500', layout: '', machine: ' Gallus ', print: 'CMYK' };
+  const form = { company: 'studio_vkusa', category: '27', sku: ' 30001 ', size: '80 х 120', color: 'Цветная', name: ' ЭТИКЕТКА ', run: '500', layout: 'старое.jpg', machine: ' Gallus ', print: 'CMYK' };
   assert.deepEqual(articleSavePayload(form), {
     company: 'studio_vkusa',
-    article: { category: '27', sku: '30001', size: '80 х 120', color: 'Цветная', name: 'ЭТИКЕТКА', layout: '', machine: 'Gallus', print: 'CMYK' }
+    article: { category: '27', sku: '30001', size: '80 х 120', color: 'Цветная', name: 'ЭТИКЕТКА', machine: 'Gallus', print: 'CMYK' }
   });
   const edited = articleSavePayload({ ...form, company: '' }, { companyId: 'global_food', row: 14, sku: '19743' });
   assert.equal(edited.company, 'global_food');

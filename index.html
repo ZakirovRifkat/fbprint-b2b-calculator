@@ -8,14 +8,14 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <!-- Версии файлов: node tools/stamp-version.mjs. Не правьте руками. -->
-  <meta name="app-version" content="4b6c5ab0d1">
+  <meta name="app-version" content="31bcc2e16d">
   <link rel="stylesheet" href="tokens.css?v=deb5f92ab7">
-  <link rel="stylesheet" href="style.css?v=bcf4a3ccf4">
+  <link rel="stylesheet" href="style.css?v=fd8df71a4b">
   <script type="importmap">
   {
     "imports": {
       "./js/admin.js": "./js/admin.js?v=ac27d7a14a",
-      "./js/articles.js": "./js/articles.js?v=3e5e3c1a56",
+      "./js/articles.js": "./js/articles.js?v=7ac68cd7cf",
       "./js/auth.js": "./js/auth.js?v=642eedc5f7",
       "./js/calculator.js": "./js/calculator.js?v=07f5331c34",
       "./js/catalog.js": "./js/catalog.js?v=fdd32c3c0c",
@@ -363,7 +363,6 @@
     <p class="orders-admin-alert" id="articles-error" role="alert" hidden></p>
     <p class="orders-none" id="articles-none" hidden></p>
     <ul class="article-cards" id="article-cards"></ul>
-    <input class="visually-hidden" id="layout-file" type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" tabindex="-1" aria-hidden="true">
   </main>
 
   <!-- Вкладка «Категории», только для администратора: лист «Категории» — цены и тиражи. -->
@@ -662,12 +661,20 @@
             <select name="print" id="article-print"></select>
             <small id="article-print-hint">Краски выбранной машины.</small>
           </label>
-          <label class="article-field article-field--wide">Макет
-            <input name="layout" maxlength="200" autocomplete="off" list="article-layout-options" placeholder="Подберётся по артикулу">
-            <small>Пусто — файл найдётся по артикулу в имени.</small>
-          </label>
+          <!-- Макет: файл с любым именем; скрипт сам назовёт его по артикулу и версии и запишет в «Макет». -->
+          <div class="article-field article-field--wide">
+            <span id="article-layout-label">Макет</span>
+            <label class="layout-drop" id="article-layout-drop">
+              <input type="file" id="article-layout-file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" aria-labelledby="article-layout-label" aria-describedby="article-layout-hint">
+              <span class="layout-drop-text">Перетащите файл сюда или <span class="layout-drop-pick">выберите</span></span>
+            </label>
+            <p class="layout-drop-chosen" id="article-layout-chosen" hidden>
+              <span id="article-layout-chosen-name"></span>
+              <button class="text-button" id="article-layout-clear" type="button">Убрать</button>
+            </p>
+            <small id="article-layout-hint">JPG, PNG или PDF до 20 МБ, имя файла любое.</small>
+          </div>
         </div>
-        <datalist id="article-layout-options"></datalist>
         <p class="dialog-error" id="article-form-error" role="alert" hidden></p>
         <div class="dialog-actions">
           <button class="secondary-button" id="article-cancel" type="button">Отмена</button>

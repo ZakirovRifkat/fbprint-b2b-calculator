@@ -21,10 +21,9 @@ const searchKey = value => String(value ?? '').toLowerCase().replace(/ё/g, 'е'
 export function problemText(article) {
   const candidates = Array.isArray(article?.candidates) ? article.candidates : [];
   switch (article?.problem) {
+    // Макет — только файл из колонки «Макет»: по номеру в имени файл не ищется.
     case 'missing':
-      return 'На Диске нет файла с этим артикулом';
-    case 'conflict':
-      return `На Диске несколько файлов: ${candidates.join(', ')}. Впишите нужный в колонку «Макет»`;
+      return 'Макет не прикреплён. Загрузите файл';
     case 'notFound':
       return `В колонке «Макет» указан «${candidates[0] ?? ''}», но такого файла на Диске нет`;
     default:
@@ -82,7 +81,8 @@ export const deleteArticleRequest = fields => postAction('deleteArticle', fields
 // Поля формы артикула → тело запроса saveArticle. original — артикул, который правят (null — новый).
 export function articleSavePayload(form, original = null) {
   const article = {};
-  ['category', 'sku', 'size', 'color', 'name', 'layout', 'machine', 'print'].forEach(key => {
+  // «Макет» в форме не вводится: его пишет загрузка файла (uploadLayout) после сохранения.
+  ['category', 'sku', 'size', 'color', 'name', 'machine', 'print'].forEach(key => {
     article[key] = String(form[key] ?? '').trim();
   });
   const payload = { company: original?.companyId ?? String(form.company ?? ''), article };
@@ -302,14 +302,9 @@ function articleCard(article) {
   remove.setAttribute('aria-label', `Удалить артикул ${article.sku}`);
   remove.innerHTML = TRASH_ICON;
   remove.addEventListener('click', () => deleteArticleWithConfirm(article, remove));
-  const hasFile = Boolean(article.path) || article.problem === 'conflict' || article.problem === 'notFound';
-  const uploadButton = node('button', 'text-button', hasFile ? 'Заменить макет' : 'Загрузить макет');
-  uploadButton.type = 'button';
-  uploadButton.dataset.uploadFor = `${article.companyId}/${article.row}`;
-  uploadButton.setAttribute('aria-label', `${hasFile ? 'Заменить' : 'Загрузить'} макет артикула ${article.sku}`);
-  uploadButton.addEventListener('click', () => pickLayoutFile(article));
+  // Макет загружают в окне «Изменить»: отдельной кнопки на карточке нет.
   const links = node('div', 'article-action-links');
-  links.append(editButton, uploadButton);
+  links.append(editButton);
   actions.append(links, remove);
   body.append(actions);
   card.append(body);
@@ -474,6 +469,32 @@ function initViewer() {
 // Форма пишет строку прямо в лист компании. После записи список и каталог загружаются заново:
 // так номера строк и макеты на экране всегда совпадают с таблицей.
 let editing = null; // артикул, который правят; null — новый
+let formLayout = null; // файл макета, выбранный в окне артикула; загрузится после сохранения
+
+// Подсказка под зоной макета: что будет с файлом. Текущий макет — из колонки «Макет».
+function layoutHint() {
+  const current = editing?.layoutCell || '';
+  if (formLayout) return current ? `Станет новой версией макета, старый (${current}) уйдёт в корзину Яндекс Диска.` : 'Скрипт сам назовёт файл по артикулу и версии и прикрепит его.';
+  return current ? `Сейчас: ${current}. JPG, PNG или PDF до 20 МБ, имя файла любое.` : 'JPG, PNG или PDF до 20 МБ, имя файла любое.';
+}
+
+// Выбор файла макета в окне: проверка, имя файла и «Убрать». null — сбросить.
+function chooseFormLayout(file) {
+  const problem = file ? layoutFileProblem(file) : '';
+  const error = $('#article-form-error');
+  if (problem) {
+    error.textContent = problem;
+    error.hidden = false;
+    return;
+  }
+  if (file) error.hidden = true;
+  formLayout = file;
+  $('#article-layout-file').value = '';
+  $('#article-layout-drop').hidden = Boolean(file);
+  $('#article-layout-chosen').hidden = !file;
+  $('#article-layout-chosen-name').textContent = file ? file.name : '';
+  $('#article-layout-hint').textContent = layoutHint();
+}
 
 // Размер и цветность артикула — из выбранной категории; поля только для чтения. Категории нет в каталоге —
 // остаётся то, что записано у артикула.
@@ -507,10 +528,6 @@ function fillCategorySelect(selected) {
   }
   select.replaceChildren(...options);
   select.value = selected ?? '';
-}
-
-function fillLayoutOptions() {
-  $('#article-layout-options').replaceChildren(...(view.fileNames ?? []).map(name => new Option(name)));
 }
 
 // Список машин; машина из таблицы, которой нет на листе «Машины», остаётся видна с пометкой.
@@ -567,7 +584,6 @@ export function openArticleForm(article = null) {
     if (!companies.querySelector('input:checked')) companies.querySelector('input').checked = true;
   }
   fillCategorySelect(article?.category ?? '');
-  fillLayoutOptions();
   if (machineFieldsShown()) {
     fillMachineSelect(article?.machine ?? '');
     fillPrintSelect(article?.print ?? '');
@@ -575,9 +591,7 @@ export function openArticleForm(article = null) {
   form.elements.sku.value = article?.sku ?? '';
   form.elements.name.value = article?.name ?? '';
   fillFromCategory({ size: article?.size ?? '', color: article?.color ?? '' });
-  // В поле — имя из колонки «Макет», а если она пуста — файл, который нашёлся по артикулу.
-  // После сохранения это имя запишется в колонку, как это делает fillLayoutColumn.
-  form.elements.layout.value = article?.layoutCell || article?.layout || '';
+  chooseFormLayout(null);
   setFormBusy(false);
   $('#article-dialog').showModal();
   form.elements[article ? 'name' : 'sku'].focus();
@@ -618,12 +632,27 @@ async function submitArticleForm(event) {
     return;
   }
   const payload = articleSavePayload(values, editing);
+  const file = formLayout;
   error.hidden = true;
   setFormBusy(true);
   try {
     const reply = await saveArticleRequest(payload);
+    const saved = editing ? `Артикул ${reply.sku} сохранён` : `Артикул ${reply.sku} добавлен в таблицу, строка ${reply.row}`;
+    // Макет — после артикула: скрипту нужна его строка. Не загрузился — артикул уже сохранён, окно закрываем.
+    let uploaded = null;
+    let uploadError = null;
+    if (file) {
+      $('#article-submit-label').textContent = 'Загружаем макет…';
+      try {
+        const data = await readBase64(file);
+        uploaded = await uploadLayoutRequest({ company: reply.company, row: reply.row, sku: reply.sku, fileName: file.name, type: layoutFileType(file), data });
+      } catch (failure) {
+        uploadError = failure;
+      }
+    }
     $('#article-dialog').close();
-    toast(editing ? `Артикул ${reply.sku} сохранён` : `Артикул ${reply.sku} добавлен в таблицу, строка ${reply.row}`);
+    if (uploadError) toast(`${saved}, но макет не загружен: ${adminErrorText(uploadError, 'ошибка')}. Откройте «Изменить» и выберите файл ещё раз.`, { persist: true });
+    else toast(uploaded ? `${saved}, макет ${uploaded.name} загружен.` : saved);
     await refreshAfterChange();
   } catch (failure) {
     error.textContent = adminErrorText(failure, 'Артикул не сохранён');
@@ -662,8 +691,25 @@ let refreshCatalog = null;
 function initArticleForm(onCatalogChange) {
   refreshCatalog = onCatalogChange;
   $('#add-article').addEventListener('click', () => openArticleForm());
-  $('#layout-file').addEventListener('change', event => uploadLayout(event.target.files?.[0]));
   $('#article-form').addEventListener('submit', submitArticleForm);
+  // Зона макета: выбор файла или перетаскивание.
+  const drop = $('#article-layout-drop');
+  $('#article-layout-file').addEventListener('change', event => chooseFormLayout(event.target.files?.[0] ?? null));
+  drop.addEventListener('dragover', event => {
+    event.preventDefault();
+    drop.dataset.over = '';
+  });
+  drop.addEventListener('dragleave', () => delete drop.dataset.over);
+  drop.addEventListener('drop', event => {
+    event.preventDefault();
+    delete drop.dataset.over;
+    const file = event.dataTransfer?.files?.[0];
+    if (file) chooseFormLayout(file);
+  });
+  $('#article-layout-clear').addEventListener('click', () => {
+    chooseFormLayout(null);
+    $('#article-layout-file').focus();
+  });
   $('#article-cancel').addEventListener('click', () => $('#article-dialog').close());
   $('#close-article-dialog').addEventListener('click', () => $('#article-dialog').close());
   // Сменили категорию — размер и цветность сразу из неё.
@@ -684,17 +730,8 @@ function initArticleForm(onCatalogChange) {
 }
 
 // ───── Загрузка макета ─────
-// Файл уходит в папку макетов на Яндекс Диске с именем по правилу («ГФ_19747_80x120.jpg»).
-// Прежние файлы этого артикула скрипт убирает в корзину Диска: остаётся один актуальный макет.
-let uploadFor = null;
-
-function pickLayoutFile(article) {
-  uploadFor = article;
-  const input = $('#layout-file');
-  input.value = '';
-  input.click();
-}
-
+// Файл из окна артикула уходит в папку макетов на Яндекс Диске с именем по правилу («ГФ_19747_1_80x120.jpg»).
+// Прежний файл из «Макета» скрипт убирает в корзину Диска.
 function readBase64(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -702,43 +739,6 @@ function readBase64(file) {
     reader.onerror = () => reject(reader.error ?? new Error('файл не прочитался'));
     reader.readAsDataURL(file);
   });
-}
-
-async function uploadLayout(file) {
-  const article = uploadFor;
-  uploadFor = null;
-  if (!article || !file) return;
-  const problem = layoutFileProblem(file);
-  if (problem) {
-    toast(problem, { persist: true });
-    return;
-  }
-  const replacing = Boolean(article.path) || article.problem === 'conflict' || article.problem === 'notFound';
-  if (replacing) {
-    const old = article.path ? article.layout : (article.candidates ?? []).join(', ');
-    const confirmed = await confirmAction({
-      title: `Заменить макет ${article.sku}?`,
-      message: `Новый файл станет макетом артикула ${companyName(article.companyId)} ${article.sku}. ${old ? `Старый (${old}) уйдёт в корзину Яндекс Диска, оттуда его можно восстановить.` : ''}`.trim(),
-      confirmLabel: 'Заменить'
-    });
-    if (!confirmed) return;
-  }
-  const button = document.querySelector(`[data-upload-for="${article.companyId}/${article.row}"]`);
-  if (button) {
-    button.disabled = true;
-    button.textContent = 'Загружаем…';
-  }
-  try {
-    const data = await readBase64(file);
-    const reply = await uploadLayoutRequest({
-      company: article.companyId, row: article.row, sku: article.sku, fileName: file.name, type: layoutFileType(file), data
-    });
-    toast(`Макет ${reply.name} загружен на Яндекс Диск.`);
-    await loadArticles({ force: true });
-  } catch (failure) {
-    toast(adminErrorText(failure, 'Макет не загружен'), { persist: true });
-    renderArticles();
-  }
 }
 
 // ───── События ─────

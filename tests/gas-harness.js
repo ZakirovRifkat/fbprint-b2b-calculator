@@ -216,6 +216,21 @@ export function defaultSheets({ layoutColumn = false, gfLayouts = {}, svLayouts 
   };
 }
 
+// Пустой «Макет» (H) строки артикула ← единственный файл, чьё имя начинается с «префикс_артикул_» или равно «префикс_артикул.ext».
+function linkLayouts(sheet, layouts) {
+  if (!sheet || sheet.data.length < 2) return;
+  const key = value => String(value ?? '').trim().toLowerCase().replace(/ё/g, 'е');
+  sheet.data[1][7] = sheet.data[1][7] || 'Макет';
+  sheet.data.slice(2).forEach(row => {
+    if (String(row[7] ?? '').trim() || !row[2]) return;
+    const own = layouts.filter(path => {
+      const parts = path.split('/').pop().replace(/.[^.]+$/, '').split('_');
+      return key(parts[0]) === key(row[1]) && key(parts[1]) === key(row[2]);
+    });
+    if (own.length === 1) row[7] = own[0].split('/').pop();
+  });
+}
+
 // ───── Яндекс Диск в памяти ─────
 
 export const DISK_ROOT = 'disk:/ФБ-ПРИНТ/ГлобалФуд_СтудияВкуса/Актуальные_макеты';
@@ -382,6 +397,10 @@ export function loadCodeGs(options = {}) {
   const sheets = options.sheets || defaultSheets(options.sheetOptions);
   const disk = makeDisk();
   if (options.layouts) disk.addLayouts(options.layouts);
+  // Макет артикула — только из колонки «Макет». Чтобы старые сценарии не расписывать вручную, пустые ячейки
+  // заполняются единственным файлом «ПРЕФИКС_артикул_…» — как если бы админ загрузил его через сайт.
+  // linkLayouts: false — оставить «Макет» как есть.
+  if (options.layouts && options.linkLayouts !== false) linkLayouts(sheets[ARTICLES], options.layouts);
   const telegram = [];
   // status ≠ 200 — Telegram не принимает сообщения (для сценариев со сбоем отправки).
   const telegramState = { status: 200 };

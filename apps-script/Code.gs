@@ -9,8 +9,7 @@
  * POST {action: 'sendCustomerEmail', password, numbers, shipDate, greeting, files} — письмо заказчику с таблицами заявок и ссылками на макеты (только администратор).
  * POST {action: 'techData', password} — листы «Формы» и «Машины», категории и артикулы для техтаблицы (только администратор).
  * Без верного пароля не отдаёт ничего. Расчёт — в js/pricing.js.
- * Пишет только на листы «Заявки» и «Позиции заявок»; на листах артикулов — только колонку H «Макет»
- * и только функциями setupLayoutColumn и fillLayoutColumn, которые запускают в редакторе.
+ * Колонку H «Макет» на листе «Артикулы» пишет только uploadLayout: имя файла, который сам положил на Диск.
  * Заказчики, компании и артикулы — на листах «Заказчики», «Компании», «Артикулы» (раздел «Заказчики, компании»).
  *
  * После отправки заявки фоновый запуск по триггеру собирает на Яндекс Диске папку с макетами
@@ -1066,36 +1065,16 @@ function byPath(a, b) {
   return a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
 }
 
-// Файлы ([{ name, path }]), подходящие артикулу по правилу: вторая часть имени равна артикулу по layoutKey.
-// Первая часть (ГФ, СВ) не сравнивается. Порядок — по path.
-// prefix задан — только файлы этой компании: у ГФ 15053 и СВ 15053 свои файлы, чужой номер другого заказчика не подходит.
-function matchLayoutFiles(sku, files, prefix = '') {
-  const wantedSku = layoutKey(sku);
-  const wantedPrefix = layoutKey(prefix);
-  return files
-    .filter(file => {
-      const parsed = parseLayoutName(file.name);
-      return Boolean(parsed) && layoutKey(parsed.sku) === wantedSku && (!wantedPrefix || layoutKey(parsed.prefix) === wantedPrefix);
-    })
-    .sort(byPath);
-}
-
-// Файл для артикула. layout — значение колонки H (может быть пустым).
-// Возвращает { file: { name, path } | null, problem: '' | 'missing' | 'conflict' | 'notFound', candidates: [имена] }.
-//  H заполнена: файл с таким именем (layoutKey) есть — он; нет — 'notFound' (правило имени НЕ применяется),
-//    candidates — [значение H], чтобы назвать его в сообщении.
-//  H пуста: ровно один файл по правилу — он; ноль — 'missing'; два и больше — 'conflict' + candidates.
-function resolveLayout(sku, layout, files, prefix = '') {
+// Файл для артикула — только по колонке H «Макет»: по номеру в имени файл не ищется (это ненадёжно).
+// Возвращает { file: { name, path } | null, problem: '' | 'missing' | 'notFound', candidates: [имена] }.
+//  H заполнена: файл с таким именем (layoutKey) есть — он; нет — 'notFound', candidates — [значение H].
+//  H пуста — 'missing'.
+function resolveLayout(sku, layout, files) {
   const value = String(layout === undefined || layout === null ? '' : layout).trim();
-  if (value) {
-    const wanted = layoutKey(value);
-    const file = files.filter(item => layoutKey(item.name) === wanted).sort(byPath)[0];
-    return file ? { file, problem: '', candidates: [] } : { file: null, problem: 'notFound', candidates: [value] };
-  }
-  const matches = matchLayoutFiles(sku, files, prefix);
-  if (matches.length === 1) return { file: matches[0], problem: '', candidates: [] };
-  if (!matches.length) return { file: null, problem: 'missing', candidates: [] };
-  return { file: null, problem: 'conflict', candidates: matches.map(file => file.name) };
+  if (!value) return { file: null, problem: 'missing', candidates: [] };
+  const wanted = layoutKey(value);
+  const file = files.filter(item => layoutKey(item.name) === wanted).sort(byPath)[0];
+  return file ? { file, problem: '', candidates: [] } : { file: null, problem: 'notFound', candidates: [value] };
 }
 
 // Подпись артикула в сообщениях: «ГФ 10165».
@@ -1129,7 +1108,7 @@ function planLayoutCopies(lines, layouts, companies, files) {
     }
     const label = articleLabel(company.layoutPrefix, sku);
     const layout = layouts && typeof layouts.get === 'function' ? layouts.get(key) : '';
-    const result = resolveLayout(sku, layout || '', files, company.layoutPrefix);
+    const result = resolveLayout(sku, layout || '', files);
     if (!result.file) {
       problems.push({ label, kind: result.problem, candidates: result.candidates });
       return;
@@ -1235,48 +1214,6 @@ function layoutsMessage(number, result, root) {
 function tokenMessage() {
   return '⚠ Яндекс Диск не принял токен YANDEX_DISK_TOKEN. Макеты к заявкам не собираются, заявки ждут в очереди.\n'
     + 'Получите новый токен и замените свойство скрипта — очередь соберётся сама в течение часа.';
-}
-
-// Чистое ядро fillLayoutColumn. articles — [{ sheet, row, companyId, prefix, sku, layout }] со всех листов
-// (строки с артикулом); files — [{ name, path }]. Повторы артикула (19743 дважды) получают одно и то же имя файла.
-// Возвращает { fills: [{ sheet, row, value }], missing: [label], conflicts: [{ label, files }],
-//              notFound: [{ label, value }], unusedFiles: [name] }.
-// Файл «использован», если на него ссылается H любого артикула или он подходит артикулу по правилу (и при конфликте).
-function planLayoutFill(articles, files) {
-  const fills = [];
-  const missing = [];
-  const conflicts = [];
-  const notFound = [];
-  const used = new Set();
-  const reported = new Set();
-  const once = key => {
-    if (reported.has(key)) return false;
-    reported.add(key);
-    return true;
-  };
-  articles.forEach(article => {
-    const sku = String(article.sku ?? '').trim();
-    if (!sku) return;
-    const label = articleLabel(article.prefix, sku);
-    const key = `${article.companyId}/${layoutKey(sku)}`;
-    const matches = matchLayoutFiles(sku, files, article.prefix);
-    matches.forEach(file => used.add(file.path));
-    const layout = String(article.layout ?? '').trim();
-    if (layout) {
-      const result = resolveLayout(sku, layout, files, article.prefix);
-      if (result.file) used.add(result.file.path);
-      else if (once(`notFound|${key}|${layoutKey(layout)}`)) notFound.push({ label, value: layout });
-      return;
-    }
-    if (matches.length === 1) fills.push({ sheet: article.sheet, row: article.row, value: matches[0].name });
-    else if (!matches.length) {
-      if (once(`missing|${key}`)) missing.push(label);
-    } else if (once(`conflict|${key}`)) {
-      conflicts.push({ label, files: matches.map(file => file.name) });
-    }
-  });
-  const unusedFiles = files.filter(file => !used.has(file.path)).map(file => file.name);
-  return { fills, missing, conflicts, notFound, unusedFiles };
 }
 
 // ───── Настройки ─────
@@ -1942,7 +1879,7 @@ function articleLayoutList(entries, files, columns = { machine: -1, print: -1 })
     {
       const sku = text(row[2] ?? '');
       if (!sku) return;
-      const found = resolveLayout(sku, row[LAYOUT_COLUMN - 1], files, company.layoutPrefix);
+      const found = resolveLayout(sku, row[LAYOUT_COLUMN - 1], files);
       list.push({
         companyId: company.id,
         row: rowNumber,
@@ -2343,8 +2280,9 @@ function saveArticleReply(request, role) {
       if (twin) return articleError('ARTICLE_DUPLICATE', `Артикул ${company.prefix} ${sku} с категорией уже есть на листе «${ARTICLES_SHEET}», строка ${twin}. Без категории эту строку сохранить можно`);
     }
     const writeRow = editing ? row : Math.max(sheet.getLastRow(), 2) + 1;
-    // «Тираж» (G) сайт не показывает: у правленой строки оставляем как было, у новой — пусто.
+    // «Тираж» (G) сайт не показывает, «Макет» (H) пишет только загрузка файла: у правленой строки — как было, у новой — пусто.
     if (editing) prepared.values[6] = sheet.getRange(row, 7).getValue();
+    prepared.values[LAYOUT_COLUMN - 1] = editing ? sheet.getRange(row, LAYOUT_COLUMN).getValue() : '';
     sheet.getRange(writeRow, 1, 1, ARTICLE_COLUMNS).setValues([prepared.values]);
     if (machineInput) {
       sheet.getRange(writeRow, columns.machine + 1).setValue(machineInput.machine);
@@ -3213,7 +3151,7 @@ function techLayouts(articles) {
   if (!files) return { articles, layoutsChecked: false };
   return {
     articles: articles.map(article => {
-      const found = resolveLayout(article.sku, article.layout, files, article.prefix);
+      const found = resolveLayout(article.sku, article.layout, files);
       return Object.assign({}, article, { layout: found.file ? found.file.name : '' });
     }),
     layoutsChecked: true
@@ -3407,14 +3345,14 @@ function uploadLayoutReply(request, role) {
     const path = `${config.root}/${name}`;
     uploadDiskFile(path, bytes, type);
 
-    // Колонка «Макет» у строк этого артикула этой компании; старые файлы — те, что были в колонке или подходят по имени с её префиксом.
+    // Колонка «Макет» у строк этого артикула этой компании; старый файл — тот, что был в колонке.
     const old = new Map();
     const lock = LockService.getScriptLock();
     lock.waitLock(30000);
     try {
       articleRowsWithSku(sku, company.layoutPrefix).forEach(place => {
         const cell = place.sheet.getRange(place.row, LAYOUT_COLUMN);
-        const found = resolveLayout(sku, cell.getValue(), files, company.layoutPrefix);
+        const found = resolveLayout(sku, cell.getValue(), files);
         if (found.file) old.set(found.file.path, found.file);
         cell.setValue(name);
         const version = articleExtraColumns(place.sheet).version;
@@ -3424,7 +3362,6 @@ function uploadLayoutReply(request, role) {
     } finally {
       lock.releaseLock();
     }
-    matchLayoutFiles(sku, files, company.layoutPrefix).forEach(file => old.set(file.path, file));
     const trashed = [];
     old.forEach(file => {
       if (diskPathKey(file.path) === diskPathKey(path) || !insideLayoutsRoot(file.path, config.root)) return;
@@ -3479,96 +3416,6 @@ function rebuildLayoutsForSelectedRow() {
 // Пункт меню: собрать всё, что ждёт в очереди, не дожидаясь триггера.
 function buildLayoutsNow() {
   SpreadsheetApp.getUi().alert(layoutQueueSummary(runLayoutQueue({ deadline: Date.now() + LAYOUT_RUN_MS })));
-}
-
-// ───── Колонка «Макет» на листах артикулов (запускают в редакторе) ─────
-
-// Создаёт заголовок «Макет» в H2 на листе «Артикулы» (формат как у G2), если ячейка пуста.
-// Если в H2 другой текст — пишет ошибку в журнал и лист не трогает.
-// Возвращает имена листов, где колонка готова.
-function setupLayoutColumn() {
-  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
-  const ready = [];
-  [{ sheet: ARTICLES_SHEET }].forEach(company => {
-    const sheet = spreadsheet.getSheetByName(company.sheet);
-    if (!sheet) {
-      console.error(`Нет листа «${company.sheet}» — колонка «${LAYOUT_HEADER}» не создана.`);
-      return;
-    }
-    const header = sheet.getRange(2, LAYOUT_COLUMN);
-    const value = text(header.getValue() ?? '');
-    if (value && value !== LAYOUT_HEADER) {
-      console.error(`«${company.sheet}»: в H2 уже стоит «${value}» — лист не изменён. Освободите колонку H и запустите снова.`);
-      return;
-    }
-    if (!value) {
-      sheet.getRange(2, LAYOUT_COLUMN - 1).copyTo(header, SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
-      header.setValue(LAYOUT_HEADER);
-      sheet.setColumnWidth(LAYOUT_COLUMN, 240);
-      console.log(`«${company.sheet}»: добавлена колонка «${LAYOUT_HEADER}».`);
-    }
-    ready.push(company.sheet);
-  });
-  return ready;
-}
-
-// Заполняет ТОЛЬКО пустые ячейки H по правилу имени. Ручные значения не трогает никогда.
-// Журнал: сколько заполнено; артикулы без файла; артикулы с несколькими файлами (и их имена) — их H остаётся пустой;
-// значения H, файла для которых нет на Диске; файлы, которые не подошли ни одному артикулу.
-function fillLayoutColumn() {
-  const ready = setupLayoutColumn();
-  const config = layoutsConfig();
-  if (!config.token) {
-    console.log('Не задан YANDEX_DISK_TOKEN — список макетов не получить.');
-    return null;
-  }
-  if (config.error) {
-    console.error(config.error);
-    return null;
-  }
-  const files = listLayoutFiles(config.root, config.ordersRoot);
-  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
-  const articles = [];
-  const sizes = {};
-  if (ready.includes(ARTICLES_SHEET)) {
-    sizes[ARTICLES_SHEET] = Math.max(articlesSheet(spreadsheet).getLastRow() - 2, 0);
-    articleEntries(spreadsheet).forEach(({ row, values, company }) => {
-      const sku = text(values[2] ?? '');
-      if (!sku) return;
-      articles.push({
-        sheet: ARTICLES_SHEET, row, companyId: company.id, prefix: company.layoutPrefix,
-        sku, layout: text(values[LAYOUT_COLUMN - 1] ?? '')
-      });
-    });
-  }
-
-  const plan = planLayoutFill(articles, files);
-  let filled = 0;
-  Object.keys(sizes).forEach(sheetName => {
-    const fills = plan.fills.filter(item => item.sheet === sheetName);
-    if (!fills.length) return;
-    const range = spreadsheet.getSheetByName(sheetName).getRange(3, LAYOUT_COLUMN, sizes[sheetName], 1);
-    const column = range.getValues();
-    fills.forEach(item => {
-      const cell = column[item.row - 3];
-      if (cell && text(cell[0] ?? '') === '') {
-        cell[0] = item.value;
-        filled++;
-      }
-    });
-    range.setValues(column);
-  });
-
-  console.log(`Файлов в папке макетов: ${files.length}. Заполнено ячеек «${LAYOUT_HEADER}»: ${filled}.`);
-  if (plan.missing.length) console.log(`Нет файла (${plan.missing.length}): ${limitedList(plan.missing, 4000)}`);
-  if (plan.conflicts.length) {
-    console.log(`Несколько файлов, ячейка оставлена пустой (${plan.conflicts.length}):\n${plan.conflicts.map(item => `${item.label}: ${item.files.join(', ')}`).join('\n')}`);
-  }
-  if (plan.notFound.length) {
-    console.log(`В колонке «${LAYOUT_HEADER}» файл, которого нет на Диске (${plan.notFound.length}):\n${plan.notFound.map(item => `${item.label}: «${item.value}»`).join('\n')}`);
-  }
-  if (plan.unusedFiles.length) console.log(`Файлы, которые не подошли ни одному артикулу (${plan.unusedFiles.length}): ${limitedList(plan.unusedFiles, 4000)}`);
-  return { filled, missing: plan.missing, conflicts: plan.conflicts, notFound: plan.notFound, unusedFiles: plan.unusedFiles };
 }
 
 // Запустите один раз в редакторе после того, как добавили YANDEX_DISK_TOKEN:

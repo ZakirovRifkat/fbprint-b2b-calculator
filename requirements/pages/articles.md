@@ -29,8 +29,7 @@ status: draft
 4. Сообщение об ошибке загрузки списка.
 5. Пустой результат фильтра — [ui-empty-state.md](../components/ui-empty-state.md).
 6. Сетка карточек [article-card.md](../components/article-card.md).
-7. Скрытое поле выбора файла для [layout-upload.md](../components/layout-upload.md).
-8. Окна поверх страницы: [article-dialog.md](../components/article-dialog.md), [layout-viewer.md](../components/layout-viewer.md), [ui-confirm-dialog.md](../components/ui-confirm-dialog.md).
+7. Окна поверх страницы: [article-dialog.md](../components/article-dialog.md), [layout-viewer.md](../components/layout-viewer.md), [ui-confirm-dialog.md](../components/ui-confirm-dialog.md).
 
 ## Состояния страницы
 

@@ -430,6 +430,14 @@ button.article-preview:hover{background:var(--tint)}
 .company-empty{color:var(--warn)}
 .customer-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-4)}
 .customer-dialog .password-field{display:block}
+/* Зона для файла макета в окне артикула: перетащить файл или нажать и выбрать. */
+.layout-drop{position:relative;display:grid;place-items:center;min-height:88px;padding:var(--space-4);border:2px dashed var(--field-line);border-radius:var(--radius);background:var(--paper-soft);color:var(--muted);text-align:center;cursor:pointer;transition:border-color var(--duration-fast) var(--ease),background var(--duration-fast) var(--ease)}
+.layout-drop:hover,.layout-drop[data-over]{border-color:var(--ink);background:var(--tint)}
+.layout-drop:focus-within{border-color:var(--ink);box-shadow:var(--field-focus)}
+.layout-drop input{position:absolute;inset:0;width:100%;height:100%;min-height:0;opacity:0;cursor:pointer}
+.layout-drop-pick{color:var(--ink);font-weight:var(--weight-bold);text-decoration:underline;text-underline-offset:3px}
+.layout-drop-chosen{display:flex;align-items:center;gap:var(--space-3);margin:0;padding:var(--space-2) var(--space-3);border:var(--border);border-radius:var(--radius);background:var(--white);font-weight:var(--weight-regular)}
+.layout-drop-chosen span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* Выбор компаний заказчика: список раскрывается внутри окна (окно обрезало бы всплывающий), свой скролл. */
 .customer-company-select summary{width:100%;min-width:0;min-height:var(--control-lg);font-size:var(--text-md);font-weight:var(--weight-regular)}
 .customer-company-select summary span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
