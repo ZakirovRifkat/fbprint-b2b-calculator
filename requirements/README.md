@@ -91,6 +91,7 @@ status: draft           # draft | reviewed | approved
 | [orders.md](pages/orders.md) | Заявки | `ORDERS` | client, admin |
 | [articles.md](pages/articles.md) | Артикулы | `ARTS` | admin |
 | [categories.md](pages/categories.md) | Категории | `CATS` | admin |
+| [customers.md](pages/customers.md) | Заказчики и компании | `CUST` | admin |
 
 ### Компоненты страниц
 

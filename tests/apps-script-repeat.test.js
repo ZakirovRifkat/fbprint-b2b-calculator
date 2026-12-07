@@ -1,10 +1,10 @@
 // Двойная отправка: та же заявка с тем же requestId второй раз не создаётся.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GF, TEST_PASSWORDS, loadCodeGs } from './gas-harness.js';
+import { TEST_PASSWORDS, loadCodeGs } from './gas-harness.js';
 
 const CLIENT = TEST_PASSWORDS.client;
-const LINES = [[GF, '10165']];
+const LINES = [['Глобал Фуд', '10165']];
 const sentToManager = h => h.telegram.filter(m => m.method === 'sendMessage' && /^Новая заявка/.test(m.text || '')).length;
 
 test('повтор с тем же requestId: тот же номер, одна строка, одно сообщение', () => {

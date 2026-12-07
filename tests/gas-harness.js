@@ -2,9 +2,10 @@
 // Сети нет: Telegram и Яндекс Диск — в памяти. Пароли и токены — тестовые строки.
 import fs from 'node:fs';
 import vm from 'node:vm';
+import crypto from 'node:crypto';
 
 const CODE_PATH = new URL('../apps-script/Code.gs', import.meta.url);
-const CONSTS = 'LAYOUT_STATUS, LAYOUTS_DEFAULTS, COMPANIES, ORDERS_SHEET, LINES_SHEET, LINES_HEADER';
+const CONSTS = 'LAYOUT_STATUS, LAYOUTS_DEFAULTS, ORDERS_SHEET, LINES_SHEET, LINES_HEADER';
 
 // Объекты из vm живут в другом realm: deepStrictEqual сравнивает прототипы. Приводим к обычным.
 export const plain = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
@@ -12,8 +13,15 @@ export const plain = value => (value === undefined ? undefined : JSON.parse(JSON
 export const TEST_PASSWORDS = { client: 'client-test-pass', admin: 'admin-test-pass' };
 export const TEST_DISK_TOKEN = 'disk-test-token';
 
-export const GF = 'Список_артикулов_ГлобалФуд';
-export const SV = 'Список_артикулов_СтудияВкуса';
+// Артикулы обеих компаний — на одном листе: сначала строки ГФ (3–14), за ними СВ (15–18).
+export const ARTICLES = 'Артикулы';
+export const GF = ARTICLES;
+export const SV = ARTICLES;
+// Компании как на листе «Компании»: код компании — префикс.
+export const COMPANIES = [
+  { id: 'ГФ', prefix: 'ГФ', layoutPrefix: 'ГФ', name: 'Глобал Фуд', customer: '1' },
+  { id: 'СВ', prefix: 'СВ', layoutPrefix: 'СВ', name: 'Студия Вкуса', customer: '1' }
+];
 export const ORDERS = 'Заявки';
 export const LINES = 'Позиции заявок';
 
@@ -186,13 +194,23 @@ export function categoriesSheet() {
 export const GF_SKUS = ['10165', '10167', '10168', '10338', '10347', '10350', '10003', '15053', '18507', '19455', '19743', '19743'];
 export const SV_SKUS = ['15053', '18507', '19455', '20001'];
 
+// Лист «Компании» и «Заказчики»: один заказчик с двумя компаниями, пароль заказчика не задан.
+export function companiesSheet(companies = COMPANIES) {
+  return makeSheet('Компании', [['Префикс', 'Название', 'Заказчик'], ...companies.map(item => [item.prefix, item.name, item.customer])]);
+}
+
+export function customersSheet(customers = [['1', 'Глобал Фуд']]) {
+  return makeSheet('Заказчики', [['Заказчик', 'Название', 'Соль', 'Хеш пароля'], ...customers]);
+}
+
 export function defaultSheets({ layoutColumn = false, gfLayouts = {}, svLayouts = {} } = {}) {
-  const gfItems = GF_SKUS.map(sku => ({ sku, layout: layoutColumn ? (gfLayouts[sku] ?? '') : undefined }));
-  const svItems = SV_SKUS.map(sku => ({ sku, layout: layoutColumn ? (svLayouts[sku] ?? '') : undefined }));
+  const gfItems = GF_SKUS.map(sku => ({ sku, place: 'ГФ', layout: layoutColumn ? (gfLayouts[sku] ?? '') : undefined }));
+  const svItems = SV_SKUS.map(sku => ({ sku, place: 'СВ', layout: layoutColumn ? (svLayouts[sku] ?? '') : undefined }));
   return {
     'Категории': categoriesSheet(),
-    [GF]: articleSheet(GF, 'Глобал Фуд', 'ГФ', gfItems, { layoutColumn }),
-    [SV]: articleSheet(SV, 'Студия Вкуса', 'СВ', svItems, { layoutColumn }),
+    'Компании': companiesSheet(),
+    'Заказчики': customersSheet(),
+    [ARTICLES]: articleSheet(ARTICLES, 'Артикулы', 'ГФ', gfItems.concat(svItems), { layoutColumn }),
     [ORDERS]: makeSheet(ORDERS, [['Номер', 'Дата', 'Компания', 'Итого', 'Статус', 'Папка макетов', 'Макеты', 'Проблемы с макетами']]),
     [LINES]: makeSheet(LINES, [['Номер заявки', 'Компания', 'Артикул', 'Название', 'Тираж', 'Срок', 'Цена за шт.', 'Сумма', 'Примечание']])
   };
@@ -504,6 +522,11 @@ export function loadCodeGs(options = {}) {
           .replace('ss', pad(d.getUTCSeconds()));
       },
       base64Decode: text => [...Buffer.from(text, 'base64')],
+      DigestAlgorithm: { SHA_256: 'sha256' },
+      Charset: { UTF_8: 'utf8' },
+      // Как в Apps Script: байты со знаком (−128…127).
+      computeDigest: (algorithm, value) => [...crypto.createHash(algorithm).update(String(value), 'utf8').digest()].map(byte => (byte > 127 ? byte - 256 : byte)),
+      getUuid: () => crypto.randomUUID(),
       base64Encode: bytes => Buffer.from(bytes).toString('base64'),
       newBlob: (bytes, type, name) => ({ getBytes: () => bytes, getContentType: () => type, getName: () => name })
     },

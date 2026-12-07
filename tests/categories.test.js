@@ -41,7 +41,7 @@ test('priceChanges: только изменённые цены, со срочн�
 
 test('categoryFormValues: кратность и «от» видны всегда, и посчитанные формулой; числа с запятой', () => {
   const values = categoryFormValues({ size: '60 х 100', color: 'Ч/Б', price: 1.13, emergency: 2.26, minimum: 4000, roll: 2000, lanes: null, multiple: 4000, multipleFormula: true, reducedFrom: 1000, reducedFromFormula: false, material: 'Термо Топ', winding: 3 });
-  assert.deepEqual(values, { material: 'Термо Топ', winding: '3', size: '60 х 100', color: 'Ч/Б', price: '1,13', emergency: '2,26', minimum: '4000', roll: '2000', lanes: '', multiple: '4000', reducedFrom: '1000' });
+  assert.deepEqual(values, { customer: '', material: 'Термо Топ', winding: '3', size: '60 х 100', color: 'Ч/Б', price: '1,13', emergency: '2,26', minimum: '4000', roll: '2000', lanes: '', multiple: '4000', reducedFrom: '1000' });
   // Старый скрипт без материала и намотки — поля пустые.
   const old = categoryFormValues({ size: '80 х 120', color: 'Цветная', price: 2, emergency: 4, minimum: 1000, roll: null, lanes: null, multiple: 1000, reducedFrom: null });
   assert.deepEqual([old.material, old.winding], ['', '']);

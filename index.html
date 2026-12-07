@@ -8,26 +8,27 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <!-- Версии файлов: node tools/stamp-version.mjs. Не правьте руками. -->
-  <meta name="app-version" content="5bd757ac0b">
+  <meta name="app-version" content="ce82f3dd1c">
   <link rel="stylesheet" href="tokens.css?v=deb5f92ab7">
-  <link rel="stylesheet" href="style.css?v=1843548f0a">
+  <link rel="stylesheet" href="style.css?v=ebadbb1522">
   <script type="importmap">
   {
     "imports": {
       "./js/admin.js": "./js/admin.js?v=ac27d7a14a",
-      "./js/articles.js": "./js/articles.js?v=fa4bae98ed",
+      "./js/articles.js": "./js/articles.js?v=3e5e3c1a56",
       "./js/auth.js": "./js/auth.js?v=642eedc5f7",
       "./js/calculator.js": "./js/calculator.js?v=07f5331c34",
-      "./js/catalog.js": "./js/catalog.js?v=2f269e5fe8",
-      "./js/categories.js": "./js/categories.js?v=fb58d2e05a",
+      "./js/catalog.js": "./js/catalog.js?v=fdd32c3c0c",
+      "./js/categories.js": "./js/categories.js?v=83bf48fa47",
       "./js/confirm.js": "./js/confirm.js?v=eae6c4b86c",
       "./js/customer-email.js": "./js/customer-email.js?v=23868d8689",
+      "./js/customers.js": "./js/customers.js?v=8b29bcd783",
       "./js/excel.js": "./js/excel.js?v=afb0565a91",
       "./js/format.js": "./js/format.js?v=1cbee78a2f",
       "./js/import.js": "./js/import.js?v=cfc2ae589f",
       "./js/load.js": "./js/load.js?v=b29ca97e3c",
-      "./js/order.js": "./js/order.js?v=43bf628433",
-      "./js/orders.js": "./js/orders.js?v=552630a115",
+      "./js/order.js": "./js/order.js?v=01ea81535d",
+      "./js/orders.js": "./js/orders.js?v=6493f036be",
       "./js/pricing.js": "./js/pricing.js?v=8d98cefcd9",
       "./js/state.js": "./js/state.js?v=bae9cf03f1",
       "./js/submit.js": "./js/submit.js?v=90b030e5f3",
@@ -56,8 +57,16 @@
     <nav class="view-tabs" aria-label="Разделы">
       <a href="#calc" data-view="calc" aria-current="page">Расчёт</a>
       <a href="#orders" data-view="orders">Заявки <span class="tab-count" id="orders-count" hidden></span></a>
-      <a href="#articles" data-view="articles" id="articles-tab" hidden>Артикулы</a>
-      <a href="#categories" data-view="categories" id="categories-tab" hidden>Категории</a>
+      <!-- Разделы администратора собраны в одно меню, чтобы шапка не росла с каждым новым разделом. -->
+      <details class="admin-menu" id="admin-menu" hidden>
+        <summary>Управление</summary>
+        <div class="admin-menu-list">
+          <a href="#articles" data-view="articles">Артикулы</a>
+          <a href="#categories" data-view="categories">Категории</a>
+          <a href="#customers" data-view="customers">Заказчики</a>
+          <a href="#companies" data-view="companies">Компании</a>
+        </div>
+      </details>
     </nav>
     <div class="header-meta" data-state="demo" aria-busy="false">
       <span class="sync-dot" aria-hidden="true"></span>
@@ -391,6 +400,38 @@
     </div>
   </main>
 
+  <!-- Вкладка «Заказчики», только для администратора: листы «Заказчики» и «Компании». -->
+  <main class="orders-view customers-view" id="customers-view" aria-labelledby="customers-title" hidden>
+    <div class="orders-head articles-head">
+      <div class="articles-title-row">
+        <h1 id="customers-title" tabindex="-1">Заказчики</h1>
+        <button class="primary-button add-article" id="add-customer" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          Добавить заказчика
+        </button>
+      </div>
+      <p>Заказчик входит на сайт своим паролем и видит только свои компании, категории, артикулы и заявки. Пароль задаёт администратор, в таблице хранится только его хеш.</p>
+    </div>
+    <p class="orders-admin-alert" id="customers-error" role="alert" hidden></p>
+    <ol class="customer-list" id="customer-list" aria-label="Заказчики"></ol>
+  </main>
+
+  <!-- Раздел «Компании», только для администратора: лист «Компании». Префикс — номер компании, не повторяется и не меняется. -->
+  <main class="orders-view customers-view" id="companies-view" aria-labelledby="companies-title" hidden>
+    <div class="orders-head articles-head">
+      <div class="articles-title-row">
+        <h1 id="companies-title" tabindex="-1">Компании</h1>
+        <button class="primary-button add-article" id="add-company" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          Добавить компанию
+        </button>
+      </div>
+      <p>Префикс — номер компании: им называются артикулы и макеты, например ГФ_10165. Он не повторяется и после создания не меняется. Заказчик видит артикулы и заявки своих компаний.</p>
+    </div>
+    <p class="orders-admin-alert" id="companies-error" role="alert" hidden></p>
+    <ol class="company-list" id="company-list" aria-label="Компании"></ol>
+  </main>
+
   <!-- Страница «Техтаблица», только для администратора: #tech?orders=FB-0041,FB-0043. Открывается из окна
        «Создать техтаблицу» на вкладке «Заявки»; машину строки можно сменить, файл скачивается отсюда. -->
   <main class="orders-view tech-view" id="tech-view" aria-labelledby="tech-title" hidden>
@@ -427,12 +468,96 @@
   </main>
 
   <!-- Добавление и изменение категории. Срочная цена и сниженный тираж считаются формулами таблицы. -->
+  <dialog id="customer-dialog" class="article-dialog customer-dialog" aria-labelledby="customer-form-title">
+    <form id="customer-form" novalidate>
+      <button class="dialog-close" id="close-customer-dialog" type="button" aria-label="Закрыть">×</button>
+      <div class="dialog-step">
+        <h2 id="customer-form-title">Новый заказчик</h2>
+        <div class="article-form-grid">
+          <label class="article-field article-field--wide">Название
+            <input name="name" required maxlength="100" autocomplete="off" placeholder="Глобал Фуд">
+            <small>Так заказчик подписан на сайте у администратора.</small>
+          </label>
+        </div>
+        <p class="dialog-error" id="customer-form-error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button class="secondary-button" data-close="customer-dialog" type="button">Отмена</button>
+          <button class="primary-button primary-button--accent login-submit" id="customer-submit" type="submit">
+            <span class="button-spinner" aria-hidden="true"></span><span data-label>Сохранить</span>
+          </button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="password-dialog" class="article-dialog customer-dialog" aria-labelledby="password-form-title" aria-describedby="password-form-note">
+    <form id="password-form" novalidate>
+      <button class="dialog-close" id="close-password-dialog" type="button" aria-label="Закрыть">×</button>
+      <div class="dialog-step">
+        <h2 id="password-form-title">Пароль заказчика</h2>
+        <p class="email-note" id="password-form-note">Старый пароль перестанет работать сразу. Сам пароль нигде не сохраняется: если его забудут, задайте новый.</p>
+        <div class="article-form-grid">
+          <label class="article-field article-field--wide">Новый пароль
+            <span class="password-field">
+              <input name="newPassword" id="customer-password" type="password" required minlength="8" maxlength="100" autocomplete="new-password" spellcheck="false">
+              <button class="password-toggle" id="toggle-customer-password" type="button" aria-label="Показать пароль" aria-controls="customer-password" aria-pressed="false">
+                <svg class="eye-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg class="eye-closed" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.8 9.8 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+              </button>
+            </span>
+            <small>Не короче 8 знаков, не такой, как у другого заказчика.</small>
+          </label>
+        </div>
+        <p class="dialog-error" id="password-form-error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button class="secondary-button" data-close="password-dialog" type="button">Отмена</button>
+          <button class="primary-button primary-button--accent login-submit" id="password-submit" type="submit">
+            <span class="button-spinner" aria-hidden="true"></span><span data-label>Задать пароль</span>
+          </button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="company-dialog" class="article-dialog customer-dialog" aria-labelledby="company-form-title">
+    <form id="company-form" novalidate>
+      <button class="dialog-close" id="close-company-dialog" type="button" aria-label="Закрыть">×</button>
+      <div class="dialog-step">
+        <h2 id="company-form-title">Новая компания</h2>
+        <div class="article-form-grid">
+          <label class="article-field">Префикс
+            <input name="prefix" required maxlength="6" autocomplete="off" placeholder="ГФ" spellcheck="false">
+            <small>1–6 букв или цифр, не повторяется. Им называются артикулы и макеты: ГФ_10165. Потом не меняется.</small>
+          </label>
+          <label class="article-field">Название
+            <input name="name" required maxlength="100" autocomplete="off" placeholder="Глобал Фуд">
+            <small>Не повторяется. Так компания видна в калькуляторе и заявках. Потом не меняется: по нему найдены её прошлые заявки.</small>
+          </label>
+          <label class="article-field article-field--wide">Заказчик
+            <select name="customer" required></select>
+          </label>
+        </div>
+        <p class="dialog-error" id="company-form-error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button class="secondary-button" data-close="company-dialog" type="button">Отмена</button>
+          <button class="primary-button primary-button--accent login-submit" id="company-submit" type="submit">
+            <span class="button-spinner" aria-hidden="true"></span><span data-label>Сохранить</span>
+          </button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="category-dialog" class="article-dialog" aria-labelledby="category-form-title">
     <form id="category-form" novalidate>
       <button class="dialog-close" id="close-category-dialog" type="button" aria-label="Закрыть">×</button>
       <div class="dialog-step">
         <h2 id="category-form-title">Новая категория</h2>
         <div class="article-form-grid">
+          <label class="article-field article-field--wide" id="category-customer-field">Заказчик
+            <select name="customer" id="category-customer" required></select>
+            <small>У каждого заказчика свои категории и цены.</small>
+          </label>
           <label class="article-field">Размер этикетки
             <input name="size" required maxlength="60" autocomplete="off" placeholder="80 х 120">
           </label>
@@ -712,6 +837,6 @@
     <button class="toast-close" id="toast-close" type="button" aria-label="Закрыть уведомление" hidden>×</button>
   </div>
   <script src="config.js?v=d8de7b46b9"></script>
-  <script type="module" src="js/main.js?v=906166ffd6"></script>
+  <script type="module" src="js/main.js?v=b092426e31"></script>
 </body>
 </html>

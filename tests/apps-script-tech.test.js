@@ -2,7 +2,7 @@
 // и намоткой, артикулы с машиной и печатью.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GF, SV, TEST_PASSWORDS, defaultSheets, loadCodeGs, makeSheet, plain } from './gas-harness.js';
+import { GF, TEST_PASSWORDS, defaultSheets, loadCodeGs, makeSheet, plain } from './gas-harness.js';
 
 const ADMIN = TEST_PASSWORDS.admin;
 const CLIENT = TEST_PASSWORDS.client;
@@ -13,12 +13,12 @@ const CATEGORIES = ['Категория', 'Размер\nэтикетки', 'Ц�
   '', 'Экстренный\nзаказ *', '', 'Срочный\nзаказ *', '', 'Сниженное\nкол-во\nтиража', '', '', '', 'Стоимость\nсниженного\nтиража', 'Материал', 'Намотка'];
 const categoryRow = (id, size, color, roll, lanes, material, winding) => [id, size, color, 1, 1000, roll, lanes, '', '', 2, '', 1.5, '', 'от', '', 'до', '', 1.35, material, winding];
 
-// Листы артикулов как в таблице: A–H, затем «Машина» и «Печать».
-function articles(name, company, items) {
-  return makeSheet(name, [
-    ['', '', '', '', '', company],
+// Лист «Артикулы» как в таблице: A–H, затем «Машина» и «Печать»; компания строки — префикс в B.
+function articles(items) {
+  return makeSheet(GF, [
+    ['', '', '', '', '', 'Артикулы'],
     ['Категория', 'Площадка', 'Арт.', 'Размер\nэтикетки', 'Цветность', 'Наименование', 'Тираж', 'Макет', 'Машина', 'Печать'],
-    ...items.map(([sku, category, machine = '', print = '']) => [category, '', sku, '', '', `Этикетка ${sku}`, '', '', machine, print])
+    ...items.map(([place, sku, category, machine = '', print = '']) => [category, place, sku, '', '', `Этикетка ${sku}`, '', '', machine, print])
   ]);
 }
 
@@ -42,8 +42,7 @@ function sheets(change = {}) {
     ['Gallus', 'CMYK, Черн.', 85, 170, '247,65; 279,4; 355,6', 'да'],
     ['CDS', '', '', '', '', '']
   ]);
-  all[GF] = articles(GF, 'Глобал Фуд', [['10165', 1, 'Nilpeter', '698'], ['10167', 2], ['', 1, 'Gallus', 'CMYK'], ['19743', '', 'Gallus', 'CMYK']]);
-  all[SV] = articles(SV, 'Студия Вкуса', [['19018', 2, 'Nilpeter', 'Черн.']]);
+  all[GF] = articles([['ГФ', '10165', 1, 'Nilpeter', '698'], ['ГФ', '10167', 2], ['ГФ', '', 1, 'Gallus', 'CMYK'], ['ГФ', '19743', '', 'Gallus', 'CMYK'], ['СВ', '19018', 2, 'Nilpeter', 'Черн.']]);
   return Object.assign(all, change);
 }
 
@@ -92,10 +91,10 @@ test('techData: «Машины» — краски через запятую, п�
 test('techData: артикулы с категорией, машиной и печатью; строка без артикула не берётся', () => {
   const reply = call(loadCodeGs({ sheets: sheets() }));
   assert.deepEqual(reply.articles, [
-    { company: 'Глобал Фуд', sku: '10165', category: '1', machine: 'Nilpeter', print: '698', layout: '' },
-    { company: 'Глобал Фуд', sku: '10167', category: '2', machine: '', print: '', layout: '' },
-    { company: 'Глобал Фуд', sku: '19743', category: '', machine: 'Gallus', print: 'CMYK', layout: '' },
-    { company: 'Студия Вкуса', sku: '19018', category: '2', machine: 'Nilpeter', print: 'Черн.', layout: '' }
+    { company: 'Глобал Фуд', prefix: 'ГФ', sku: '10165', category: '1', machine: 'Nilpeter', print: '698', layout: '' },
+    { company: 'Глобал Фуд', prefix: 'ГФ', sku: '10167', category: '2', machine: '', print: '', layout: '' },
+    { company: 'Глобал Фуд', prefix: 'ГФ', sku: '19743', category: '', machine: 'Gallus', print: 'CMYK', layout: '' },
+    { company: 'Студия Вкуса', prefix: 'СВ', sku: '19018', category: '2', machine: 'Nilpeter', print: 'Черн.', layout: '' }
   ]);
   assert.deepEqual(reply.printed, []);
 });

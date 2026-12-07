@@ -1,11 +1,11 @@
 // Чистые функции Code.gs: роль по паролю, правило имени макета, план копирования, тексты.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadCodeGs, plain } from './gas-harness.js';
+import { COMPANIES, loadCodeGs, plain } from './gas-harness.js';
 
 const h = loadCodeGs();
 const c = h.ctx;
-const { COMPANIES, LAYOUT_STATUS } = h.consts;
+const { LAYOUT_STATUS } = h.consts;
 
 const file = name => ({ name, path: `disk:/r/${name}` });
 const REAL_NAMES = ['ГФ_10165_3_80x120.jpg', 'ГФ_10167_2_60x100.jpg', 'ГФ_10168_2_60x100.jpg', 'ГФ_10338_D80.jpg', 'ГФ_10347_40x90.jpg', 'ГФ_10350_60x70.jpg'];
@@ -53,7 +53,7 @@ test('parseLayoutName на настоящих именах файлов', () => 
   assert.equal(c.parseLayoutName(null), null);
 });
 
-test('matchLayoutFiles: буквы ГФ/СВ не важны, 101650 — не 10165, два файла — оба по пути', () => {
+test('matchLayoutFiles: без префикса буквы ГФ/СВ не важны, 101650 — не 10165, два файла — оба по пути', () => {
   const files = ['ГФ_10165_3_80x120.jpg', 'ГФ_101650_1.jpg', 'СВ_15054_1.jpg', 'ГФ_15053_1.jpg', 'ГФ_10350_2.jpg', 'ГФ_10350_1.jpg', 'гф_10167.JPG'].map(file);
   assert.deepEqual(plain(c.matchLayoutFiles('10165', files)).map(f => f.name), ['ГФ_10165_3_80x120.jpg']);
   assert.deepEqual(plain(c.matchLayoutFiles('15053', files)).map(f => f.name), ['ГФ_15053_1.jpg']);
@@ -61,6 +61,10 @@ test('matchLayoutFiles: буквы ГФ/СВ не важны, 101650 — не 10
   assert.deepEqual(plain(c.matchLayoutFiles('10350', files)).map(f => f.name), ['ГФ_10350_1.jpg', 'ГФ_10350_2.jpg']);
   assert.deepEqual(plain(c.matchLayoutFiles('10167', files)).map(f => f.name), ['гф_10167.JPG']);
   assert.deepEqual(plain(c.matchLayoutFiles('10003', files)), []);
+  // С префиксом компании — только её файлы, регистр букв не важен.
+  assert.deepEqual(plain(c.matchLayoutFiles('15054', files, 'ГФ')), []);
+  assert.deepEqual(plain(c.matchLayoutFiles('15054', files, 'СВ')).map(f => f.name), ['СВ_15054_1.jpg']);
+  assert.deepEqual(plain(c.matchLayoutFiles('10167', files, 'ГФ')).map(f => f.name), ['гф_10167.JPG']);
 });
 
 test('resolveLayout: H побеждает правило; H без файла — notFound без запасного правила', () => {
@@ -78,8 +82,8 @@ test('resolveLayout: H побеждает правило; H без файла �
   assert.equal(c.resolveLayout('10165', undefined, files).problem, 'conflict');
 });
 
-test('planLayoutCopies: повтор один раз, общий артикул обеих компаний — один файл, неизвестная компания — missing', () => {
-  const files = ['ГФ_10165_3_80x120.jpg', 'ГФ_15053_a.jpg', 'ГФ_10350_1.jpg', 'ГФ_10350_2.jpg'].map(file);
+test('planLayoutCopies: повтор один раз, один номер у двух компаний — у каждой свой файл, неизвестная компания — missing', () => {
+  const files = ['ГФ_10165_3_80x120.jpg', 'ГФ_15053_a.jpg', 'СВ_15053_a.jpg', 'ГФ_10350_1.jpg', 'ГФ_10350_2.jpg'].map(file);
   const lines = [
     { company: 'Глобал Фуд', sku: '10165' }, { company: 'Глобал Фуд', sku: '10165' },
     { company: 'Глобал Фуд', sku: '15053' }, { company: 'Студия Вкуса', sku: '15053' },
@@ -90,7 +94,8 @@ test('planLayoutCopies: повтор один раз, общий артикул 
   assert.equal(plan.total, 6);
   assert.deepEqual(plan.copies, [
     { label: 'ГФ 10165', from: 'disk:/r/ГФ_10165_3_80x120.jpg', name: 'ГФ_10165_3_80x120.jpg' },
-    { label: 'ГФ 15053', from: 'disk:/r/ГФ_15053_a.jpg', name: 'ГФ_15053_a.jpg' }
+    { label: 'ГФ 15053', from: 'disk:/r/ГФ_15053_a.jpg', name: 'ГФ_15053_a.jpg' },
+    { label: 'СВ 15053', from: 'disk:/r/СВ_15053_a.jpg', name: 'СВ_15053_a.jpg' }
   ]);
   assert.deepEqual(plan.problems.map(p => [p.label, p.kind]), [
     ['ГФ 10350', 'conflict'], ['ГФ 10003', 'missing'], ['Рога и копыта 1', 'missing']
@@ -99,7 +104,7 @@ test('planLayoutCopies: повтор один раз, общий артикул 
 
 test('planLayoutCopies: колонка H по ключу companyId/sku; H без файла — notFound', () => {
   const files = ['ГФ_10165_3_80x120.jpg', 'ГФ_10165_old.jpg', 'СВ_15053_b.jpg'].map(file);
-  const layouts = new Map([['global_food/10165', 'ГФ_10165_old.jpg'], ['studio_vkusa/15053', 'СВ_15053_x.jpg']]);
+  const layouts = new Map([['ГФ/10165', 'ГФ_10165_old.jpg'], ['СВ/15053', 'СВ_15053_x.jpg']]);
   const plan = plain(c.planLayoutCopies([{ company: 'Глобал Фуд', sku: '10165' }, { company: 'Студия Вкуса', sku: '15053' }], layouts, COMPANIES, files));
   assert.deepEqual(plan.copies.map(x => x.name), ['ГФ_10165_old.jpg']);
   assert.deepEqual(plan.problems, [{ label: 'СВ 15053', kind: 'notFound', candidates: ['СВ_15053_x.jpg'] }]);
@@ -108,7 +113,7 @@ test('planLayoutCopies: колонка H по ключу companyId/sku; H без
 
 test('planLayoutCopies: один и тот же файл в H двух артикулов копируется один раз', () => {
   const files = ['ГФ_common.jpg'].map(file);
-  const layouts = new Map([['global_food/10165', 'ГФ_common.jpg'], ['global_food/10167', 'ГФ_common.jpg']]);
+  const layouts = new Map([['ГФ/10165', 'ГФ_common.jpg'], ['ГФ/10167', 'ГФ_common.jpg']]);
   const plan = plain(c.planLayoutCopies([{ company: 'Глобал Фуд', sku: '10165' }, { company: 'Глобал Фуд', sku: '10167' }], layouts, COMPANIES, files));
   assert.equal(plan.copies.length, 1);
   assert.equal(plan.total, 2);
@@ -117,7 +122,7 @@ test('planLayoutCopies: один и тот же файл в H двух арти�
 
 test('planLayoutFill: только пустые H, ручные значения не трогает, 19743 дважды — один файл', () => {
   const files = ['ГФ_10165_3_80x120.jpg', 'ГФ_19743_1.jpg', 'ГФ_10350_1.jpg', 'ГФ_10350_2.jpg', 'ГФ_10338_D80.jpg', 'СВ_99999_x.jpg', 'readme.txt', 'ГФ_manual.jpg'].map(file);
-  const a = (row, sku, layout = '') => ({ sheet: 'g', row, companyId: 'global_food', prefix: 'ГФ', sku, layout });
+  const a = (row, sku, layout = '') => ({ sheet: 'g', row, companyId: 'ГФ', prefix: 'ГФ', sku, layout });
   const plan = plain(c.planLayoutFill([
     a(3, '10165'), a(4, '19743'), a(5, '19743'), a(6, '10350'), a(7, '10003'),
     a(8, '10338', 'ГФ_manual.jpg'), a(9, '10347', 'ГФ_10347_gone.jpg'), a(10, '10350'), a(11, '')

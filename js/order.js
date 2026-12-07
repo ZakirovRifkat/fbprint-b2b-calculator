@@ -245,10 +245,16 @@ export function renderPager(shownCount) {
   root.append(button('›', state.orderPage + 1));
 }
 
+// Коды компаний до листа «Компании» → нынешние префиксы: так черновик, собранный до перехода, не теряется.
+const LEGACY_COMPANY_IDS = { global_food: 'ГФ', studio_vkusa: 'СВ' };
+export const migrateLineKey = key => String(key ?? '').replace(/^([a-z_]+)\//, (match, id) => (LEGACY_COMPANY_IDS[id] ? `${LEGACY_COMPANY_IDS[id]}/` : match));
+
 export function readSavedOrder() {
   try {
     const saved = JSON.parse(localStorage.getItem(orderKey) ?? '[]');
-    return Array.isArray(saved) ? saved.filter(line => line?.id && line.key && Number(line.quantity) > 0) : [];
+    return Array.isArray(saved)
+      ? saved.filter(line => line?.id && line.key && Number(line.quantity) > 0).map(line => ({ ...line, key: migrateLineKey(line.key) }))
+      : [];
   } catch {
     return [];
   }

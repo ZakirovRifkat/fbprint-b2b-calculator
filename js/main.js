@@ -11,6 +11,7 @@ import { addImportedLines, evaluateImportRow, fixable, importFile, renderImport,
 import { currentView, loadOrders, renderOrders, showView } from './orders.js';
 import { initArticles, loadArticles } from './articles.js';
 import { initCategories, loadCategories } from './categories.js';
+import { initCustomers, loadCustomers } from './customers.js';
 import { openOrderDialog, orderSending, submitOrder } from './submit.js';
 import { downloadExcel } from './excel.js';
 import { hideToast, restartToastTimer, toast } from './toast.js';
@@ -246,21 +247,34 @@ const refitTotals = () => ['#unit-price', '#order-total'].forEach(selector => fi
 document.fonts?.ready.then(refitTotals);
 window.addEventListener('resize', refitTotals);
 
+// Меню «Управление» закрывается выбором раздела, кликом мимо него и по Esc.
+document.addEventListener('click', event => {
+  const menu = $('#admin-menu');
+  if (menu.open && (!menu.contains(event.target) || event.target.closest('.admin-menu-list a'))) menu.open = false;
+});
+$('#admin-menu').addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !$('#admin-menu').open) return;
+  $('#admin-menu').open = false;
+  $('#admin-menu summary').focus();
+});
+
 applyCatalog(state.data);
 renderOrders();
 showView();
 window.addEventListener('hashchange', () => {
   showView();
   window.scrollTo(0, 0);
-  const titles = { calc: '#page-title', orders: '#orders-title', articles: '#articles-title', categories: '#categories-title', tech: '#tech-title' };
+  const titles = { calc: '#page-title', orders: '#orders-title', articles: '#articles-title', categories: '#categories-title', customers: '#customers-title', companies: '#companies-title', tech: '#tech-title' };
   $(titles[currentView()]).focus({ preventScroll: true });
   if (location.hash === '#orders') loadOrders();
   if (location.hash === '#articles') loadArticles();
   if (location.hash === '#categories') loadCategories();
+  if (location.hash === '#customers' || location.hash === '#companies') loadCustomers();
   if (isTechHash()) loadTechPage();
 });
 initArticles({ onCatalogChange: loadData });
 initCategories({ onCatalogChange: loadData });
+initCustomers({ onCatalogChange: loadData });
 initVersionCheck();
 initCustomerEmail();
 initTechTable();

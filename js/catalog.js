@@ -118,9 +118,12 @@ export function normalizeCatalog(raw) {
     throw new Error(`сайт не знает версию каталога ${schemaVersion}`);
   }
 
+  // customer — номер заказчика компании и категории: по нему форма артикула отбирает категории. Старый скрипт — ''.
+  const customerOf = item => String(item?.customer ?? '').trim();
   const companies = raw.companies.map((company, index) => ({
     id: text(company?.id, `Компания №${index + 1}: id`),
-    name: text(company?.name, `Компания №${index + 1}: название`)
+    name: text(company?.name, `Компания №${index + 1}: название`),
+    customer: customerOf(company)
   }));
   const companyNames = new Map(companies.map(company => [company.id, company.name]));
 
@@ -130,6 +133,7 @@ export function normalizeCatalog(raw) {
     const reducedRun = category?.reducedRun;
     return {
       id: text(category?.id, `${where}: «Категория»`),
+      customer: customerOf(category),
       size: text(category?.size, `${where}: «Размер этикетки»`).replace(/(\d)\s*[xхXХ*×]\s*(?=\d)/g, '$1 × '),
       color: text(category?.color, `${where}: «Цветность»`),
       minimumQuantity: number(category?.minimumQuantity, `${where}: «Минимальный тираж»`, { integerOnly: true }),

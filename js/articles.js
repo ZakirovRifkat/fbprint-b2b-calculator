@@ -289,7 +289,7 @@ function articleCard(article) {
   } else {
     body.append(node('p', 'article-problem', problemText(article)));
   }
-  body.append(node('small', 'article-row', `Строка ${article.row} на листе «${companyName(article.companyId)}»`));
+  body.append(node('small', 'article-row', `Строка ${article.row} на листе «Артикулы»`));
 
   const actions = node('div', 'article-actions');
   const editButton = node('button', 'text-button', 'Изменить');
@@ -484,14 +484,27 @@ function fillFromCategory(fallback = {}) {
   form.elements.color.value = category ? category.color : fallback.color ?? '';
 }
 
+// Категории, которые можно выбрать у артикула компании companyId: у каждого заказчика свои категории.
+// У компании или категории заказчик не указан (старый скрипт) — без отбора.
+export function categoriesForCompany(categories, companies, companyId) {
+  const customer = (companies ?? []).find(company => company.id === companyId)?.customer;
+  return (categories ?? []).filter(category => !customer || !category.customer || category.customer === customer);
+}
+
+// Компания формы: у нового артикула — выбранная радиокнопка, у сохранённого — его компания.
+const formCompany = () => editing?.companyId ?? $('#article-form').querySelector('[name=company]:checked')?.value ?? '';
+
 function fillCategorySelect(selected) {
   const select = $('#article-category');
   const options = [new Option('Выберите категорию', '')];
-  (state.data.categories ?? []).forEach(category => {
+  categoriesForCompany(state.data.categories, view.companies, formCompany()).forEach(category => {
     options.push(new Option(`${category.id} · ${category.size} · ${category.color}`, category.id));
   });
   // Категория из таблицы, которой нет в каталоге, остаётся видна, чтобы её не потерять молча.
-  if (selected && !options.some(option => option.value === selected)) options.push(new Option(`${selected} · нет на листе «Категории»`, selected));
+  if (selected && !options.some(option => option.value === selected)) {
+    const known = (state.data.categories ?? []).some(category => category.id === selected);
+    options.push(new Option(`${selected} · ${known ? 'категория другого заказчика' : 'нет на листе «Категории»'}`, selected));
+  }
   select.replaceChildren(...options);
   select.value = selected ?? '';
 }
@@ -623,7 +636,7 @@ async function submitArticleForm(event) {
 async function deleteArticleWithConfirm(article, button) {
   const confirmed = await confirmAction({
     title: `Удалить артикул ${article.sku}?`,
-    message: `Строка ${article.row} исчезнет с листа «${companyName(article.companyId)}», строки ниже сдвинутся вверх. Отменить нельзя. Макет на Яндекс Диске останется.`,
+    message: `Строка ${article.row} исчезнет с листа «Артикулы», строки ниже сдвинутся вверх. Отменить нельзя. Макет на Яндекс Диске останется.`,
     confirmLabel: 'Удалить'
   });
   if (!confirmed) return;
@@ -655,6 +668,13 @@ function initArticleForm(onCatalogChange) {
   $('#close-article-dialog').addEventListener('click', () => $('#article-dialog').close());
   // Сменили категорию — размер и цветность сразу из неё.
   $('#article-category').addEventListener('change', () => fillFromCategory());
+  // Сменили компанию нового артикула — в списке категории её заказчика; подходящая категория остаётся выбранной.
+  $('#article-company').addEventListener('change', event => {
+    if (event.target.name !== 'company') return;
+    const current = $('#article-category').value;
+    fillCategorySelect(categoriesForCompany(state.data.categories, view.companies, formCompany()).some(item => item.id === current) ? current : '');
+    fillFromCategory();
+  });
   // Сменили машину — список печати заново: только её краски; выбранная печать остаётся, если машина её печатает.
   $('#article-machine').addEventListener('change', () => fillPrintSelect($('#article-print').value));
   // Пока идёт сохранение, Esc окно не закрывает.
@@ -698,7 +718,7 @@ async function uploadLayout(file) {
     const old = article.path ? article.layout : (article.candidates ?? []).join(', ');
     const confirmed = await confirmAction({
       title: `Заменить макет ${article.sku}?`,
-      message: `Новый файл станет макетом артикула ${article.sku} у всех компаний. ${old ? `Старый (${old}) уйдёт в корзину Яндекс Диска, оттуда его можно восстановить.` : ''}`.trim(),
+      message: `Новый файл станет макетом артикула ${companyName(article.companyId)} ${article.sku}. ${old ? `Старый (${old}) уйдёт в корзину Яндекс Диска, оттуда его можно восстановить.` : ''}`.trim(),
       confirmLabel: 'Заменить'
     });
     if (!confirmed) return;

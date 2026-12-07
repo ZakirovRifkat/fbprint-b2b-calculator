@@ -108,6 +108,7 @@ export function categorySaveFields(form) {
 export function categoryFormValues(category) {
   const value = item => (item === null || item === undefined ? '' : String(item).replace('.', ','));
   return {
+    customer: category.customer ?? '',
     material: category.material ?? '',
     winding: value(category.winding),
     size: category.size,
@@ -122,7 +123,29 @@ export function categoryFormValues(category) {
   };
 }
 
-const view = { list: [], nextId: 1, loaded: false, loading: null, error: '' };
+const view = { list: [], nextId: 1, loaded: false, loading: null, error: '', customers: null };
+
+// Подпись заказчика категории: «Глобал Фуд»; нет такого — «заказчик 3»; не указан — «Заказчик не указан».
+export function customerLabel(customers, id) {
+  if (!id) return 'Заказчик не указан';
+  return customers?.find(item => item.id === id)?.name || `заказчик ${id}`;
+}
+const customerName = id => customerLabel(view.customers, id);
+
+// Список «Заказчик»: у новой категории при одном заказчике он выбран сразу. Заказчик категории, которого нет
+// на листе «Заказчики», остаётся пунктом с пометкой. Старый скрипт заказчиков не отдаёт — поля нет.
+function fillCustomerSelect(form, category) {
+  const select = form.elements.customer;
+  const shown = Array.isArray(view.customers);
+  $('#category-customer-field').hidden = !shown;
+  select.disabled = !shown;
+  if (!shown) return;
+  const current = category?.customer ?? '';
+  const options = [new Option('Выберите заказчика', ''), ...view.customers.map(item => new Option(item.name, item.id))];
+  if (current && !view.customers.some(item => item.id === current)) options.push(new Option(`${current} — нет на листе «Заказчики»`, current));
+  select.replaceChildren(...options);
+  select.value = current || (view.customers.length === 1 ? view.customers[0].id : '');
+}
 let editing = null;
 let refreshCatalog = null;
 
@@ -153,6 +176,8 @@ export async function loadCategories({ force = false } = {}) {
       view.nextId = Number(payload.nextId) || 1;
       // Варианты цветности и материала с листа «Пиклисты». Старый скрипт их не отдаёт.
       view.picklists = payload.picklists && typeof payload.picklists === 'object' ? payload.picklists : {};
+      // Заказчики — для списка «Заказчик». Старый скрипт их не отдаёт: тогда поля нет.
+      view.customers = Array.isArray(payload.customers) ? payload.customers : null;
       view.loaded = true;
     } catch (error) {
       console.warn('Категории не загружены:', error);
@@ -212,6 +237,7 @@ function categoryRow(category) {
     if (!category.material || category.winding === null || category.winding === undefined) production.dataset.state = 'missing';
     name.append(production);
   }
+  if (view.customers) name.append(node('span', 'category-customer', customerName(category.customer)));
   const reduced = category.reducedFrom === null
     ? node('span', 'category-muted', 'нет')
     : node('span', '', `${count(category.reducedFrom)}–${count(category.reducedTo)} шт. · ${price(category.reducedPrice)}`);
@@ -303,6 +329,7 @@ export function openCategoryForm(category = null) {
   };
   fillSelect(form.elements.color, 'color', 'Выберите цветность');
   fillSelect(form.elements.material, 'material', 'Выберите материал');
+  fillCustomerSelect(form, category);
   const winding = $('#category-winding');
   const current = category?.winding === null || category?.winding === undefined ? '' : String(category.winding);
   const windings = WINDINGS.map(String);

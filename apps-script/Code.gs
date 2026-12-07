@@ -11,6 +11,7 @@
  * Без верного пароля не отдаёт ничего. Расчёт — в js/pricing.js.
  * Пишет только на листы «Заявки» и «Позиции заявок»; на листах артикулов — только колонку H «Макет»
  * и только функциями setupLayoutColumn и fillLayoutColumn, которые запускают в редакторе.
+ * Заказчики, компании и артикулы — на листах «Заказчики», «Компании», «Артикулы» (раздел «Заказчики, компании»).
  *
  * После отправки заявки фоновый запуск по триггеру собирает на Яндекс Диске папку с макетами
  * её артикулов, публикует её и шлёт ссылку в Telegram (раздел «Макеты на Яндекс Диске» ниже).
@@ -37,12 +38,97 @@ const SHIPPED = 'Отгружено';
 const TIME_ZONE = 'Europe/Moscow';
 const URGENCIES = ['Стандартный', 'Срочный', 'Экстренный'];
 
-// Компания определяется листом, а не колонкой «Площадка».
-// layoutPrefix — подпись компании в сообщениях о макетах: «ГФ 10165». Файл по ней не ищется.
-const COMPANIES = [
-  { id: 'global_food', name: 'Глобал Фуд', sheet: 'Список_артикулов_ГлобалФуд', layoutPrefix: 'ГФ' },
-  { id: 'studio_vkusa', name: 'Студия Вкуса', sheet: 'Список_артикулов_СтудияВкуса', layoutPrefix: 'СВ' }
-];
+// ───── Заказчики, компании, лист артикулов ─────
+// «Заказчики»: «Заказчик» (номер), «Название», «Соль», «Хеш пароля» — заказчик входит на сайт своим паролем.
+// «Компании»: «Префикс» (ГФ, СВ — он же код компании), «Название», «Заказчик». У заказчика одна или несколько компаний.
+// «Артикулы»: один лист на всех; строка 1 — подпись, строка 2 — заголовки; компания строки — префикс в B «Площадка».
+const CUSTOMERS_SHEET = 'Заказчики';
+const COMPANIES_SHEET = 'Компании';
+const ARTICLES_SHEET = 'Артикулы';
+const PASSWORD_MIN = 8;
+
+// Заголовки строки 1 листа без переносов: «Хеш\nпароля» → «Хеш пароля».
+function sheetHeader(sheet, row = 1) {
+  const width = sheet ? sheet.getLastColumn() : 0;
+  if (!width) return [];
+  return sheet.getRange(row, 1, 1, width).getValues()[0].map(cell => text(cell).replace(/\s+/g, ' '));
+}
+
+// Компании с листа «Компании»: [{ id, prefix, layoutPrefix, name, customer, sheet }]. id = префикс.
+// sheet — лист артикулов (один на всех): так старый код, которому нужно имя листа, продолжает работать.
+let companiesCache = null;
+function readCompanies() {
+  if (companiesCache) return companiesCache;
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(COMPANIES_SHEET);
+  if (!sheet) throw new Error(`нет листа «${COMPANIES_SHEET}»`);
+  const header = sheetHeader(sheet);
+  const column = title => {
+    const index = header.indexOf(title);
+    if (index < 0) throw new Error(`на листе «${COMPANIES_SHEET}» нет столбца «${title}»`);
+    return index;
+  };
+  const [prefixAt, nameAt, customerAt] = ['Префикс', 'Название', 'Заказчик'].map(column);
+  const values = sheet.getLastRow() > 1 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, header.length).getValues() : [];
+  companiesCache = values
+    .map(row => ({ prefix: text(row[prefixAt] ?? ''), name: text(row[nameAt] ?? ''), customer: text(row[customerAt] ?? '') }))
+    .filter(item => item.prefix && item.name)
+    .map(item => Object.assign(item, { id: item.prefix, layoutPrefix: item.prefix, sheet: ARTICLES_SHEET }));
+  return companiesCache;
+}
+
+// Компании, которые видит вход: админ — все, заказчик — свои.
+function companiesFor(access) {
+  const all = readCompanies();
+  return access && access.role === 'client' ? all.filter(company => company.customer === access.customer) : all;
+}
+
+function articlesSheet(spreadsheet = SpreadsheetApp.getActiveSpreadsheet()) {
+  const sheet = spreadsheet.getSheetByName(ARTICLES_SHEET);
+  if (!sheet) throw new Error(`нет листа «${ARTICLES_SHEET}»`);
+  return sheet;
+}
+
+// Строки артикулов: [{ row, values, company }] — row — номер строки на листе, company — по префиксу в B.
+// Строки без компании (пустой или чужой префикс) не берутся.
+function articleEntries(spreadsheet = SpreadsheetApp.getActiveSpreadsheet()) {
+  const sheet = articlesSheet(spreadsheet);
+  const byPrefix = new Map(readCompanies().map(company => [layoutKey(company.prefix), company]));
+  const last = sheet.getLastRow();
+  if (last < 3) return [];
+  return sheet.getRange(3, 1, last - 2, sheet.getLastColumn()).getValues()
+    .map((values, index) => ({ row: index + 3, values, company: byPrefix.get(layoutKey(values[1])) }))
+    .filter(entry => entry.company);
+}
+
+// Хеш пароля: SHA-256 от «соль:пароль», шестнадцатеричный.
+function passwordHash(salt, password) {
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, `${salt}:${password}`, Utilities.Charset.UTF_8);
+  return bytes.map(byte => (byte < 0 ? byte + 256 : byte).toString(16).padStart(2, '0')).join('');
+}
+
+// Заказчики: [{ id, name, salt, hash, row }]. Нет листа — [].
+function readCustomers() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(CUSTOMERS_SHEET);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  const header = sheetHeader(sheet);
+  const at = title => header.indexOf(title);
+  const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, header.length).getValues();
+  return values
+    .map((row, index) => ({
+      id: text(row[at('Заказчик')] ?? ''),
+      name: text(row[at('Название')] ?? ''),
+      salt: at('Соль') < 0 ? '' : text(row[at('Соль')] ?? ''),
+      hash: at('Хеш пароля') < 0 ? '' : text(row[at('Хеш пароля')] ?? ''),
+      row: index + 2
+    }))
+    .filter(item => item.id);
+}
+
+// Заказчик, чей пароль совпал, или null.
+function customerByPassword(password, customers) {
+  if (typeof password !== 'string' || !password) return null;
+  return customers.find(item => item.salt && item.hash && passwordHash(item.salt, password) === item.hash) || null;
+}
 
 const ADMIN_REQUIRED = { code: 'ADMIN_REQUIRED', message: 'Это действие доступно только администратору' };
 const INVALID_ORDER_NUMBER = { code: 'INVALID_ORDER_NUMBER', message: 'Неверный номер заявки' };
@@ -62,29 +148,47 @@ function passwordRole(password, accessPassword, adminPassword) {
   return null;
 }
 
-// Пароль сравнивается с ADMIN_PASSWORD и ACCESS_PASSWORD. Неверный пароль отвечает с задержкой — так перебор идёт медленно.
-// Роль считается заново на каждом запросе: сайт её не хранит и подделать не может.
+// Заказчик, за которого входят общим паролем ACCESS_PASSWORD, пока ему не задан свой (свойство LEGACY_CUSTOMER, по умолчанию 1).
+const LEGACY_CUSTOMER = '1';
+
+// Пароль сравнивается с ADMIN_PASSWORD, с паролями заказчиков (хеш на листе «Заказчики») и с ACCESS_PASSWORD.
+// Неверный пароль отвечает с задержкой — так перебор идёт медленно.
+// Роль и заказчик считаются заново на каждом запросе: сайт их не хранит и подделать не может.
+// { role: 'admin' | 'client', customer: номер заказчика (у админа ''), error }.
 function checkPassword(request) {
   const properties = PropertiesService.getScriptProperties();
   const access = properties.getProperty('ACCESS_PASSWORD');
   const admin = properties.getProperty('ADMIN_PASSWORD');
-  if (!access && !admin) {
-    return { role: null, error: { code: 'ACCESS_NOT_CONFIGURED', message: 'Доступ к калькулятору ещё не настроен' } };
+  const customers = readCustomers();
+  if (!access && !admin && !customers.some(item => item.hash)) {
+    return { role: null, customer: '', error: { code: 'ACCESS_NOT_CONFIGURED', message: 'Доступ к калькулятору ещё не настроен' } };
   }
-  const role = passwordRole(request.password, access, admin);
-  if (role) return { role, error: null };
+  if (passwordRole(request.password, access, admin) === 'admin') return { role: 'admin', customer: '', error: null };
+  const own = customerByPassword(request.password, customers);
+  if (own) return { role: 'client', customer: own.id, error: null };
+  if (passwordRole(request.password, access, null) === 'client') {
+    return { role: 'client', customer: properties.getProperty('LEGACY_CUSTOMER') || LEGACY_CUSTOMER, error: null };
+  }
   Utilities.sleep(1500);
-  return { role: null, error: { code: 'ACCESS_DENIED', message: 'Неверный пароль' } };
+  return { role: null, customer: '', error: { code: 'ACCESS_DENIED', message: 'Неверный пароль' } };
 }
 
-function readCatalog() {
+// Каталог для входа access: админ — всё, заказчик — свои компании, свои категории и артикулы своих компаний.
+// Без access — всё (внутренние проверки: размеры для позиций заявки).
+function readCatalog(access) {
   const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
   if (!spreadsheet) throw new Error('скрипт не привязан к таблице — создайте его через «Расширения» → «Apps Script» в самой таблице');
+  const companies = companiesFor(access);
+  const client = access && access.role === 'client';
 
   // «Категории»: строка 1 — заголовки, примечания под таблицей без номера в колонке A.
+  // «Заказчик» — по заголовку; у заказчика только его категории.
+  const customerAt = sheetHeader(spreadsheet.getSheetByName('Категории')).indexOf('Заказчик');
   const categories = rows(spreadsheet, 'Категории', 1)
     .filter(row => text(row[0]))
+    .filter(row => !client || customerAt < 0 || text(row[customerAt] ?? '') === access.customer)
     .map(row => ({
+      customer: customerAt < 0 ? '' : text(row[customerAt] ?? ''),
       id: text(row[0]),
       size: text(row[1]),
       color: text(row[2]),
@@ -96,23 +200,22 @@ function readCatalog() {
       reducedRun: row[14] === '' ? null : { minQuantity: row[14], maxQuantity: row[16], price: row[17] }
     }));
 
-  // Листы артикулов: строка 1 — название компании, строка 2 — заголовки.
-  const articles = [];
-  COMPANIES.forEach(company => {
-    rows(spreadsheet, company.sheet, 2)
-      .filter(row => text(row[0]) || text(row[2]) || text(row[5]))
-      .forEach(row => articles.push({
-        companyId: company.id,
-        sku: text(row[2]),
-        categoryId: text(row[0]),
-        name: text(row[5])
-      }));
-  });
+  // Лист «Артикулы»: компания строки — по префиксу в B.
+  const allowed = new Set(companies.map(company => company.id));
+  const articles = articleEntries(spreadsheet)
+    .filter(entry => allowed.has(entry.company.id))
+    .filter(({ values: row }) => text(row[0]) || text(row[2]) || text(row[5]))
+    .map(({ values: row, company }) => ({
+      companyId: company.id,
+      sku: text(row[2]),
+      categoryId: text(row[0]),
+      name: text(row[5])
+    }));
 
   return {
     schemaVersion: 1,
     version: new Date().toISOString(),
-    companies: COMPANIES.map(({ id, name }) => ({ id, name })),
+    companies: companies.map(({ id, name, customer }) => ({ id, name, customer })),
     categories,
     articles
   };
@@ -126,13 +229,20 @@ function doPost(e) {
     return json({ error: { code: 'INVALID_REQUEST', message: 'Неверный запрос' } });
   }
   if (!order || typeof order !== 'object') return json({ error: { code: 'INVALID_REQUEST', message: 'Неверный запрос' } });
-  const access = checkPassword(order);
+  companiesCache = null;
+  let access;
+  try {
+    access = checkPassword(order);
+  } catch (error) {
+    console.error(error);
+    return json({ error: { code: 'ACCESS_CHECK_FAILED', message: `Не удалось проверить пароль: ${error.message}` } });
+  }
   if (access.error) return json({ error: access.error });
   const role = access.role;
 
   if (order.action === 'catalog') {
     try {
-      return json(Object.assign({ role }, readCatalog()));
+      return json(Object.assign({ role }, readCatalog(access)));
     } catch (error) {
       console.error(error);
       return json({ error: { code: 'CATALOG_READ_FAILED', message: `Не удалось прочитать таблицу: ${error.message}` } });
@@ -142,7 +252,7 @@ function doPost(e) {
     try {
       const reply = { role };
       if (role === 'admin') reply.layoutsAlert = PropertiesService.getScriptProperties().getProperty('LAYOUT_ALERT') || '';
-      reply.orders = readOrders(role);
+      reply.orders = ownOrders(readOrders(role), access);
       return json(reply);
     } catch (error) {
       console.error(error);
@@ -151,7 +261,7 @@ function doPost(e) {
   }
   if (order.action === 'orderLines') {
     try {
-      return json({ lines: readOrderLines(field(order.number, 40)) });
+      return json({ lines: ownOrders(readOrderLines(field(order.number, 40)), access) });
     } catch (error) {
       console.error(error);
       return json({ error: { code: 'ORDER_LINES_READ_FAILED', message: `Не удалось прочитать позиции заявки: ${error.message}` } });
@@ -171,6 +281,10 @@ function doPost(e) {
   if (order.action === 'deleteCategory') return json(deleteCategoryReply(order, role));
   if (order.action === 'techData') return json(techDataReply(role));
   if (order.action === 'markPrinted') return json(markPrintedReply(order, role));
+  if (order.action === 'customers') return json(customersReply(role));
+  if (order.action === 'saveCustomer') return json(saveCustomerReply(order, role));
+  if (order.action === 'setCustomerPassword') return json(setCustomerPasswordReply(order, role));
+  if (order.action === 'saveCompany') return json(saveCompanyReply(order, role));
   try {
     if (order.action !== 'order') {
       return json({ error: { code: 'UNKNOWN_ACTION', message: 'Неизвестное действие' } });
@@ -179,6 +293,11 @@ function doPost(e) {
     if (order.website) return json({ ok: true });
     if (!validOrder(order)) {
       return json({ error: { code: 'INVALID_ORDER', message: 'Заявка заполнена неверно' } });
+    }
+    // Заказчик заказывает только за свои компании.
+    const ownNames = new Set(companiesFor(access).map(company => company.name));
+    if (order.lines.some(line => !ownNames.has(field(line.company, 100)))) {
+      return json({ error: { code: 'INVALID_ORDER', message: 'В заявке компания, которой нет у вашего заказчика' } });
     }
     // Повтор той же заявки (ответ не дошёл, клиент нажал «Отправить» снова) — второй заявки нет.
     const requestId = orderRequestId(order);
@@ -224,6 +343,13 @@ function doPost(e) {
 }
 
 // Похожа ли заявка на настоящую. Персональных данных в ней нет: номер, компания и позиции.
+// Заявки или позиции (у каждой — company, название компании), которые видит вход: заказчик — только своих компаний.
+function ownOrders(items, access) {
+  if (!access || access.role !== 'client') return items;
+  const names = new Set(companiesFor(access).map(company => company.name));
+  return items.filter(item => names.has(item.company));
+}
+
 function validOrder(order) {
   const lines = Array.isArray(order.lines) ? order.lines : [];
   if (!lines.length || lines.length > MAX_LINES) return false;
@@ -844,8 +970,8 @@ function test() {
 // Фоновый запуск (buildPendingLayouts) копирует макет каждого артикула заявки в папку заявки на Диске,
 // публикует папку, пишет ссылку, статус и проблемы в F–H и шлёт ссылку в Telegram.
 // Какой файл — макет артикула: колонка H «Макет» на листе артикулов, а если она пуста — правило имени
-// «<буквы>_<артикул>_….jpg» (resolveLayout). Буквы ГФ/СВ в имени не важны: раньше все макеты называли «ГФ».
-// Один артикул — один макет, даже если артикул есть у обеих компаний; в папку заявки он копируется один раз.
+// «<префикс>_<артикул>_….jpg» (resolveLayout) с префиксом компании артикула.
+// У каждой компании свой файл, даже если номер и этикетка те же (ГФ 15053 и СВ 15053); один файл копируется один раз.
 // Папка одна на заявку, без разделения по компаниям: макеты уходят на согласование одним письмом.
 
 const LAYOUTS_DEFAULTS = {
@@ -906,12 +1032,14 @@ function byPath(a, b) {
 
 // Файлы ([{ name, path }]), подходящие артикулу по правилу: вторая часть имени равна артикулу по layoutKey.
 // Первая часть (ГФ, СВ) не сравнивается. Порядок — по path.
-function matchLayoutFiles(sku, files) {
+// prefix задан — только файлы этой компании: у ГФ 15053 и СВ 15053 свои файлы, чужой номер другого заказчика не подходит.
+function matchLayoutFiles(sku, files, prefix = '') {
   const wantedSku = layoutKey(sku);
+  const wantedPrefix = layoutKey(prefix);
   return files
     .filter(file => {
       const parsed = parseLayoutName(file.name);
-      return Boolean(parsed) && layoutKey(parsed.sku) === wantedSku;
+      return Boolean(parsed) && layoutKey(parsed.sku) === wantedSku && (!wantedPrefix || layoutKey(parsed.prefix) === wantedPrefix);
     })
     .sort(byPath);
 }
@@ -921,14 +1049,14 @@ function matchLayoutFiles(sku, files) {
 //  H заполнена: файл с таким именем (layoutKey) есть — он; нет — 'notFound' (правило имени НЕ применяется),
 //    candidates — [значение H], чтобы назвать его в сообщении.
 //  H пуста: ровно один файл по правилу — он; ноль — 'missing'; два и больше — 'conflict' + candidates.
-function resolveLayout(sku, layout, files) {
+function resolveLayout(sku, layout, files, prefix = '') {
   const value = String(layout === undefined || layout === null ? '' : layout).trim();
   if (value) {
     const wanted = layoutKey(value);
     const file = files.filter(item => layoutKey(item.name) === wanted).sort(byPath)[0];
     return file ? { file, problem: '', candidates: [] } : { file: null, problem: 'notFound', candidates: [value] };
   }
-  const matches = matchLayoutFiles(sku, files);
+  const matches = matchLayoutFiles(sku, files, prefix);
   if (matches.length === 1) return { file: matches[0], problem: '', candidates: [] };
   if (!matches.length) return { file: null, problem: 'missing', candidates: [] };
   return { file: null, problem: 'conflict', candidates: matches.map(file => file.name) };
@@ -941,7 +1069,7 @@ function articleLabel(prefix, sku) {
 
 // План копирования для заявки.
 // lines — [{ company, sku }] (company — название, как в заявке); layouts — Map 'companyId/sku' → значение H;
-// companies — COMPANIES; files — [{ name, path }].
+// companies — readCompanies(); files — [{ name, path }].
 // Повторы артикула одной компании считаются один раз; один исходный файл копируется один раз.
 // Позиция неизвестной компании — проблема 'missing' с подписью «{company} {sku}».
 // Возвращает { total, copies: [{ label, from, name }], problems: [{ label, kind, candidates }] } в порядке заявки.
@@ -965,7 +1093,7 @@ function planLayoutCopies(lines, layouts, companies, files) {
     }
     const label = articleLabel(company.layoutPrefix, sku);
     const layout = layouts && typeof layouts.get === 'function' ? layouts.get(key) : '';
-    const result = resolveLayout(sku, layout || '', files);
+    const result = resolveLayout(sku, layout || '', files, company.layoutPrefix);
     if (!result.file) {
       problems.push({ label, kind: result.problem, candidates: result.candidates });
       return;
@@ -1095,11 +1223,11 @@ function planLayoutFill(articles, files) {
     if (!sku) return;
     const label = articleLabel(article.prefix, sku);
     const key = `${article.companyId}/${layoutKey(sku)}`;
-    const matches = matchLayoutFiles(sku, files);
+    const matches = matchLayoutFiles(sku, files, article.prefix);
     matches.forEach(file => used.add(file.path));
     const layout = String(article.layout ?? '').trim();
     if (layout) {
-      const result = resolveLayout(sku, layout, files);
+      const result = resolveLayout(sku, layout, files, article.prefix);
       if (result.file) used.add(result.file.path);
       else if (once(`notFound|${key}|${layoutKey(layout)}`)) notFound.push({ label, value: layout });
       return;
@@ -1151,21 +1279,19 @@ function layoutsConfig() {
 function readArticleLayouts() {
   const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
   const layouts = new Map();
-  COMPANIES.forEach(company => {
-    rows(spreadsheet, company.sheet, 2).forEach(row => {
-      const sku = text(row[2] ?? '');
-      if (!sku) return;
-      const key = `${company.id}/${sku}`;
-      const value = text(row[LAYOUT_COLUMN - 1] ?? '');
-      const known = layouts.get(key);
-      if (!value) {
-        if (known === undefined) layouts.set(key, '');
-      } else if (!known) {
-        layouts.set(key, value);
-      } else if (layoutKey(known) !== layoutKey(value)) {
-        console.warn(`«${company.sheet}», артикул ${sku}: в колонке «${LAYOUT_HEADER}» разные файлы «${known}» и «${value}» — берётся первый`);
-      }
-    });
+  articleEntries(spreadsheet).forEach(({ values: row, company }) => {
+    const sku = text(row[2] ?? '');
+    if (!sku) return;
+    const key = `${company.id}/${sku}`;
+    const value = text(row[LAYOUT_COLUMN - 1] ?? '');
+    const known = layouts.get(key);
+    if (!value) {
+      if (known === undefined) layouts.set(key, '');
+    } else if (!known) {
+      layouts.set(key, value);
+    } else if (layoutKey(known) !== layoutKey(value)) {
+      console.warn(`«${ARTICLES_SHEET}», ${company.prefix} ${sku}: в колонке «${LAYOUT_HEADER}» разные файлы «${known}» и «${value}» — берётся первый`);
+    }
   });
   return layouts;
 }
@@ -1419,7 +1545,7 @@ function buildOrderLayouts(number, sentAt, context, deadline, fresh) {
   const result = { status: 'failed', url: '', problems: [], copied: 0, total: 0, reason: '', unfinished: false };
   const lines = readOrderLines(number);
   if (!lines.length) return Object.assign(result, { reason: 'нет позиций на листе «Позиции заявок»' });
-  const plan = planLayoutCopies(lines, context.layouts, COMPANIES, context.files);
+  const plan = planLayoutCopies(lines, context.layouts, readCompanies(), context.files);
   result.total = plan.total;
   if (!plan.copies.length) return Object.assign(result, { status: 'empty', problems: plan.problems });
 
@@ -1770,20 +1896,20 @@ function layoutWebUrl(path) {
   return `${DISK_WEB}/${folder}?idApp=client&dialog=slider&idDialog=${encodeURIComponent(`/disk/${relative}`)}`;
 }
 
-// Строки вкладки «Артикулы». sheets — [{ company, rows, columns }] (строки листа без двух строк заголовка;
-// columns — номера столбцов «Машина» и «Печать» с нуля, -1 — столбца нет), files — [{ name, path }] из папки
+// Строки вкладки «Артикулы». entries — строки листа «Артикулы» [{ company, row, values }] (articleEntries),
+// columns — номера столбцов «Машина» и «Печать» с нуля, -1 — столбца нет; files — [{ name, path }] из папки
 // макетов. Макет выбирается тем же правилом, что и при сборке папки заявки.
 // row — номер строки на листе, чтобы найти артикул в таблице.
-function articleLayoutList(sheets, files) {
+function articleLayoutList(entries, files, columns = { machine: -1, print: -1 }) {
   const list = [];
-  sheets.forEach(({ company, rows: sheetRows, columns = { machine: -1, print: -1 } }) => {
-    sheetRows.forEach((row, index) => {
+  entries.forEach(({ company, row: rowNumber, values: row }) => {
+    {
       const sku = text(row[2] ?? '');
       if (!sku) return;
-      const found = resolveLayout(sku, row[LAYOUT_COLUMN - 1], files);
+      const found = resolveLayout(sku, row[LAYOUT_COLUMN - 1], files, company.layoutPrefix);
       list.push({
         companyId: company.id,
-        row: index + 3,
+        row: rowNumber,
         sku,
         name: text(row[5] ?? ''),
         size: text(row[3] ?? ''),
@@ -1799,7 +1925,7 @@ function articleLayoutList(sheets, files) {
         problem: found.problem,
         candidates: found.candidates
       });
-    });
+    }
   });
   return list;
 }
@@ -1812,26 +1938,23 @@ function articleLayoutsReply(role) {
   try {
     const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
     const files = listLayoutFiles(config.root, config.ordersRoot);
-    const sheets = COMPANIES.map(company => ({
-      company,
-      rows: rows(spreadsheet, company.sheet, 2),
-      columns: articleExtraColumns(spreadsheet.getSheetByName(company.sheet))
-    }));
-    const articles = articleLayoutList(sheets, files);
-    // Столбец «Версия» на листах — по найденным файлам. Не записалось — список всё равно отдаём.
+    const sheet = articlesSheet(spreadsheet);
+    const columns = articleExtraColumns(sheet);
+    const articles = articleLayoutList(articleEntries(spreadsheet), files, columns);
+    // Столбец «Версия» — по найденным файлам, у всех строк листа (у строк без файла — пусто).
+    // Не записалось — список всё равно отдаём.
     try {
-      sheets.forEach(({ company, rows: sheetRows, columns }) => {
-        const byRow = new Map(articles.filter(item => item.companyId === company.id).map(item => [item.row, item.version]));
-        const versions = sheetRows.map((row, index) => (byRow.has(index + 3) && byRow.get(index + 3) !== null ? byRow.get(index + 3) : ''));
-        writeArticleVersions(spreadsheet.getSheetByName(company.sheet), columns.version, versions);
-      });
+      const byRow = new Map(articles.map(item => [item.row, item.version]));
+      const count = Math.max(sheet.getLastRow() - 2, 0);
+      const versions = Array.from({ length: count }, (_, index) => (byRow.get(index + 3) ?? ''));
+      writeArticleVersions(sheet, columns.version, versions);
     } catch (error) {
       console.warn(`Версии макетов не записаны: ${error.message}`);
     }
     return {
       ok: true,
       role,
-      companies: COMPANIES.map(({ id, name }) => ({ id, name })),
+      companies: readCompanies().map(({ id, name, customer }) => ({ id, name, customer })),
       files: files.length,
       // Имена файлов — для подсказки в поле «Макет» формы артикула.
       fileNames: files.map(file => file.name).sort(),
@@ -2074,23 +2197,34 @@ function articleRowValues(input, company, categories, run = '') {
   if (!category) return articleError('ARTICLE_INVALID', 'Укажите категорию: от неё зависят цена, размер и цветность');
   const own = categories.get(category);
   if (!own) return articleError('ARTICLE_INVALID', `Категории ${category} нет на листе «Категории»`);
+  // У каждого заказчика свои категории: артикул компании берёт категорию только своего заказчика.
+  if (own.customer && company.customer && own.customer !== company.customer) {
+    return articleError('ARTICLE_INVALID', `Категория ${category} другого заказчика. Выберите категорию заказчика компании «${company.name}»`);
+  }
   const asNumber = text => (/^\d{1,15}$/.test(text) ? Number(text) : text);
   return {
     values: [asNumber(category), company.layoutPrefix, asNumber(sku), own.size, own.color, name, run, value('layout')]
   };
 }
 
+// Компания по коду (префиксу) и лист «Артикулы». Ошибка — { error }.
 function articleSheetOf(companyId) {
-  const company = COMPANIES.find(item => item.id === companyId);
+  let company;
+  let sheet;
+  try {
+    company = readCompanies().find(item => item.id === field(companyId, 20));
+    sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ARTICLES_SHEET);
+  } catch (error) {
+    return { error: { code: 'ARTICLE_SAVE_FAILED', message: `Не удалось прочитать компании: ${error.message}` } };
+  }
   if (!company) return { error: articleError('ARTICLE_INVALID', 'Неизвестная компания').error };
-  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(company.sheet);
-  if (!sheet) return { error: { code: 'ARTICLE_SAVE_FAILED', message: `Нет листа «${company.sheet}»` } };
+  if (!sheet) return { error: { code: 'ARTICLE_SAVE_FAILED', message: `Нет листа «${ARTICLES_SHEET}»` } };
   return { company, sheet };
 }
 
-// Номер строки с артикулом sku (кроме skipRow) или 0. Сравнение без учёта регистра.
+// Номер строки с артикулом sku компании prefix (кроме skipRow) или 0. Сравнение без учёта регистра.
 // withCategory — только строки, где заполнена категория (A).
-function articleRowWithSku(sheet, sku, skipRow, withCategory) {
+function articleRowWithSku(sheet, sku, skipRow, withCategory, prefix) {
   const last = sheet.getLastRow();
   if (last < 3) return 0;
   const values = sheet.getRange(3, 1, last - 2, 3).getValues();
@@ -2098,16 +2232,19 @@ function articleRowWithSku(sheet, sku, skipRow, withCategory) {
   for (let i = 0; i < values.length; i++) {
     const row = i + 3;
     if (row === skipRow || layoutKey(values[i][2]) !== wanted) continue;
+    if (prefix !== undefined && layoutKey(values[i][1]) !== layoutKey(prefix)) continue;
     if (withCategory && !text(values[i][0])) continue;
     return row;
   }
   return 0;
 }
 
-// Строка row всё ещё та, что видел сайт: в пределах листа и артикул в C совпадает.
-function articleRowMatches(sheet, row, sku) {
+// Строка row всё ещё та, что видел сайт: в пределах листа, артикул в C и компания в B совпадают.
+function articleRowMatches(sheet, row, sku, prefix) {
   if (!Number.isInteger(row) || row < 3 || row > sheet.getLastRow()) return false;
-  return layoutKey(sheet.getRange(row, 3).getValue()) === layoutKey(sku);
+  const [place, own] = sheet.getRange(row, 2, 1, 2).getValues()[0];
+  if (prefix !== undefined && layoutKey(place) !== layoutKey(prefix)) return false;
+  return layoutKey(own) === layoutKey(sku);
 }
 
 const ARTICLE_CHANGED = {
@@ -2124,9 +2261,11 @@ function saveArticleReply(request, role) {
   const { company, sheet } = target;
   const categories = new Map();
   try {
-    rows(SpreadsheetApp.getActiveSpreadsheet(), 'Категории', 1).forEach(row => {
+    const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+    const customerAt = sheetHeader(spreadsheet.getSheetByName('Категории')).indexOf('Заказчик');
+    rows(spreadsheet, 'Категории', 1).forEach(row => {
       const id = text(row[0] ?? '');
-      if (id) categories.set(id, { size: text(row[1] ?? ''), color: text(row[2] ?? '') });
+      if (id) categories.set(id, { size: text(row[1] ?? ''), color: text(row[2] ?? ''), customer: customerAt < 0 ? '' : text(row[customerAt] ?? '') });
     });
   } catch (error) {
     return articleError('ARTICLE_SAVE_FAILED', `Не удалось прочитать категории: ${error.message}`);
@@ -2155,17 +2294,17 @@ function saveArticleReply(request, role) {
     return articleError('ARTICLE_SAVE_FAILED', 'Таблица занята другим запросом. Попробуйте через минуту');
   }
   try {
-    if (editing && !articleRowMatches(sheet, row, field(request.originalSku, ARTICLE_LIMITS.sku))) return { error: ARTICLE_CHANGED };
+    if (editing && !articleRowMatches(sheet, row, field(request.originalSku, ARTICLE_LIMITS.sku), company.prefix)) return { error: ARTICLE_CHANGED };
     // Повтор артикула проверяется, только если артикул новый или сменился:
     // уже существующие дубли в таблице (как 19743) правке строки не мешают.
     const changedSku = !editing || layoutKey(sku) !== layoutKey(request.originalSku);
     if (changedSku) {
-      const twin = articleRowWithSku(sheet, sku, row);
-      if (twin) return articleError('ARTICLE_DUPLICATE', `Артикул ${sku} уже есть на листе «${company.sheet}», строка ${twin}`);
+      const twin = articleRowWithSku(sheet, sku, row, false, company.prefix);
+      if (twin) return articleError('ARTICLE_DUPLICATE', `Артикул ${company.prefix} ${sku} уже есть на листе «${ARTICLES_SHEET}», строка ${twin}`);
     } else if (text(prepared.values[0])) {
       // Старый дубль (как 19743): калькулятор допускает у компании только одну строку артикула с категорией.
-      const twin = articleRowWithSku(sheet, sku, row, true);
-      if (twin) return articleError('ARTICLE_DUPLICATE', `Артикул ${sku} с категорией уже есть на листе «${company.sheet}», строка ${twin}. Без категории эту строку сохранить можно`);
+      const twin = articleRowWithSku(sheet, sku, row, true, company.prefix);
+      if (twin) return articleError('ARTICLE_DUPLICATE', `Артикул ${company.prefix} ${sku} с категорией уже есть на листе «${ARTICLES_SHEET}», строка ${twin}. Без категории эту строку сохранить можно`);
     }
     const writeRow = editing ? row : Math.max(sheet.getLastRow(), 2) + 1;
     // «Тираж» (G) сайт не показывает: у правленой строки оставляем как было, у новой — пусто.
@@ -2200,7 +2339,7 @@ function deleteArticleReply(request, role) {
     return articleError('ARTICLE_DELETE_FAILED', 'Таблица занята другим запросом. Попробуйте через минуту');
   }
   try {
-    if (!sku || !articleRowMatches(sheet, row, sku)) return { error: ARTICLE_CHANGED };
+    if (!sku || !articleRowMatches(sheet, row, sku, company.prefix)) return { error: ARTICLE_CHANGED };
     sheet.deleteRow(row);
     SpreadsheetApp.flush();
     return { ok: true, company: company.id, row, sku };
@@ -2210,6 +2349,172 @@ function deleteArticleReply(request, role) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// ───── Заказчики и компании администратором ─────
+// customers — список заказчиков с компаниями; saveCustomer — новый заказчик или новое название;
+// setCustomerPassword — пароль, который задал админ: на лист пишутся только соль и хеш;
+// saveCompany — новая компания (префикс, название, заказчик) или смена её заказчика.
+
+const PREFIX_PATTERN = /^[A-Za-zА-Яа-яЁё0-9]{1,6}$/;
+
+// [{ id, name }] — для списков «Заказчик» на сайте.
+function customerList() {
+  return readCustomers().map(({ id, name }) => ({ id, name }));
+}
+
+function customersSheet() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(CUSTOMERS_SHEET);
+  if (!sheet) throw new Error(`нет листа «${CUSTOMERS_SHEET}»`);
+  return sheet;
+}
+
+function companiesSheet() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(COMPANIES_SHEET);
+  if (!sheet) throw new Error(`нет листа «${COMPANIES_SHEET}»`);
+  return sheet;
+}
+
+// Номер столбца (с 1) по заголовку в строке 1; нет — дописывает заголовок справа.
+function headerColumn(sheet, title) {
+  const header = sheetHeader(sheet);
+  const index = header.indexOf(title);
+  if (index >= 0) return index + 1;
+  const column = header.length + 1;
+  sheet.getRange(1, column).setValue(title).setFontWeight('bold');
+  return column;
+}
+
+function withScriptLock(code, run) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(30000);
+  } catch (error) {
+    return articleError(code, 'Таблица занята другим запросом. Попробуйте через минуту');
+  }
+  try {
+    return run();
+  } catch (error) {
+    console.error(error);
+    return articleError(code, `Не удалось сохранить: ${error.message}`);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// customers: { customers: [{ id, name, hasPassword, companies: [{ id, name }] }], nextId }.
+function customersReply(role) {
+  if (role !== 'admin') return { error: ADMIN_REQUIRED };
+  try {
+    const companies = readCompanies();
+    const customers = readCustomers().map(item => ({
+      id: item.id,
+      name: item.name,
+      hasPassword: Boolean(item.salt && item.hash),
+      companies: companies.filter(company => company.customer === item.id).map(({ id, name }) => ({ id, name }))
+    }));
+    const nextId = Math.max(0, ...customers.map(item => Number(item.id)).filter(Number.isFinite)) + 1;
+    // Компании без заказчика или с заказчиком, которого нет на листе, — чтобы их не потерять.
+    const known = new Set(customers.map(item => item.id));
+    const orphans = companies.filter(company => !known.has(company.customer)).map(({ id, name, customer }) => ({ id, name, customer }));
+    return { ok: true, customers, nextId: String(nextId), orphans };
+  } catch (error) {
+    console.error(error);
+    return articleError('CUSTOMERS_READ_FAILED', `Не удалось прочитать заказчиков: ${error.message}`);
+  }
+}
+
+// saveCustomer: { id?, name }. Без id — новый заказчик со следующим номером.
+function saveCustomerReply(request, role) {
+  if (role !== 'admin') return { error: ADMIN_REQUIRED };
+  const name = field(request.name, 100);
+  if (!name) return articleError('CUSTOMER_INVALID', 'Укажите название заказчика');
+  const id = field(request.id, 20);
+  return withScriptLock('CUSTOMER_SAVE_FAILED', () => {
+    const sheet = customersSheet();
+    const customers = readCustomers();
+    if (customers.some(item => item.id !== id && layoutKey(item.name) === layoutKey(name))) {
+      return articleError('CUSTOMER_INVALID', `Заказчик «${name}» уже есть`);
+    }
+    const nameColumn = headerColumn(sheet, 'Название');
+    if (id) {
+      const own = customers.find(item => item.id === id);
+      if (!own) return articleError('CUSTOMER_CHANGED', 'Заказчика уже нет на листе. Обновите страницу');
+      sheet.getRange(own.row, nameColumn).setValue(name);
+      return { ok: true, id };
+    }
+    const next = String(Math.max(0, ...customers.map(item => Number(item.id)).filter(Number.isFinite)) + 1);
+    const row = Math.max(sheet.getLastRow(), 1) + 1;
+    sheet.getRange(row, headerColumn(sheet, 'Заказчик')).setNumberFormat('@').setValue(next);
+    sheet.getRange(row, nameColumn).setValue(name);
+    return { ok: true, id: next };
+  });
+}
+
+// setCustomerPassword: { id, newPassword }. Пароль задаёт админ; на лист пишутся соль и хеш, сам пароль — нигде.
+// Пароль заказчика узнаётся только по нему самому, поэтому он не может совпадать с паролем другого заказчика
+// и с паролями из свойств скрипта.
+function setCustomerPasswordReply(request, role) {
+  if (role !== 'admin') return { error: ADMIN_REQUIRED };
+  const id = field(request.id, 20);
+  // Новый пароль — в newPassword: password — пароль самого админа для входа.
+  const password = typeof request.newPassword === 'string' ? request.newPassword : '';
+  if (password.length < PASSWORD_MIN) return articleError('PASSWORD_INVALID', `Пароль — не короче ${PASSWORD_MIN} знаков`);
+  if (password.length > 100) return articleError('PASSWORD_INVALID', 'Пароль — не длиннее 100 знаков');
+  if (password !== password.trim()) return articleError('PASSWORD_INVALID', 'Уберите пробелы в начале и в конце пароля');
+  const properties = PropertiesService.getScriptProperties();
+  if ([properties.getProperty('ADMIN_PASSWORD'), properties.getProperty('ACCESS_PASSWORD')].includes(password)) {
+    return articleError('PASSWORD_INVALID', 'Этот пароль уже занят. Придумайте другой');
+  }
+  return withScriptLock('PASSWORD_SAVE_FAILED', () => {
+    const customers = readCustomers();
+    const own = customers.find(item => item.id === id);
+    if (!own) return articleError('CUSTOMER_CHANGED', 'Заказчика уже нет на листе. Обновите страницу');
+    const taken = customerByPassword(password, customers.filter(item => item.id !== id));
+    if (taken) return articleError('PASSWORD_INVALID', 'Этот пароль уже занят. Придумайте другой');
+    const sheet = customersSheet();
+    const salt = Utilities.getUuid();
+    sheet.getRange(own.row, headerColumn(sheet, 'Соль')).setNumberFormat('@').setValue(salt);
+    sheet.getRange(own.row, headerColumn(sheet, 'Хеш пароля')).setNumberFormat('@').setValue(passwordHash(salt, password));
+    return { ok: true, id };
+  });
+}
+
+// saveCompany: { prefix, name, customer, editing }. Новая компания — префикс, название и заказчик.
+// Правка — только заказчик: по префиксу названы артикулы и макеты, по названию — заявки.
+function saveCompanyReply(request, role) {
+  if (role !== 'admin') return { error: ADMIN_REQUIRED };
+  // Префикс — заглавными: «гф» и «ГФ» — один префикс, в именах файлов он заглавный.
+  const prefix = field(request.prefix, 20).toUpperCase();
+  const name = field(request.name, 100);
+  const customer = field(request.customer, 20);
+  const editing = Boolean(request.editing);
+  if (!PREFIX_PATTERN.test(prefix)) return articleError('COMPANY_INVALID', 'Префикс — от 1 до 6 букв или цифр, без пробелов и «_»: им называются артикулы и макеты');
+  if (!editing && !name) return articleError('COMPANY_INVALID', 'Укажите название компании');
+  return withScriptLock('COMPANY_SAVE_FAILED', () => {
+    if (!readCustomers().some(item => item.id === customer)) return articleError('COMPANY_INVALID', 'Выберите заказчика');
+    const sheet = companiesSheet();
+    const companies = readCompanies();
+    const own = companies.find(item => layoutKey(item.prefix) === layoutKey(prefix));
+    const customerColumn = headerColumn(sheet, 'Заказчик');
+    if (editing) {
+      if (!own) return articleError('COMPANY_CHANGED', 'Компании уже нет на листе. Обновите страницу');
+      const prefixes = sheet.getRange(2, headerColumn(sheet, 'Префикс'), Math.max(sheet.getLastRow() - 1, 1), 1).getValues();
+      const index = prefixes.findIndex(row => layoutKey(row[0]) === layoutKey(prefix));
+      sheet.getRange(index + 2, customerColumn).setNumberFormat('@').setValue(customer);
+      companiesCache = null;
+      return { ok: true, id: own.id };
+    }
+    if (own) return articleError('COMPANY_INVALID', `Префикс ${prefix} уже у компании «${own.name}»`);
+    const twin = companies.find(item => layoutKey(item.name) === layoutKey(name));
+    if (twin) return articleError('COMPANY_INVALID', `Компания «${name}» уже есть, её префикс ${twin.prefix}`);
+    const row = Math.max(sheet.getLastRow(), 1) + 1;
+    sheet.getRange(row, headerColumn(sheet, 'Префикс')).setNumberFormat('@').setValue(prefix);
+    sheet.getRange(row, headerColumn(sheet, 'Название')).setValue(name);
+    sheet.getRange(row, customerColumn).setNumberFormat('@').setValue(customer);
+    companiesCache = null;
+    return { ok: true, id: prefix };
+  });
 }
 
 // ───── Категории администратором ─────
@@ -2227,10 +2532,16 @@ const CATEGORY_MATERIAL_TITLE = 'Материал';
 const CATEGORY_WINDING_TITLE = 'Намотка';
 const WINDING_MAX = 4;
 
-// Номера столбцов «Материал» и «Намотка» листа «Категории» с нуля; -1 — столбца нет.
+const CATEGORY_CUSTOMER_TITLE = 'Заказчик';
+
+// Номера столбцов «Материал», «Намотка» и «Заказчик» листа «Категории» с нуля; -1 — столбца нет.
 function categoryExtraColumns(sheet) {
   const header = headerTitles(sheet, 1);
-  return { material: header.indexOf(CATEGORY_MATERIAL_TITLE), winding: header.indexOf(CATEGORY_WINDING_TITLE) };
+  return {
+    material: header.indexOf(CATEGORY_MATERIAL_TITLE),
+    winding: header.indexOf(CATEGORY_WINDING_TITLE),
+    customer: header.indexOf(CATEGORY_CUSTOMER_TITLE)
+  };
 }
 
 function categorySheet() {
@@ -2253,16 +2564,13 @@ function categoryRowNumbers(sheet) {
 
 // Сколько артикулов в каждой категории: Map 'номер' → [«ГФ 10165», …].
 function categoryUsage() {
-  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
   const usage = new Map();
-  COMPANIES.forEach(company => {
-    rows(spreadsheet, company.sheet, 2).forEach(row => {
-      const id = text(row[0] ?? '');
-      const sku = text(row[2] ?? '');
-      if (!id || !sku) return;
-      if (!usage.has(id)) usage.set(id, []);
-      usage.get(id).push(articleLabel(company.layoutPrefix, sku));
-    });
+  articleEntries().forEach(({ values: row, company }) => {
+    const id = text(row[0] ?? '');
+    const sku = text(row[2] ?? '');
+    if (!id || !sku) return;
+    if (!usage.has(id)) usage.set(id, []);
+    usage.get(id).push(articleLabel(company.layoutPrefix, sku));
   });
   return usage;
 }
@@ -2274,14 +2582,14 @@ function categoryRowsReply(role) {
     const sheet = categorySheet();
     const numbers = categoryRowNumbers(sheet);
     const usage = categoryUsage();
-    if (!numbers.length) return { ok: true, categories: [], nextId: 1 };
+    if (!numbers.length) return { ok: true, categories: [], nextId: 1, customers: customerList() };
     const first = numbers[0];
     const count = numbers[numbers.length - 1] - first + 1;
     const values = sheet.getRange(first, 1, count, CATEGORY_WIDTH).getValues();
     const formulas = sheet.getRange(first, 1, count, CATEGORY_WIDTH).getFormulas();
     const optional = value => (value === '' || value === null || value === undefined ? null : value);
     const extra = categoryExtraColumns(sheet);
-    const extraWidth = Math.max(extra.material, extra.winding) + 1;
+    const extraWidth = Math.max(extra.material, extra.winding, extra.customer) + 1;
     const extraValues = extraWidth > 0 ? sheet.getRange(first, 1, count, extraWidth).getValues() : [];
     const extraValue = (row, column) => (column < 0 ? null : optional(extraValues[row - first][column]));
     const categories = numbers.map(row => {
@@ -2292,6 +2600,7 @@ function categoryRowsReply(role) {
       return {
         material: material === null ? '' : text(material),
         winding: extraValue(row, extra.winding),
+        customer: extra.customer < 0 ? '' : text(extraValue(row, extra.customer) ?? ''),
         row,
         id,
         size: text(v[1]),
@@ -2313,7 +2622,8 @@ function categoryRowsReply(role) {
     });
     const nextId = Math.max(0, ...categories.map(item => Number(item.id)).filter(Number.isFinite)) + 1;
     // Варианты цветности и материала для списков формы категории.
-    return { ok: true, categories, nextId, picklists: readPicklists(SpreadsheetApp.getActiveSpreadsheet()) };
+    // Заказчики — для списка «Заказчик» формы категории.
+    return { ok: true, categories, nextId, picklists: readPicklists(SpreadsheetApp.getActiveSpreadsheet()), customers: customerList() };
   } catch (error) {
     console.error(error);
     return articleError('CATEGORIES_READ_FAILED', `Не удалось прочитать категории: ${error.message}`);
@@ -2351,7 +2661,7 @@ function categoryInput(input) {
   const failed = Object.keys(parts).find(key => parts[key].error);
   if (failed) return { error: parts[failed].error };
   if (parts.winding.value !== null && parts.winding.value > WINDING_MAX) return { error: `«Намотка» — номер от 1 до ${WINDING_MAX}` };
-  const out = { size, color, material: field(data.material, 40) };
+  const out = { size, color, material: field(data.material, 40), customer: field(data.customer, 20) };
   Object.keys(parts).forEach(key => { out[key] = parts[key].value; });
   if (out.multiple === null && (out.roll === null || out.lanes === null)) {
     return { error: 'Укажите кратность или «в роле» и «ручьёв»: без них кратность не посчитать' };
@@ -2373,6 +2683,7 @@ function writeCategoryRow(sheet, row, id, data, fresh) {
   const extra = categoryExtraColumns(sheet);
   if (extra.material >= 0) sheet.getRange(row, extra.material + 1).setValue(blank(data.material));
   if (extra.winding >= 0) sheet.getRange(row, extra.winding + 1).setValue(blank(data.winding));
+  if (extra.customer >= 0) sheet.getRange(row, extra.customer + 1).setNumberFormat('@').setValue(blank(data.customer));
   if (data.multiple === null) sheet.getRange(row, 8).setFormula(`=F${row}*G${row}`);
   else sheet.getRange(row, 8).setValue(data.multiple);
   if (data.reducedFrom === null) sheet.getRange(row, 15).setFormula(`=F${row}`);
@@ -2408,6 +2719,13 @@ function saveCategoryReply(request, role) {
   if (unknown) return articleError('CATEGORY_INVALID', unknown);
   if (extra.material >= 0 && !parsed.data.material) return articleError('CATEGORY_INVALID', 'Укажите материал');
   if (extra.winding >= 0 && parsed.data.winding === null) return articleError('CATEGORY_INVALID', 'Укажите намотку');
+  // У каждого заказчика свои категории: заказчик обязателен и должен быть на листе «Заказчики».
+  if (extra.customer >= 0) {
+    if (!parsed.data.customer) return articleError('CATEGORY_INVALID', 'Укажите заказчика');
+    if (!readCustomers().some(item => item.id === parsed.data.customer)) {
+      return articleError('CATEGORY_INVALID', `Заказчика ${parsed.data.customer} нет на листе «${CUSTOMERS_SHEET}»`);
+    }
+  }
   const editing = request.row !== undefined && request.row !== null && request.row !== '';
   const lock = LockService.getScriptLock();
   try {
@@ -2752,15 +3070,14 @@ function techCategories(spreadsheet) {
 // «Машина» и «Печать» — по заголовку в строке 2; столбца нет — пусто. Строки без артикула не берутся.
 function techArticles(spreadsheet) {
   const articles = [];
-  COMPANIES.forEach(company => {
-    const sheet = spreadsheet.getSheetByName(company.sheet);
-    if (!sheet) throw new Error(`нет листа «${company.sheet}»`);
-    const columns = articleExtraColumns(sheet);
-    sheet.getDataRange().getValues().slice(2).forEach(row => {
+  const columns = articleExtraColumns(articlesSheet(spreadsheet));
+  articleEntries(spreadsheet).forEach(({ values: row, company }) => {
+    {
       const sku = text(row[2] ?? '');
       if (!sku) return;
       articles.push({
         company: company.name,
+        prefix: company.layoutPrefix,
         sku,
         category: text(row[0] ?? ''),
         machine: columns.machine < 0 ? '' : text(row[columns.machine] ?? ''),
@@ -2768,7 +3085,7 @@ function techArticles(spreadsheet) {
         // Колонка H «Макет»; файл по правилу подставляет readTechData.
         layout: text(row[LAYOUT_COLUMN - 1] ?? '')
       });
-    });
+    }
   });
   return articles;
 }
@@ -2816,7 +3133,7 @@ function techLayouts(articles) {
   if (!files) return { articles, layoutsChecked: false };
   return {
     articles: articles.map(article => {
-      const found = resolveLayout(article.sku, article.layout, files);
+      const found = resolveLayout(article.sku, article.layout, files, article.prefix);
       return Object.assign({}, article, { layout: found.file ? found.file.name : '' });
     }),
     layoutsChecked: true
@@ -2932,7 +3249,7 @@ function layoutFileName(prefix, sku, size, ext, takenNames) {
   const taken = new Set(names.map(layoutKey));
   const own = names.filter(name => {
     const parsed = parseLayoutName(name);
-    return parsed && layoutKey(parsed.sku) === layoutKey(sku);
+    return parsed && layoutKey(parsed.sku) === layoutKey(sku) && layoutKey(parsed.prefix) === layoutKey(prefix);
   });
   const build = version => [prefix, sku, String(version)].concat(sizePart ? [sizePart] : []).join('_') + `.${ext}`;
   let version = own.length ? Math.max(...own.map(layoutFileVersion)) + 1 : 1;
@@ -2966,16 +3283,14 @@ function uploadDiskFile(path, bytes, type) {
   if (code !== 201 && code !== 202) throw DiskError(diskErrorKind(code) || 'fatal', `Загрузка файла: Яндекс Диск ответил ${code}`);
 }
 
-// Все строки с артикулом sku на обоих листах: [{ sheet, row }].
-function articleRowsWithSku(sku) {
-  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+// Строки артикула sku компании с префиксом prefix на листе «Артикулы»: [{ sheet, row }].
+// У каждой компании свой файл макета, даже если номер и этикетка те же (ГФ 15053 и СВ 15053).
+function articleRowsWithSku(sku, prefix) {
+  const sheet = articlesSheet();
+  if (sheet.getLastRow() < 3) return [];
   const found = [];
-  COMPANIES.forEach(company => {
-    const sheet = spreadsheet.getSheetByName(company.sheet);
-    if (!sheet || sheet.getLastRow() < 3) return;
-    sheet.getRange(3, 3, sheet.getLastRow() - 2, 1).getValues().forEach((value, index) => {
-      if (layoutKey(value[0]) === layoutKey(sku)) found.push({ sheet, row: index + 3 });
-    });
+  sheet.getRange(3, 2, sheet.getLastRow() - 2, 2).getValues().forEach((value, index) => {
+    if (layoutKey(value[1]) === layoutKey(sku) && layoutKey(value[0]) === layoutKey(prefix)) found.push({ sheet, row: index + 3 });
   });
   return found;
 }
@@ -3001,7 +3316,7 @@ function uploadLayoutReply(request, role) {
   }
   if (!bytes.length) return articleError('LAYOUT_UPLOAD_INVALID', 'Файл пустой');
   if (bytes.length > LAYOUT_UPLOAD_MAX_BYTES) return articleError('LAYOUT_UPLOAD_INVALID', 'Файл больше 20 МБ');
-  if (!sku || !articleRowMatches(sheet, row, sku)) return { error: ARTICLE_CHANGED };
+  if (!sku || !articleRowMatches(sheet, row, sku, company.prefix)) return { error: ARTICLE_CHANGED };
 
   try {
     const files = listLayoutFiles(config.root, config.ordersRoot);
@@ -3010,14 +3325,14 @@ function uploadLayoutReply(request, role) {
     const path = `${config.root}/${name}`;
     uploadDiskFile(path, bytes, type);
 
-    // Колонка «Макет» у всех строк этого артикула; старые файлы — те, что были в колонке или подходят по имени.
+    // Колонка «Макет» у строк этого артикула этой компании; старые файлы — те, что были в колонке или подходят по имени с её префиксом.
     const old = new Map();
     const lock = LockService.getScriptLock();
     lock.waitLock(30000);
     try {
-      articleRowsWithSku(sku).forEach(place => {
+      articleRowsWithSku(sku, company.layoutPrefix).forEach(place => {
         const cell = place.sheet.getRange(place.row, LAYOUT_COLUMN);
-        const found = resolveLayout(sku, cell.getValue(), files);
+        const found = resolveLayout(sku, cell.getValue(), files, company.layoutPrefix);
         if (found.file) old.set(found.file.path, found.file);
         cell.setValue(name);
         const version = articleExtraColumns(place.sheet).version;
@@ -3027,7 +3342,7 @@ function uploadLayoutReply(request, role) {
     } finally {
       lock.releaseLock();
     }
-    matchLayoutFiles(sku, files).forEach(file => old.set(file.path, file));
+    matchLayoutFiles(sku, files, company.layoutPrefix).forEach(file => old.set(file.path, file));
     const trashed = [];
     old.forEach(file => {
       if (diskPathKey(file.path) === diskPathKey(path) || !insideLayoutsRoot(file.path, config.root)) return;
@@ -3086,13 +3401,13 @@ function buildLayoutsNow() {
 
 // ───── Колонка «Макет» на листах артикулов (запускают в редакторе) ─────
 
-// Создаёт заголовок «Макет» в H2 на обоих листах артикулов (формат как у G2), если ячейка пуста.
+// Создаёт заголовок «Макет» в H2 на листе «Артикулы» (формат как у G2), если ячейка пуста.
 // Если в H2 другой текст — пишет ошибку в журнал и лист не трогает.
 // Возвращает имена листов, где колонка готова.
 function setupLayoutColumn() {
   const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
   const ready = [];
-  COMPANIES.forEach(company => {
+  [{ sheet: ARTICLES_SHEET }].forEach(company => {
     const sheet = spreadsheet.getSheetByName(company.sheet);
     if (!sheet) {
       console.error(`Нет листа «${company.sheet}» — колонка «${LAYOUT_HEADER}» не создана.`);
@@ -3133,20 +3448,17 @@ function fillLayoutColumn() {
   const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
   const articles = [];
   const sizes = {};
-  COMPANIES.filter(company => ready.includes(company.sheet)).forEach(company => {
-    const sheet = spreadsheet.getSheetByName(company.sheet);
-    const count = sheet.getLastRow() - 2;
-    if (count < 1) return;
-    sizes[company.sheet] = count;
-    sheet.getRange(3, 1, count, LAYOUT_COLUMN).getValues().forEach((row, index) => {
-      const sku = text(row[2] ?? '');
+  if (ready.includes(ARTICLES_SHEET)) {
+    sizes[ARTICLES_SHEET] = Math.max(articlesSheet(spreadsheet).getLastRow() - 2, 0);
+    articleEntries(spreadsheet).forEach(({ row, values, company }) => {
+      const sku = text(values[2] ?? '');
       if (!sku) return;
       articles.push({
-        sheet: company.sheet, row: index + 3, companyId: company.id, prefix: company.layoutPrefix,
-        sku, layout: text(row[LAYOUT_COLUMN - 1] ?? '')
+        sheet: ARTICLES_SHEET, row, companyId: company.id, prefix: company.layoutPrefix,
+        sku, layout: text(values[LAYOUT_COLUMN - 1] ?? '')
       });
     });
-  });
+  }
 
   const plan = planLayoutFill(articles, files);
   let filled = 0;

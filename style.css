@@ -32,6 +32,16 @@ h1,h2,h3,.product-id strong,.price-ticket>strong,.order-total strong,.orders-emp
 .view-tabs a{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-3) var(--space-6);border-radius:var(--radius-pill);color:var(--ink);font-weight:var(--weight-bold);text-decoration:none;transition:background var(--duration-fast) var(--ease),color var(--duration-fast) var(--ease)}
 .view-tabs a:hover{background:var(--tint)}
 .view-tabs a[aria-current=page]{background:var(--ink);color:var(--white)}
+/* Меню «Управление»: кнопка выглядит как вкладка, разделы администратора — в выпадающем списке. */
+.admin-menu{position:relative;display:flex}
+.admin-menu summary{list-style:none;display:flex;align-items:center;justify-content:center;gap:var(--space-2);padding:var(--space-3) var(--space-6);border-radius:var(--radius-pill);color:var(--ink);font-weight:var(--weight-bold);cursor:pointer;white-space:nowrap;transition:background var(--duration-fast) var(--ease),color var(--duration-fast) var(--ease)}
+.admin-menu summary::-webkit-details-marker{display:none}
+.admin-menu summary::after{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-25%) rotate(45deg)}
+.admin-menu[open] summary::after{transform:translateY(25%) rotate(-135deg)}
+.admin-menu summary:hover,.admin-menu[open] summary{background:var(--tint)}
+.admin-menu.is-current summary{background:var(--ink);color:var(--white)}
+.admin-menu-list{position:absolute;z-index:var(--z-popover);top:calc(100% + var(--space-2));right:0;min-width:200px;display:grid;gap:var(--space-1);padding:var(--space-2);background:var(--white);border-radius:var(--radius);box-shadow:var(--shadow-popover)}
+.view-tabs .admin-menu-list a{justify-content:flex-start;padding:var(--space-3) var(--space-4);border-radius:var(--radius);font-size:var(--text-md)}
 .tab-count{min-width:22px;min-height:22px;padding:0 var(--space-2);border-radius:var(--radius-pill);background:var(--pink);color:var(--white);font-size:var(--text-xs);line-height:1.375rem;text-align:center;font-variant-numeric:tabular-nums}
 .brand img{width:110px;height:87px;object-fit:contain}
 .header-meta{display:flex;justify-content:flex-end;align-items:center;gap:var(--space-1) var(--space-3);white-space:nowrap;color:var(--muted);font-size:var(--text-sm)}
@@ -405,6 +415,30 @@ button.article-preview:hover{background:var(--tint)}
 .category-name{display:grid;gap:2px}
 .category-name span,.category-muted{color:var(--muted)}
 .category-name .category-production[data-state="missing"]{color:var(--warn)}
+.category-name .category-customer{font-size:var(--text-xs);font-weight:var(--weight-bold);color:var(--ink)}
+.customer-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:var(--space-4)}
+.customer-card{display:grid;gap:var(--space-4);padding:var(--space-5);background:var(--white);border:var(--border);border-radius:var(--radius)}
+.customer-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-2) var(--space-3)}
+.customer-name{margin:0;font-size:var(--text-lg);line-height:1.2}
+.customer-number{color:var(--muted);font-size:var(--text-sm);font-variant-numeric:tabular-nums}
+.customer-password{margin-left:auto;padding:var(--space-1) var(--space-3);border-radius:var(--radius-pill);font-size:var(--text-xs);font-weight:var(--weight-bold);background:#DFF2D0;color:#2F6B1C;white-space:nowrap}
+.customer-password[data-state=missing]{background:#FFF1C7;color:#7A5300}
+.customer-note{margin:0;color:var(--muted)}
+.company-chips{list-style:none;margin:0;padding:0;display:grid;gap:var(--space-2)}
+.company-chip{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);padding:var(--space-2) var(--space-3);border:var(--border);border-radius:var(--radius);background:var(--paper-soft)}
+.company-chip strong{min-width:3ch;font-variant-numeric:tabular-nums}
+.company-empty{color:var(--warn)}
+.customer-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-4)}
+.customer-dialog .password-field{display:block}
+/* Раздел «Компании»: строка — префикс, название, заказчик, «Изменить». */
+.company-list{list-style:none;margin:0;padding:0;background:var(--white);border:var(--border);border-radius:var(--radius-lg);overflow:hidden}
+.company-row{display:grid;grid-template-columns:8ch minmax(0,1fr) minmax(0,1fr) auto;align-items:center;gap:var(--space-2) var(--space-4);padding:var(--space-4) var(--space-5);border-bottom:var(--border-soft)}
+.company-row:last-child{border-bottom:0}
+.company-prefix{font-variant-numeric:tabular-nums}
+.company-customer{color:var(--muted)}
+.company-customer[data-state=missing]{color:var(--warn);font-weight:var(--weight-bold)}
+.company-list>.company-empty{padding:var(--space-5)}
+.login-submit[aria-busy=true] [data-label]{display:none}
 .category-price{font-weight:var(--weight-bold)}
 .category-actions{display:flex;align-items:center;justify-content:flex-end;gap:var(--space-2)}
 .category-actions .text-button{min-height:var(--tap);font-size:var(--text-sm)}
@@ -596,10 +630,10 @@ body[data-dock=true] .toast{bottom:var(--dock-space)}
 .toast-close:hover{background:var(--ink-2);color:var(--white)}
 .toast :focus-visible{outline-color:var(--white)}
 @media(max-width:1050px){.site-header{column-gap:var(--space-4)}
-.view-tabs a{padding-inline:var(--space-4)}
+.view-tabs a,.admin-menu summary{padding-inline:var(--space-4)}
 }
-/* Четыре вкладки у администратора: на узком планшете вкладки и логотип ужимаются, чтобы шапка осталась одной строкой. */
-@media(max-width:900px) and (min-width:721px){.view-tabs a{padding-inline:var(--space-3);font-size:var(--text-sm)}
+/* Три вкладки у администратора: на узком планшете вкладки и логотип ужимаются, чтобы шапка осталась одной строкой. */
+@media(max-width:900px) and (min-width:721px){.view-tabs a,.admin-menu summary{padding-inline:var(--space-3);font-size:var(--text-sm)}
 .brand img{width:76px;height:60px}
 .header-meta{font-size:var(--text-xs)}
 }
@@ -608,6 +642,8 @@ body[data-dock=true] .toast{bottom:var(--dock-space)}
 .order-note{text-align:center}
 }
 @media(max-width:720px){.order-dock-submit{min-width:0;padding-inline:var(--space-4)}
+.company-row{grid-template-columns:auto minmax(0,1fr) auto;padding:var(--space-4)}
+.company-customer{grid-column:2/3;grid-row:2}
 .order-dock-summary strong{font-size:var(--text-md)}
 .order-dock-long{display:none}
 .order-dock-hint{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -618,6 +654,8 @@ body[data-dock=true] .toast{bottom:var(--dock-space)}
 body:has(#admin-badge:not([hidden])) .site-header{padding-top:var(--space-8)}
 .admin-badge{position:absolute}
 .view-tabs a{flex:1 1 auto;min-width:0;justify-content:center;gap:var(--space-1);padding-inline:var(--space-1);font-size:var(--text-sm)}
+.admin-menu{flex:1 1 auto;min-width:0}
+.admin-menu summary{flex:1 1 auto;gap:var(--space-1);padding-inline:var(--space-1);font-size:var(--text-sm)}
 .view-tabs .tab-count{min-width:18px;min-height:18px;line-height:1.125rem;padding:0 var(--space-1)}
 .order-sort-select{display:block;flex:1 1 100%}
 .order-tools select{flex:1 1 calc(50% - var(--space-1))}

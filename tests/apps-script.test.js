@@ -203,23 +203,23 @@ test('сборка: найдено + нет + конфликт → папка, �
   assert.deepEqual(admin.orders[0].layouts, { status: 'partial', url: 'https://disk.yandex.ru/d/pub1', problems: ['ГФ 10350 — несколько файлов', 'ГФ 10003'] });
 });
 
-test('общие артикулы 15053/18507/19455: буквы в имени не важны, макет один и копируется один раз', () => {
-  const h = loadCodeGs({ layouts: ['ГФ_15053_a.jpg', 'СВ_18507_1.jpg', 'ГФ_19455_x.jpg'] });
-  const sent = h.order([gf('15053'), sv('15053'), gf('18507'), sv('18507'), sv('19455'), gf('10003')]);
+test('один номер у двух компаний: у каждой свой файл; чужой префикс в имени не подходит', () => {
+  const h = loadCodeGs({ layouts: ['ГФ_15053_a.jpg', 'СВ_15053_a.jpg', 'СВ_18507_1.jpg', 'ГФ_19455_x.jpg'] });
+  const sent = h.order([gf('15053'), sv('15053'), sv('18507'), sv('19455'), gf('10003')]);
   h.runQueue();
   const folder = h.disk.dirsIn(DISK_ORDERS)[0];
-  assert.deepEqual(h.disk.filesIn(folder).sort(), ['ГФ_15053_a.jpg', 'ГФ_19455_x.jpg', 'СВ_18507_1.jpg'].sort());
+  assert.deepEqual(h.disk.filesIn(folder).sort(), ['ГФ_15053_a.jpg', 'СВ_15053_a.jpg', 'СВ_18507_1.jpg'].sort());
   assert.equal(h.disk.copies().length, 3);
-  assert.equal(h.layoutCells(sent.number).problems, 'ГФ 10003');
+  assert.equal(h.layoutCells(sent.number).problems, 'СВ 19455, ГФ 10003');
 });
 
 test('одна папка на заявку: макеты обеих компаний лежат рядом, без подпапок', () => {
-  const h = loadCodeGs({ layouts: ['ГФ_10165_3_80x120.jpg', 'ГФ_20001_1.jpg'] });
+  const h = loadCodeGs({ layouts: ['ГФ_10165_3_80x120.jpg', 'СВ_20001_1.jpg'] });
   h.order([gf('10165'), sv('20001')]);
   h.runQueue();
   const folders = h.disk.dirsIn(DISK_ORDERS);
   assert.equal(folders.length, 1);
-  assert.deepEqual(h.disk.filesIn(folders[0]).sort(), ['ГФ_10165_3_80x120.jpg', 'ГФ_20001_1.jpg']);
+  assert.deepEqual(h.disk.filesIn(folders[0]).sort(), ['ГФ_10165_3_80x120.jpg', 'СВ_20001_1.jpg']);
   assert.deepEqual(h.disk.dirsIn(folders[0]), []);
 });
 
@@ -508,13 +508,15 @@ test('fillLayoutColumn: создаёт заголовок H2 и заполняе
   assert.equal(gfH['15053#7'], 'ГФ_15053_a.jpg');
   assert.equal(gfH['19743#10'], 'ГФ_19743_1.jpg');
   assert.equal(gfH['19743#11'], 'ГФ_19743_1.jpg');
-  // Общий артикул: у Студии Вкуса тот же файл, хоть он и назван «ГФ_…».
-  assert.deepEqual(columnH(h, SV).find(([sku]) => sku === '15053'), ['15053', 'ГФ_15053_a.jpg']);
-  assert.equal(result.filled, 6);
+  // Студии Вкуса файл «ГФ_15053…» не подходит: у каждой компании свой файл.
+  const svRow = h.sheets[SV].data.slice(2).find(row => row[1] === 'СВ' && row[2] === '15053');
+  assert.equal(svRow[7] ?? '', '');
+  assert.ok(result.missing.includes('СВ 15053'));
+  assert.equal(result.filled, 5);
   assert.deepEqual(result.conflicts, [{ label: 'ГФ 10350', files: ['ГФ_10350_1.jpg', 'ГФ_10350_2.jpg'] }]);
   assert.ok(result.missing.includes('ГФ 10003'));
   assert.deepEqual(result.unusedFiles.sort(), ['readme.txt', 'СВ_99999_x.jpg'].sort());
-  assert.ok(h.logs.log.some(line => /Заполнено ячеек «Макет»: 6/.test(line)));
+  assert.ok(h.logs.log.some(line => /Заполнено ячеек «Макет»: 5/.test(line)));
   assert.ok(h.logs.log.some(line => /ГФ 10350: ГФ_10350_1\.jpg, ГФ_10350_2\.jpg/.test(line)));
   // Остальные колонки листа не тронуты.
   assert.deepEqual(h.sheets[GF].data.slice(2).map(r => r.slice(0, 7)), defaultSheets()[GF].data.slice(2).map(r => r.slice(0, 7)));
@@ -530,7 +532,7 @@ test('fillLayoutColumn никогда не перезаписывает ручн
   assert.equal(gfH[0][1], 'ГФ_10165_old.jpg');
   assert.equal(gfH[3][1], 'ГФ_10338_D80.jpg');
   assert.deepEqual(result.notFound, [{ label: 'ГФ 10165', value: 'ГФ_10165_old.jpg' }]);
-  assert.equal(result.filled, 4);
+  assert.equal(result.filled, 3);
   const snapshot = JSON.stringify([h.sheets[GF].data, h.sheets[SV].data]);
   assert.equal(plain(h.ctx.fillLayoutColumn()).filled, 0);
   assert.equal(JSON.stringify([h.sheets[GF].data, h.sheets[SV].data]), snapshot);
@@ -540,11 +542,11 @@ test('fillLayoutColumn: в H2 чужой заголовок — лист не т
   const h = loadCodeGs({ layouts: FILL_FILES });
   h.sheets[GF].data[1][7] = 'Комментарий';
   const result = plain(h.ctx.fillLayoutColumn());
-  assert.deepEqual(h.sheets[GF].ops, [], 'на лист ГФ ничего не записано');
+  // Лист артикулов один: чужой заголовок в H2 — на лист ничего не записано, заполнять нечего.
+  assert.deepEqual(h.sheets[GF].ops, [], 'на лист «Артикулы» ничего не записано');
   assert.equal(h.sheets[GF].data[1][7], 'Комментарий');
   assert.ok(h.logs.error.some(line => /Комментарий/.test(line)));
-  assert.equal(h.sheets[SV].data[1][7], 'Макет');
-  assert.ok(result.filled >= 1);
+  assert.equal(result.filled, 0);
 });
 
 test('fillLayoutColumn без токена — только заголовок, на Диск не ходит', () => {

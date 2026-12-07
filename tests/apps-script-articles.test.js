@@ -24,10 +24,10 @@ test('articleLayouts: каждый артикул листа со своим м�
   assert.equal(reply.ok, true);
   assert.equal(reply.role, 'admin');
   assert.equal(reply.files, LAYOUTS.length);
-  assert.deepEqual(reply.companies.map(c => c.id), ['global_food', 'studio_vkusa']);
+  assert.deepEqual(reply.companies.map(c => c.id), ['ГФ', 'СВ']);
 
   const find = (companyId, sku) => reply.articles.filter(a => a.companyId === companyId && a.sku === sku);
-  const [first] = find('global_food', '10165');
+  const [first] = find('ГФ', '10165');
   assert.equal(first.row, 3);
   assert.equal(first.name, 'Этикетка 10165');
   assert.equal(first.layout, 'ГФ_10165_3_80x120.jpg');
@@ -39,18 +39,19 @@ test('articleLayouts: каждый артикул листа со своим м�
   assert.match(first.url, /^https:\/\/disk\.yandex\.ru\/client\/disk\/.+\?idApp=client&dialog=slider&idDialog=%2Fdisk%2F/);
   assert.equal(decodeURIComponent(first.url.split('idDialog=')[1]), `/disk/${path('ГФ_10165_3_80x120.jpg').slice('disk:/'.length)}`);
 
-  // Общий артикул: у обеих компаний один и тот же файл.
-  assert.equal(find('global_food', '15053')[0].path, find('studio_vkusa', '15053')[0].path);
+  // Один номер у двух компаний: файл ищется с префиксом своей компании. «ГФ_15053…» — только у ГФ.
+  assert.equal(find('ГФ', '15053')[0].layout, 'ГФ_15053_D35.jpg');
+  assert.equal(find('СВ', '15053')[0].problem, 'missing');
   // Два файла по правилу имени — макета нет, кандидаты названы.
-  assert.deepEqual(plain(find('global_food', '10350')[0]).candidates, ['ГФ_10350_1.jpg', 'ГФ_10350_2.jpg']);
-  assert.equal(find('global_food', '10350')[0].problem, 'conflict');
-  assert.equal(find('global_food', '10350')[0].url, '');
+  assert.deepEqual(plain(find('ГФ', '10350')[0]).candidates, ['ГФ_10350_1.jpg', 'ГФ_10350_2.jpg']);
+  assert.equal(find('ГФ', '10350')[0].problem, 'conflict');
+  assert.equal(find('ГФ', '10350')[0].url, '');
   // Файла нет вовсе.
-  assert.equal(find('global_food', '10003')[0].problem, 'missing');
+  assert.equal(find('ГФ', '10003')[0].problem, 'missing');
   // В колонке «Макет» имя, которого нет на Диске.
-  assert.equal(find('global_food', '10338')[0].problem, 'notFound');
+  assert.equal(find('ГФ', '10338')[0].problem, 'notFound');
   // Артикул дважды на листе — обе строки в списке.
-  assert.deepEqual(find('global_food', '19743').map(a => a.row), [13, 14]);
+  assert.deepEqual(find('ГФ', '19743').map(a => a.row), [13, 14]);
 });
 
 test('articleLayouts: Диск не принимает токен — понятная ошибка', () => {
@@ -124,26 +125,26 @@ const sheetRow = (h, name, row) => h.sheets[name].data[row - 1];
 
 test('saveArticle: только администратору', () => {
   const h = loadCodeGs();
-  assert.equal(h.call({ action: 'saveArticle', password: CLIENT, company: 'global_food', article: article() }).error.code, 'ADMIN_REQUIRED');
-  assert.equal(h.call({ action: 'deleteArticle', password: CLIENT, company: 'global_food', row: 3, sku: '10165' }).error.code, 'ADMIN_REQUIRED');
+  assert.equal(h.call({ action: 'saveArticle', password: CLIENT, company: 'ГФ', article: article() }).error.code, 'ADMIN_REQUIRED');
+  assert.equal(h.call({ action: 'deleteArticle', password: CLIENT, company: 'ГФ', row: 3, sku: '10165' }).error.code, 'ADMIN_REQUIRED');
 });
 
 test('saveArticle: новый артикул — строка в конце листа своей компании, с площадкой и числами', () => {
   const h = loadCodeGs();
   const before = h.sheets[SV].data.length;
-  const reply = h.call({ action: 'saveArticle', password: ADMIN, company: 'studio_vkusa', article: article({ layout: 'СВ_30001_1.jpg' }) });
+  const reply = h.call({ action: 'saveArticle', password: ADMIN, company: 'СВ', article: article({ layout: 'СВ_30001_1.jpg' }) });
   assert.equal(reply.ok, true);
   assert.equal(reply.row, before + 1);
   // Размер и цветность — из категории 1 («80x120», «цвет»), а не из формы.
   assert.deepEqual(plain(sheetRow(h, SV, reply.row)), [1, 'СВ', 30001, '80x120', 'цвет', 'ЭТИКЕТКА НОВАЯ', '', 'СВ_30001_1.jpg']);
   // Каталог сразу видит новый артикул.
   const catalog = h.call({ action: 'catalog', password: CLIENT });
-  assert.ok(catalog.articles.some(a => a.companyId === 'studio_vkusa' && a.sku === '30001'));
+  assert.ok(catalog.articles.some(a => a.companyId === 'СВ' && a.sku === '30001'));
 });
 
 test('saveArticle: проверка полей, категории и повтора артикула', () => {
   const h = loadCodeGs();
-  const save = over => h.call({ action: 'saveArticle', password: ADMIN, company: 'global_food', article: article(over) }).error;
+  const save = over => h.call({ action: 'saveArticle', password: ADMIN, company: 'ГФ', article: article(over) }).error;
   assert.equal(save({ sku: '' }).code, 'ARTICLE_INVALID');
   assert.equal(save({ sku: '30 001' }).code, 'ARTICLE_INVALID');
   assert.equal(save({ sku: 'ГФ_30001' }).code, 'ARTICLE_INVALID');
@@ -155,24 +156,24 @@ test('saveArticle: проверка полей, категории и повто
   assert.match(twin.message, /строка 3/);
   assert.equal(h.call({ action: 'saveArticle', password: ADMIN, company: 'nobody', article: article() }).error.code, 'ARTICLE_INVALID');
   // У другой компании тот же артикул можно.
-  assert.equal(h.call({ action: 'saveArticle', password: ADMIN, company: 'studio_vkusa', article: article({ sku: '10165' }) }).ok, true);
+  assert.equal(h.call({ action: 'saveArticle', password: ADMIN, company: 'СВ', article: article({ sku: '10165' }) }).ok, true);
 });
 
 test('saveArticle: правка строки на месте; сдвинутая строка не перезаписывается', () => {
   const h = loadCodeGs();
   sheetRow(h, GF, 4)[6] = 5000; // «Тираж» в G сайт не трогает
-  const reply = h.call({ action: 'saveArticle', password: ADMIN, company: 'global_food', row: 4, originalSku: '10167', article: article({ sku: '10167', name: 'НОВОЕ ИМЯ', run: '1' }) });
+  const reply = h.call({ action: 'saveArticle', password: ADMIN, company: 'ГФ', row: 4, originalSku: '10167', article: article({ sku: '10167', name: 'НОВОЕ ИМЯ', run: '1' }) });
   assert.equal(reply.ok, true);
   assert.deepEqual(plain(sheetRow(h, GF, 4)), [1, 'ГФ', 10167, '80x120', 'цвет', 'НОВОЕ ИМЯ', 5000, '']);
-  const stale = h.call({ action: 'saveArticle', password: ADMIN, company: 'global_food', row: 4, originalSku: '10165', article: article() });
+  const stale = h.call({ action: 'saveArticle', password: ADMIN, company: 'ГФ', row: 4, originalSku: '10165', article: article() });
   assert.equal(stale.error.code, 'ARTICLE_CHANGED');
   // Смена артикула на занятый — отказ; существующий дубль 19743 правке своей строки не мешает.
-  assert.equal(h.call({ action: 'saveArticle', password: ADMIN, company: 'global_food', row: 4, originalSku: '10167', article: article({ sku: '10165' }) }).error.code, 'ARTICLE_DUPLICATE');
+  assert.equal(h.call({ action: 'saveArticle', password: ADMIN, company: 'ГФ', row: 4, originalSku: '10167', article: article({ sku: '10165' }) }).error.code, 'ARTICLE_DUPLICATE');
   // Старый дубль 19743: категория обязательна, а вторую строку с категорией сохранить нельзя (сломала бы каталог).
   // Такую строку правят в таблице.
   const rows19743 = h.sheets[GF].data.map((r, i) => (r[2] === '19743' ? i + 1 : 0)).filter(Boolean);
   h.sheets[GF].data[rows19743[1] - 1][0] = '';
-  const save19743 = (row, category) => h.call({ action: 'saveArticle', password: ADMIN, company: 'global_food', row, originalSku: '19743', article: article({ sku: '19743', category }) });
+  const save19743 = (row, category) => h.call({ action: 'saveArticle', password: ADMIN, company: 'ГФ', row, originalSku: '19743', article: article({ sku: '19743', category }) });
   assert.equal(save19743(rows19743[1], '').error.code, 'ARTICLE_INVALID');
   assert.equal(save19743(rows19743[0], '1').ok, true);
   const twin = save19743(rows19743[1], '1').error;
@@ -202,14 +203,14 @@ test('articleLayouts: машина и печать артикула и спис�
   const h = loadCodeGs({ sheets: sheetsWithMachines(), layouts: LAYOUTS });
   const reply = h.call({ action: 'articleLayouts', password: ADMIN });
   assert.deepEqual(plain(reply.machines), [{ name: 'Nilpeter', paints: ['Pantones', 'Черн.'] }, { name: 'Gallus', paints: ['CMYK', 'Pantones', 'Черн.'] }]);
-  const first = reply.articles.find(a => a.companyId === 'global_food' && a.row === 3);
+  const first = reply.articles.find(a => a.companyId === 'ГФ' && a.row === 3);
   assert.deepEqual([first.machine, first.print], ['Nilpeter', 'Черн.']);
   assert.deepEqual([reply.articles[1].machine, reply.articles[1].print], ['', '']);
 });
 
 test('saveArticle: машина и печать обязательны, печать — из красок машины, пишутся в свои столбцы', () => {
   const h = loadCodeGs({ sheets: sheetsWithMachines() });
-  const save = over => h.call({ action: 'saveArticle', password: ADMIN, company: 'global_food', article: article(over) });
+  const save = over => h.call({ action: 'saveArticle', password: ADMIN, company: 'ГФ', article: article(over) });
   assert.match(save({}).error.message, /машину/);
   assert.match(save({ machine: 'Xerox', print: 'CMYK' }).error.message, /Машины «Xerox» нет/);
   assert.equal(save({ machine: 'Gallus' }).error.message, 'Укажите печать');
@@ -219,7 +220,7 @@ test('saveArticle: машина и печать обязательны, печа
   const row = sheetRow(h, GF, reply.row);
   assert.deepEqual(plain(row.slice(8, 10)), ['Gallus', 'CMYK']);
   // Правка строки меняет машину и печать.
-  const edited = h.call({ action: 'saveArticle', password: ADMIN, company: 'global_food', row: 3, originalSku: '10165', article: article({ sku: '10165', machine: 'Gallus', print: 'Pantones' }) });
+  const edited = h.call({ action: 'saveArticle', password: ADMIN, company: 'ГФ', row: 3, originalSku: '10165', article: article({ sku: '10165', machine: 'Gallus', print: 'Pantones' }) });
   assert.equal(edited.ok, true);
   assert.deepEqual(plain(sheetRow(h, GF, 3).slice(8, 10)), ['Gallus', 'Pantones']);
 });
@@ -235,7 +236,7 @@ test('пиклист «Печать»: отдаётся в articleLayouts; пе�
   const h = loadCodeGs({ sheets: all, layouts: LAYOUTS });
   const lists = h.call({ action: 'articleLayouts', password: ADMIN }).picklists;
   assert.deepEqual(plain(lists), { color: ['Цветная', 'Ч/Б'], material: ['Термо Топ'], print: ['CMYK', 'Черн.'] });
-  const save = over => h.call({ action: 'saveArticle', password: ADMIN, company: 'global_food', article: article(over) });
+  const save = over => h.call({ action: 'saveArticle', password: ADMIN, company: 'ГФ', article: article(over) });
   // Pantones Gallus печатает, но в пиклисте его нет.
   assert.equal(save({ machine: 'Gallus', print: 'Pantones' }).error.message, 'Печати «Pantones» нет на листе «Пиклисты». Выберите вариант из списка или добавьте новый на лист');
   assert.equal(save({ machine: 'Gallus', print: 'CMYK' }).ok, true);
@@ -246,9 +247,9 @@ test('пиклист «Печать»: отдаётся в articleLayouts; пе�
 
 test('deleteArticle: удаляет строку, только если в ней тот же артикул', () => {
   const h = loadCodeGs();
-  assert.equal(h.call({ action: 'deleteArticle', password: ADMIN, company: 'global_food', row: 3, sku: '10167' }).error.code, 'ARTICLE_CHANGED');
-  assert.equal(h.call({ action: 'deleteArticle', password: ADMIN, company: 'global_food', row: 99, sku: '10165' }).error.code, 'ARTICLE_CHANGED');
-  const reply = h.call({ action: 'deleteArticle', password: ADMIN, company: 'global_food', row: 3, sku: '10165' });
+  assert.equal(h.call({ action: 'deleteArticle', password: ADMIN, company: 'ГФ', row: 3, sku: '10167' }).error.code, 'ARTICLE_CHANGED');
+  assert.equal(h.call({ action: 'deleteArticle', password: ADMIN, company: 'ГФ', row: 99, sku: '10165' }).error.code, 'ARTICLE_CHANGED');
+  const reply = h.call({ action: 'deleteArticle', password: ADMIN, company: 'ГФ', row: 3, sku: '10165' });
   assert.equal(reply.ok, true);
   assert.equal(sheetRow(h, GF, 3)[2], '10167');
   assert.ok(!h.sheets[GF].data.some(r => r[2] === '10165'));
@@ -257,7 +258,7 @@ test('deleteArticle: удаляет строку, только если в не�
 // ───── Загрузка макета и статус заявки ─────
 
 const JPG = Buffer.from('fake jpg bytes').toString('base64');
-const upload = (h, over = {}) => h.call({ action: 'uploadLayout', password: ADMIN, company: 'global_food', row: 3, sku: '10165', fileName: 'макет.jpg', type: 'image/jpeg', data: JPG, ...over });
+const upload = (h, over = {}) => h.call({ action: 'uploadLayout', password: ADMIN, company: 'ГФ', row: 3, sku: '10165', fileName: 'макет.jpg', type: 'image/jpeg', data: JPG, ...over });
 
 test('layoutSizePart и layoutFileName: имя по правилу, занятое — со следующей версией', () => {
   const h = loadCodeGs();
@@ -268,6 +269,8 @@ test('layoutSizePart и layoutFileName: имя по правилу, занято
   // Всегда с версией: первый макет — 1, дальше — старшая версия артикула + 1; файл без номера — версия 1.
   assert.equal(h.ctx.layoutFileName('ГФ', '19747', '80 х 120', 'jpg', []), 'ГФ_19747_1_80x120.jpg');
   assert.equal(h.ctx.layoutFileName('ГФ', '10338', 'D80', 'jpg', ['ГФ_10338_D80.jpg']), 'ГФ_10338_2_D80.jpg');
+  // Версия считается по файлам своей компании: у СВ 15053 своя нумерация.
+  assert.equal(h.ctx.layoutFileName('СВ', '15053', 'D35', 'jpg', ['ГФ_15053_3_D35.jpg']), 'СВ_15053_1_D35.jpg');
   assert.equal(h.ctx.layoutFileVersion('ГФ_10165_12_80x120.jpg'), 12);
   assert.equal(h.ctx.layoutFileName('СВ', '19392', '', 'png', []), 'СВ_19392_1.png');
   assert.equal(h.ctx.layoutFileName('ГФ', '10165', '80 х 120', 'jpg', ['гф_10165_80x120.JPG', 'ГФ_10165_2_80x120.jpg']), 'ГФ_10165_3_80x120.jpg');
@@ -299,14 +302,17 @@ test('uploadLayout: новый файл без токена в PUT, имя в «
   assert.deepEqual(h.disk.filesIn(DISK_ROOT).filter(n => n.includes('10165')), ['ГФ_10165_4_80x120.jpg']);
 });
 
-test('uploadLayout: общий артикул 15053 — имя у обеих компаний, старый общий файл в корзину', () => {
-  const h = loadCodeGs({ layouts: LAYOUTS, sheetOptions: { layoutColumn: true } });
-  const gfRow = h.sheets[GF].data.findIndex(r => r[2] === '15053') + 1;
+test('uploadLayout: один номер у двух компаний — меняется только строка и файл своей компании', () => {
+  const h = loadCodeGs({ layouts: [...LAYOUTS, 'СВ_15053_D35.jpg'], sheetOptions: { layoutColumn: true } });
+  const rows = h.sheets[GF].data.map((r, i) => [r[1], r[2], i + 1]).filter(([, sku]) => sku === '15053');
+  const gfRow = rows.find(([prefix]) => prefix === 'ГФ')[2];
+  const svRow = rows.find(([prefix]) => prefix === 'СВ')[2];
+  const svBefore = h.sheets[GF].data[svRow - 1][7] ?? '';
   const reply = upload(h, { row: gfRow, sku: '15053', type: 'image/png' });
   assert.equal(reply.name, 'ГФ_15053_2.png');
-  const names = [GF, SV].map(name => h.sheets[name].data.find(r => r[2] === '15053')[7]);
-  assert.deepEqual(names, ['ГФ_15053_2.png', 'ГФ_15053_2.png']);
-  assert.deepEqual(plain(reply.trashed), ['ГФ_15053_D35.jpg']);
+  assert.equal(h.sheets[GF].data[gfRow - 1][7], 'ГФ_15053_2.png');
+  assert.equal(h.sheets[GF].data[svRow - 1][7] ?? '', svBefore, 'строка СВ 15053 не тронута');
+  assert.deepEqual(plain(reply.trashed), ['ГФ_15053_D35.jpg'], 'файл СВ_15053 не в корзине');
 });
 
 test('uploadLayout: два старых файла по правилу — оба в корзину, остаётся новый', () => {
@@ -455,7 +461,7 @@ test('столбец «Версия»: articleLayouts пишет версию н
   });
   const h = loadCodeGs({ sheets: all, layouts: LAYOUTS });
   const reply = h.call({ action: 'articleLayouts', password: ADMIN });
-  const first = reply.articles.find(item => item.companyId === 'global_food' && item.sku === '10165');
+  const first = reply.articles.find(item => item.companyId === 'ГФ' && item.sku === '10165');
   assert.deepEqual([first.layout, first.version], ['ГФ_10165_3_80x120.jpg', 3]);
   const gf = h.sheets[GF].data;
   const at = sku => gf.find(row => String(row[2]) === sku)?.[8];
@@ -464,6 +470,6 @@ test('столбец «Версия»: articleLayouts пишет версию н
   assert.equal(at('10338'), 1);
   assert.equal(at('13470') ?? '', '');
   h.sheets[GF].data[2][3] = '80 х 120';
-  assert.equal(h.call({ action: 'uploadLayout', password: ADMIN, company: 'global_food', row: 3, sku: '10165', fileName: 'макет.jpg', type: 'image/jpeg', data: JPG }).name, 'ГФ_10165_4_80x120.jpg');
+  assert.equal(h.call({ action: 'uploadLayout', password: ADMIN, company: 'ГФ', row: 3, sku: '10165', fileName: 'макет.jpg', type: 'image/jpeg', data: JPG }).name, 'ГФ_10165_4_80x120.jpg');
   assert.equal(h.sheets[GF].data[2][8], 4);
 });

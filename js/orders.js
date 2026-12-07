@@ -12,6 +12,7 @@ import { refreshCustomerEmail } from './customer-email.js';
 import { confirmAction } from './confirm.js';
 import { forgetArticles, loadArticles } from './articles.js';
 import { forgetCategories, loadCategories } from './categories.js';
+import { forgetCustomers, loadCustomers } from './customers.js';
 import { LAYOUTS_REFRESH_MS, adminBar, adminErrorText, deleteOrderButton, deleteOrderRequest, setOrderStatusRequest, statusSelect, deleteOutcome, isAdmin, needsLayoutsRefresh, rebuildLayoutsRequest, roleOf } from './admin.js';
 
 // Вкладка «Заявки»: все заявки с листа «Заявки» в таблице, новые сверху.
@@ -127,17 +128,19 @@ function renderAdminChrome() {
   $('#tech-table').hidden = !admin;
   if (!admin && $('#tech-table-dialog').open) $('#tech-table-dialog').close();
   // Вкладка «Артикулы» — только у администратора. Открыта, а роль клиентская — показываем расчёт.
-  $('#articles-tab').hidden = !admin;
-  $('#categories-tab').hidden = !admin;
+  $('#admin-menu').hidden = !admin;
+  if (!admin) $('#admin-menu').open = false;
   if (!admin) {
     forgetArticles();
     forgetCategories();
+    forgetCustomers();
     forgetTechPage();
   }
-  if (location.hash === '#articles' || location.hash === '#categories') {
+  if (location.hash === '#articles' || location.hash === '#categories' || location.hash === '#customers' || location.hash === '#companies') {
     showView();
     loadArticles();
     loadCategories();
+    loadCustomers();
   }
   // Страница техтаблицы открыта по ссылке или после входа: роль стала известна — показываем и загружаем.
   if (isTechHash()) {
@@ -496,11 +499,13 @@ export function currentView() {
   if (location.hash === '#orders') return 'orders';
   if (location.hash === '#articles' && isAdmin()) return 'articles';
   if (location.hash === '#categories' && isAdmin()) return 'categories';
+  if (location.hash === '#customers' && isAdmin()) return 'customers';
+  if (location.hash === '#companies' && isAdmin()) return 'companies';
   if (isTechHash() && isAdmin()) return 'tech';
   return 'calc';
 }
 
-const VIEW_TITLES = { calc: 'FB-print — Расчёт стоимости', orders: 'FB-print — Заявки', articles: 'FB-print — Артикулы', categories: 'FB-print — Категории', tech: 'FB-print — Техтаблица' };
+const VIEW_TITLES = { calc: 'FB-print — Расчёт стоимости', orders: 'FB-print — Заявки', articles: 'FB-print — Артикулы', categories: 'FB-print — Категории', customers: 'FB-print — Заказчики', companies: 'FB-print — Компании', tech: 'FB-print — Техтаблица' };
 
 export function showView() {
   const view = currentView();
@@ -508,6 +513,8 @@ export function showView() {
   $('#orders-view').hidden = view !== 'orders';
   $('#articles-view').hidden = view !== 'articles';
   $('#categories-view').hidden = view !== 'categories';
+  $('#customers-view').hidden = view !== 'customers';
+  $('#companies-view').hidden = view !== 'companies';
   $('#tech-view').hidden = view !== 'tech';
   // Техтаблица открывается из «Заявок», поэтому в шапке отмечена эта вкладка.
   const tabView = view === 'tech' ? 'orders' : view;
@@ -515,6 +522,10 @@ export function showView() {
     if (tab.dataset.view === tabView) tab.setAttribute('aria-current', 'page');
     else tab.removeAttribute('aria-current');
   });
+  // Открыт раздел из «Управления» — само меню выделено, как активная вкладка; после перехода список закрыт.
+  const menu = $('#admin-menu');
+  menu.classList.toggle('is-current', [...menu.querySelectorAll('a')].some(link => link.dataset.view === tabView));
+  menu.open = false;
   document.title = VIEW_TITLES[view];
   renderDock();
 }
