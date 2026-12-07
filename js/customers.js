@@ -1,7 +1,7 @@
 // Разделы «Заказчики» и «Компании» у администратора: листы «Заказчики» и «Компании», один запрос customers.
 // Заказчик входит на сайт своим паролем и видит только свои компании. Пароль задаёт админ: скрипт хеширует его
 // и пишет в таблицу только соль и хеш. Компания — префикс (её номер: им называются артикулы и макеты), название
-// и заказчик; префикс и название не повторяются, у готовой компании меняется только заказчик.
+// и заказчик; префикс и название не повторяются. Префикс после создания не меняется, название и заказчик — да.
 import { $ } from './format.js';
 import { adminErrorText, isAdmin, postAction } from './admin.js';
 import { toast } from './toast.js';
@@ -30,15 +30,16 @@ export const normalPrefix = value => String(value ?? '').trim().toLocaleUpperCas
 const sameKey = value => String(value ?? '').trim().toLocaleLowerCase('ru-RU').replace(/ё/g, 'е');
 
 // Проблема компании до запроса; '' — можно отправлять. companies — уже известные компании [{ id, name }].
+// У правки префикс не проверяется (он не меняется), а название не должно совпасть с чужим.
 export function companyProblem({ prefix, name, customer }, editing = false, companies = []) {
   if (!editing) {
     if (!PREFIX_PATTERN.test(String(prefix ?? '').trim())) return 'Префикс — от 1 до 6 букв или цифр, без пробелов и «_»';
     const own = companies.find(item => sameKey(item.id) === sameKey(prefix));
     if (own) return `Префикс ${own.id} уже у компании «${own.name}»`;
-    if (!String(name ?? '').trim()) return 'Укажите название компании';
-    const twin = companies.find(item => sameKey(item.name) === sameKey(name));
-    if (twin) return `Компания «${twin.name}» уже есть, её префикс ${twin.id}`;
   }
+  if (!String(name ?? '').trim()) return 'Укажите название компании';
+  const twin = companies.find(item => sameKey(item.name) === sameKey(name) && !(editing && sameKey(item.id) === sameKey(prefix)));
+  if (twin) return `Компания «${twin.name}» уже есть, её префикс ${twin.id}`;
   if (!customer) return 'Выберите заказчика';
   return '';
 }
@@ -242,7 +243,6 @@ function openCompanyForm(company) {
   form.elements.prefix.value = company.id ?? '';
   form.elements.name.value = company.name ?? '';
   form.elements.prefix.readOnly = editing;
-  form.elements.name.readOnly = editing;
   const options = [new Option('Выберите заказчика', ''), ...view.list.map(item => new Option(item.name, item.id))];
   form.elements.customer.replaceChildren(...options);
   // Новая компания при единственном заказчике — сразу он.
@@ -250,7 +250,7 @@ function openCompanyForm(company) {
   form.elements.customer.value = view.list.some(item => item.id === preset) ? preset : '';
   showError('#company-form-error', '');
   $('#company-dialog').showModal();
-  (editing ? form.elements.customer : form.elements.prefix).focus();
+  (editing ? form.elements.name : form.elements.prefix).focus();
 }
 
 async function submit({ event, dialog, submitId, idle, errorId, problem, request, done }) {
@@ -326,7 +326,7 @@ export function initCustomers({ onCatalogChange } = {}) {
       event, dialog: '#company-dialog', submitId: '#company-submit', idle: 'Сохранить', errorId: '#company-form-error',
       problem: () => companyProblem(fields, editing, companyRows(view.list, view.orphans)),
       request: () => saveCompanyRequest({ ...fields, editing }),
-      done: () => (editing ? `Компания ${fields.prefix}: заказчик сменён.` : `Компания ${fields.prefix} «${fields.name}» добавлена.`)
+      done: () => (editing ? `Компания ${fields.prefix} «${fields.name}» сохранена.` : `Компания ${fields.prefix} «${fields.name}» добавлена.`)
     });
   });
 

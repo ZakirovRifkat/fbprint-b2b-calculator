@@ -76,6 +76,29 @@ function readCompanies() {
   return companiesCache;
 }
 
+// Компания по префиксу или по названию (строки заявок до 07.12.2026 хранят названия). Нет такой — null.
+function findCompany(value, companies = readCompanies()) {
+  const key = layoutKey(value);
+  if (!key) return null;
+  return companies.find(company => layoutKey(company.prefix) === key) || companies.find(company => layoutKey(company.name) === key) || null;
+}
+
+// Ячейка «Компания» на листах заявок: префикс «ГФ» или несколько через запятую «ГФ, СВ».
+const orderCompanyRefs = value => text(value).split(',').map(part => part.trim()).filter(Boolean);
+// Для ответа сайту: текущие названия компаний (переименование видно сразу) и их префиксы.
+const orderCompanyNames = (value, companies) => orderCompanyRefs(value).map(ref => (findCompany(ref, companies) || { name: ref }).name).join(', ');
+const orderCompanyIds = (value, companies) => orderCompanyRefs(value).map(ref => (findCompany(ref, companies) || {}).id).filter(Boolean);
+
+// Компании для чтения заявок; нет листа «Компании» — пусто, и заявки показываются как записаны.
+function companiesOrNone() {
+  try {
+    return readCompanies();
+  } catch (error) {
+    console.warn(`Компании не прочитаны: ${error.message}`);
+    return [];
+  }
+}
+
 // Компании, которые видит вход: админ — все, заказчик — свои.
 function companiesFor(access) {
   const all = readCompanies();
@@ -294,10 +317,17 @@ function doPost(e) {
     if (!validOrder(order)) {
       return json({ error: { code: 'INVALID_ORDER', message: 'Заявка заполнена неверно' } });
     }
-    // Заказчик заказывает только за свои компании.
-    const ownNames = new Set(companiesFor(access).map(company => company.name));
-    if (order.lines.some(line => !ownNames.has(field(line.company, 100)))) {
-      return json({ error: { code: 'INVALID_ORDER', message: 'В заявке компания, которой нет у вашего заказчика' } });
+    // Заказчик заказывает только за свои компании. Сайт шлёт префикс (companyId) и название; дальше
+    // в строке — префикс (его пишем на листы) и текущее название (для сообщения и сверки цен).
+    const allowed = new Set(companiesFor(access).map(company => company.id));
+    const known = readCompanies();
+    for (const line of order.lines) {
+      const company = findCompany(field(line.companyId, 20), known) || findCompany(field(line.company, 100), known);
+      if (!company || !allowed.has(company.id)) {
+        return json({ error: { code: 'INVALID_ORDER', message: 'В заявке компания, которой нет у вашего заказчика' } });
+      }
+      line.companyId = company.id;
+      line.company = company.name;
     }
     // Повтор той же заявки (ответ не дошёл, клиент нажал «Отправить» снова) — второй заявки нет.
     const requestId = orderRequestId(order);
@@ -344,10 +374,11 @@ function doPost(e) {
 
 // Похожа ли заявка на настоящую. Персональных данных в ней нет: номер, компания и позиции.
 // Заявки или позиции (у каждой — company, название компании), которые видит вход: заказчик — только своих компаний.
+// Заявка видна, если хоть одна её компания — заказчика (в одной заявке компании одного заказчика).
 function ownOrders(items, access) {
   if (!access || access.role !== 'client') return items;
-  const names = new Set(companiesFor(access).map(company => company.name));
-  return items.filter(item => names.has(item.company));
+  const allowed = new Set(companiesFor(access).map(company => company.id));
+  return items.filter(item => (item.companyIds || [item.companyId]).some(id => allowed.has(id)));
 }
 
 function validOrder(order) {
@@ -609,7 +640,8 @@ function findChatId() {
 // возвращает { earlier: ответ } и строку не занимает.
 function reserveOrderRow(order, requestId = '') {
   const sheet = ordersSheet();
-  const companies = [...new Set(order.lines.map(line => field(line.company, 100)).filter(Boolean))].join(', ');
+  // В «Компании» — префиксы: название компании можно сменить, префикс — нет.
+  const companies = [...new Set(order.lines.map(line => field(line.companyId, 20) || field(line.company, 100)).filter(Boolean))].join(', ');
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -783,7 +815,7 @@ function deleteOrder(number) {
 function writeOrderLines(order, sizes = []) {
   const values = order.lines.map((line, index) => [
     order.number,
-    cellText(field(line.company, 100)),
+    cellText(field(line.companyId, 20) || field(line.company, 100)),
     cellText(field(line.sku, 40)),
     cellText(field(line.name, 300)),
     Number(line.quantity),
@@ -844,10 +876,12 @@ function readOrderLines(number) {
   if (!/^FB-\d+/.test(number)) return [];
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(LINES_SHEET);
   if (!sheet) return [];
+  const companies = companiesOrNone();
   const lines = sheet.getDataRange().getValues().slice(1)
     .filter(row => text(row[0]) === number)
     .map(row => ({
-      company: text(row[1]),
+      company: orderCompanyNames(row[1], companies),
+      companyId: orderCompanyIds(row[1], companies)[0] || '',
       sku: text(row[2]),
       name: text(row[3]),
       quantity: toNumber(row[4]) || 0,
@@ -884,13 +918,15 @@ function cellText(value) {
 // Строки без номера вида FB-… пропускаются. Статус «shipped» — в колонке E стоит «Отгружено».
 // Администратор получает ещё layouts из колонок F–H: статус сборки, ссылку на папку и проблемы.
 function readOrders(role) {
+  const companies = companiesOrNone();
   return rows(SpreadsheetApp.getActiveSpreadsheet(), ORDERS_SHEET, 1)
     .filter(row => /^FB-\d+/.test(text(row[0])))
     .map(row => {
       const order = {
         number: text(row[0]),
         sentAt: Object.prototype.toString.call(row[1]) === '[object Date]' ? row[1].toISOString() : text(row[1]),
-        company: text(row[2]),
+        company: orderCompanyNames(row[2], companies),
+        companyIds: orderCompanyIds(row[2], companies),
         total: toNumber(row[3]) || 0,
         status: text(row[4]) === SHIPPED ? 'shipped' : ''
       };
@@ -2534,10 +2570,17 @@ function saveCompanyReply(request, role) {
     const companies = readCompanies();
     const own = companies.find(item => layoutKey(item.prefix) === layoutKey(prefix));
     const customerColumn = headerColumn(sheet, 'Заказчик');
+    // Правка: префикс — номер компании и не меняется; меняются название (если прислано) и заказчик.
+    // Название переименовывается везде сразу: на листах заявок, «Артикулы» и «Напечатано» стоит префикс.
     if (editing) {
       if (!own) return articleError('COMPANY_CHANGED', 'Компании уже нет на листе. Обновите страницу');
+      if (name) {
+        const twin = companies.find(item => item !== own && layoutKey(item.name) === layoutKey(name));
+        if (twin) return articleError('COMPANY_INVALID', `Компания «${name}» уже есть, её префикс ${twin.prefix}`);
+      }
       const prefixes = sheet.getRange(2, headerColumn(sheet, 'Префикс'), Math.max(sheet.getLastRow() - 1, 1), 1).getValues();
       const index = prefixes.findIndex(row => layoutKey(row[0]) === layoutKey(prefix));
+      if (name) sheet.getRange(index + 2, headerColumn(sheet, 'Название')).setValue(name);
       sheet.getRange(index + 2, customerColumn).setNumberFormat('@').setValue(customer);
       companiesCache = null;
       return { ok: true, id: own.id };
@@ -3228,11 +3271,13 @@ function markPrintedReply(request, role) {
     const known = new Set(readPrinted(spreadsheet).map(item => `${layoutKey(item.layout)}|${item.orders.join(', ')}`));
     const day = Utilities.formatDate(new Date(), TIME_ZONE, 'dd.MM.yyyy');
     const added = [];
+    // В «Компании» — префикс: сайт присылает название, оно может смениться.
+    const companies = companiesOrNone();
     items.forEach(item => {
       const key = `${layoutKey(item.layout)}|${ordersText}`;
       if (known.has(key)) return;
       known.add(key);
-      added.push([item.layout, item.company, item.sku, ordersText, day]);
+      added.push([item.layout, (findCompany(item.company, companies) || { id: item.company }).id, item.sku, ordersText, day]);
     });
     if (added.length) sheet.getRange(sheet.getLastRow() + 1, 1, added.length, PRINTED_HEADER.length).setNumberFormat('@').setValues(added);
     return { ok: true, added: added.length };

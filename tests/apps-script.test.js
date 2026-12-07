@@ -58,7 +58,7 @@ test('orders: клиент — как раньше, без layouts и layoutsAle
   assert.equal(client.role, 'client');
   assert.equal('layoutsAlert' in client, false);
   assert.deepEqual(client.orders.map(o => Object.keys(o).sort()), [
-    ['company', 'number', 'sentAt', 'status', 'total'], ['company', 'number', 'sentAt', 'status', 'total']
+    ['company', 'companyIds', 'number', 'sentAt', 'status', 'total'], ['company', 'companyIds', 'number', 'sentAt', 'status', 'total']
   ]);
   assert.deepEqual(client.orders.map(o => [o.number, o.status]), [['FB-0002 от 09.11.2026', 'shipped'], ['FB-0001 от 09.11.2026', '']]);
 

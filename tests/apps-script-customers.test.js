@@ -1,7 +1,7 @@
 // Заказчики: вход по паролю заказчика (хеш на листе), каждый видит только своё, действия админа.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COMPANIES, GF, TEST_PASSWORDS, companiesSheet, customersSheet, defaultSheets, loadCodeGs, makeSheet, plain, putOrder } from './gas-harness.js';
+import { COMPANIES, GF, LINES, ORDERS, TEST_PASSWORDS, companiesSheet, customersSheet, defaultSheets, loadCodeGs, makeSheet, plain, putOrder } from './gas-harness.js';
 
 const ADMIN = TEST_PASSWORDS.admin;
 const CLIENT = TEST_PASSWORDS.client;
@@ -108,8 +108,13 @@ test('customers, saveCustomer, saveCompany: список с компаниями
   assert.match(company({ prefix: 'гф', name: 'Нова', customer: '3' }).error.message, /уже у компании «Глобал Фуд»/);
   // Префикс пишется заглавными.
   assert.deepEqual(company({ prefix: 'нв', name: 'Нова', customer: '3' }), { ok: true, id: 'НВ' });
-  // Правка — только заказчик.
+  // Правка: без названия — только заказчик.
   assert.equal(company({ prefix: 'НВ', customer: '2', editing: true }).ok, true);
+  // Название можно сменить, но не на чужое; префикс остаётся прежним.
+  assert.match(company({ prefix: 'НВ', name: 'глобал фуд', customer: '2', editing: true }).error.message, /уже есть/);
+  assert.deepEqual(company({ prefix: 'НВ', name: 'Новая', customer: '2', editing: true }), { ok: true, id: 'НВ' });
+  assert.equal(company({ prefix: 'НВ', name: 'Новая', customer: '2', editing: true }).ok, true, 'своё же название — не повтор');
+  assert.equal(admin(h, { action: 'customers' }).customers.find(item => item.id === '2').companies.find(c => c.id === 'НВ').name, 'Новая');
   const after = admin(h, { action: 'customers' });
   assert.deepEqual(after.customers.find(item => item.id === '2').companies.map(c => c.id), ['ДМ', 'НВ']);
   assert.equal(admin(h, { action: 'customers', password: CLIENT }).error?.code ?? plain(h.call({ action: 'customers', password: CLIENT })).error.code, 'ADMIN_REQUIRED');
@@ -155,4 +160,36 @@ test('saveCustomer с companies: отмеченные компании пере�
   // Без поля companies компании не трогаются.
   assert.equal(admin(h, { action: 'saveCustomer', id: '3', name: 'Третий заказчик' }).moved, 0);
   assert.deepEqual(owners(), { 1: 'ГФ', 2: 'СВ', 3: 'ДМ' });
+});
+
+test('заявки по префиксам: на листы пишутся префиксы, смешанная заявка видна заказчику, старые названия читаются', () => {
+  const h = loadCodeGs();
+  // Новая заявка двух компаний: сайт шлёт companyId, на листах — префиксы.
+  const sent = plain(h.order([['Глобал Фуд', '10165'], ['Студия Вкуса', '19018']], CLIENT, {}));
+  assert.equal(sent.ok, true);
+  const orderRow = h.sheets[ORDERS].data.find(row => row[0] === sent.number);
+  assert.equal(orderRow[2], 'ГФ, СВ');
+  assert.deepEqual(h.sheets[LINES].data.filter(row => row[0] === sent.number).map(row => row[1]), ['ГФ', 'СВ']);
+  // Старая строка с названиями — тоже чья-то заявка.
+  putOrder(h, 'FB-0090 от 01.12.2026', new Date('2026-12-01T10:00:00Z'), [['Глобал Фуд', '10165'], ['Студия Вкуса', '19018']]);
+  const orders = plain(h.call({ action: 'orders', password: CLIENT })).orders;
+  const mixed = orders.filter(item => item.company === 'Глобал Фуд, Студия Вкуса').map(item => [item.number, item.companyIds.join(',')]);
+  assert.deepEqual(mixed, [['FB-0090 от 01.12.2026', 'ГФ,СВ'], [sent.number, 'ГФ,СВ']]);
+  const lines = plain(h.call({ action: 'orderLines', password: CLIENT, number: sent.number })).lines;
+  assert.deepEqual(lines.map(line => [line.companyId, line.company]), [['ГФ', 'Глобал Фуд'], ['СВ', 'Студия Вкуса']]);
+  // Переименование видно сразу: в ответе текущее название, на листе по-прежнему префикс.
+  h.sheets['Компании'].data[1][1] = 'Глобал Фуд Плюс';
+  const renamed = plain(h.call({ action: 'orders', password: CLIENT })).orders.find(item => item.number === sent.number);
+  assert.equal(renamed.company, 'Глобал Фуд Плюс, Студия Вкуса');
+  assert.equal(h.sheets[ORDERS].data.find(row => row[0] === sent.number)[2], 'ГФ, СВ');
+});
+
+test('заявка: companyId сайта важнее названия; неизвестный префикс — отказ', () => {
+  const h = loadCodeGs();
+  const line = (company, companyId) => ({ company, companyId, sku: '10165', name: 'Этикетка 10165', quantity: 1000, urgency: 'Стандартный', unitPrice: 2, total: 2000 });
+  // Название устарело, префикс верный — заявка принимается и пишется с префиксом.
+  const sent = plain(h.call({ action: 'order', password: CLIENT, total: 2000, lines: [line('Старое имя', 'ГФ')] }));
+  assert.equal(sent.ok, true);
+  assert.equal(h.sheets[LINES].data.find(row => row[0] === sent.number)[1], 'ГФ');
+  assert.equal(plain(h.call({ action: 'order', password: CLIENT, total: 2000, lines: [line('Нет такой', 'ЗЗ')] })).error.code, 'INVALID_ORDER');
 });

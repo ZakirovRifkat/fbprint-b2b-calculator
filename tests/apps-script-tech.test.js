@@ -118,7 +118,8 @@ test('markPrinted: дописывает макеты на лист «Напеч�
   assert.deepEqual(plain(mark({ orders: ['FB-0050'], items: [item, { company: 'Студия Вкуса', sku: '19018', layout: '' }] })), { ok: true, added: 1 });
   const sheet = h.sheets['Напечатано'];
   assert.deepEqual(plain(sheet.data[0]), ['Макет', 'Компания', 'Артикул', 'Заявки', 'Дата']);
-  assert.deepEqual(plain(sheet.data[1].slice(0, 4)), ['ГФ_10165_3_80x120.jpg', 'Глобал Фуд', '10165', 'FB-0041, FB-0043']);
+  // В «Компании» — префикс, хоть сайт и прислал название.
+  assert.deepEqual(plain(sheet.data[1].slice(0, 4)), ['ГФ_10165_3_80x120.jpg', 'ГФ', '10165', 'FB-0041, FB-0043']);
   // История технолога — без номеров заявок.
   sheet.data.push(['ГФ_10167_80x120.jpg', 'Глобал Фуд', '10167', 'История технолога', '09.05.2026']);
   assert.deepEqual(plain(call(h).printed), [

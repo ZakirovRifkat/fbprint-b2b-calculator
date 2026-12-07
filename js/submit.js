@@ -89,6 +89,8 @@ export async function submitOrder() {
     catalogVersion: state.data.version,
     total: orderTotal(),
     lines: state.order.map(line => ({
+      // Префикс — из ключа позиции «ГФ/10165»: название компании могут переименовать, префикс — нет.
+      companyId: String(line.key ?? '').split('/')[0],
       company: line.company,
       sku: line.sku,
       name: line.name,

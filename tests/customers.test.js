@@ -22,7 +22,7 @@ test('companyProblem: префикс 1–6 букв или цифр, назва�
   assert.equal(companyProblem({ prefix: 'НВ', name: ' ', customer: '1' }), 'Укажите название компании');
   assert.equal(companyProblem({ prefix: 'НВ', name: 'Нова', customer: '' }), 'Выберите заказчика');
   assert.equal(companyProblem({ prefix: 'НВ', name: 'Нова', customer: '1' }), '');
-  assert.equal(companyProblem({ prefix: 'ГФ', name: '', customer: '2' }, true), '');
+  assert.equal(companyProblem({ prefix: 'ГФ', name: 'Глобал Фуд', customer: '2' }, true), '');
 });
 
 test('companyProblem: префикс и название не повторяются — без регистра и с «ё» = «е»', () => {
@@ -30,8 +30,10 @@ test('companyProblem: префикс и название не повторяют
   assert.equal(companyProblem({ prefix: 'гф', name: 'Нова', customer: '1' }, false, companies), 'Префикс ГФ уже у компании «Глобал Фуд»');
   assert.equal(companyProblem({ prefix: 'НВ', name: ' студия вкуса ', customer: '1' }, false, companies), 'Компания «Студия Вкуса» уже есть, её префикс СВ');
   assert.equal(companyProblem({ prefix: 'НВ', name: 'Нова', customer: '1' }, false, companies), '');
-  // Правка не проверяет префикс и название: они не меняются.
+  // Правка: префикс не проверяется, своё название — не повтор, чужое — повтор, пустое — нельзя.
   assert.equal(companyProblem({ prefix: 'ГФ', name: 'Глобал Фуд', customer: '2' }, true, companies), '');
+  assert.equal(companyProblem({ prefix: 'ГФ', name: 'Студия вкуса', customer: '2' }, true, companies), 'Компания «Студия Вкуса» уже есть, её префикс СВ');
+  assert.equal(companyProblem({ prefix: 'ГФ', name: ' ', customer: '2' }, true, companies), 'Укажите название компании');
   assert.equal(normalPrefix(' гф1 '), 'ГФ1');
 });
 
