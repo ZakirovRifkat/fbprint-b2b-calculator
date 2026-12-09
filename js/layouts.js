@@ -120,26 +120,36 @@ function renderCompanyFilter() {
   select.value = view.filter.company;
 }
 
+const companyName = id => view.companies.find(company => company.id === id)?.name ?? id;
+
+// Карточка — как у артикула: превью с тегом версии, артикул, компания и размер, наименование, файл макета ссылкой,
+// внизу «Изменить» и корзина. Клик по превью открывает окно «Изменить» с крупным макетом.
 function layoutCard(layout) {
   const card = node('li', 'article-card layout-card');
   const latest = latestVersion(layout);
-  const preview = node('div', 'article-preview');
-  if (latest?.path) {
+  const ok = Boolean(latest?.path);
+  card.dataset.state = ok ? 'ok' : 'problem';
+  const preview = node('button', 'article-preview');
+  preview.type = 'button';
+  preview.setAttribute('aria-label', `Открыть макет ${layoutTitle(layout)}`);
+  preview.addEventListener('click', () => openLayoutForm(layout));
+  if (ok) {
     preview.dataset.path = latest.path;
     paintPreview(preview);
   } else {
-    preview.append(node('span', 'article-preview-note', latest?.missing ? 'Файла нет на Диске' : 'Нет картинки'));
+    preview.append(node('span', 'article-preview-note', latest?.missing ? 'Файла нет на Диске' : 'Нет макета'));
   }
   card.append(preview);
   if (latest) card.append(node('span', 'article-version', `Версия ${latest.version}`));
 
   const body = node('div', 'article-body');
   const head = node('p', 'article-head');
-  head.append(node('strong', '', layoutTitle(layout)), node('span', '', layout.size));
-  body.append(head);
-  if (layout.name && layout.sku) body.append(node('p', 'article-name', layout.name));
+  head.append(node('strong', '', layout.sku || layout.name), node('span', '', [companyName(layout.company), layout.size].filter(Boolean).join(' · ')));
+  body.append(head, node('h2', 'article-name', layout.sku ? layout.name || 'Без названия' : 'Макет без артикула'));
   if (layout.sku && !layout.inArticles) body.append(node('p', 'layout-note', 'Артикула нет на листе «Артикулы»'));
-  if (latest) body.append(latestRow(latest));
+  if (latest) body.append(fileLink(latest.file, latest.path, latest.missing));
+  else body.append(node('p', 'article-problem', 'Нет версий'));
+  if (latest?.date) body.append(node('small', 'article-row', `Загружен ${latest.date}`));
 
   const actions = node('div', 'article-actions');
   const edit = node('button', 'text-button', 'Изменить');
@@ -163,6 +173,19 @@ function layoutCard(layout) {
   return card;
 }
 
+// Имя файла ссылкой: по клику скрипт даёт временную ссылку Яндекса, браузер скачивает файл. Файла нет — просто текст.
+function fileLink(file, path, missing) {
+  if (!path || missing) {
+    const text = node('p', 'article-problem', `${file} — файла нет на Диске`);
+    return text;
+  }
+  const link = node('button', 'article-file', file);
+  link.type = 'button';
+  link.title = `Скачать ${file}`;
+  link.addEventListener('click', () => download(link, path, file));
+  return link;
+}
+
 // Удаление последней версии: макет и исходник — в корзину Диска, строка — с листа. Версию у артикула скрипт не даст.
 async function deleteLatest(layout, latest, button) {
   const older = layout.versions.filter(version => version.version !== latest.version).length;
@@ -182,27 +205,6 @@ async function deleteLatest(layout, latest, button) {
     toast(adminErrorText(error, 'Версия не удалена'), { persist: true });
     button.disabled = false;
   }
-}
-
-// Последняя версия: дата загрузки (кто загрузил, не показывается) и скачивание картинки и исходника.
-function latestRow(version) {
-  const row = node('div', 'layout-version');
-  row.append(node('span', 'layout-version-meta', version.date));
-  const actions = node('span', 'layout-version-actions');
-  actions.append(downloadButton('Макет', version.path, version.file, version.missing ? 'Файла нет на Диске' : ''));
-  if (version.source) actions.append(downloadButton('Исходник', version.sourcePath, version.source, version.sourcePath ? '' : 'Файла нет на Диске'));
-  row.append(actions);
-  return row;
-}
-
-function downloadButton(text, path, file, problem) {
-  const button = node('button', 'text-button', text);
-  button.type = 'button';
-  button.title = problem || `Скачать ${file}`;
-  button.setAttribute('aria-label', `${text}: скачать ${file}`);
-  button.disabled = !path;
-  button.addEventListener('click', () => download(button, path, file));
-  return button;
 }
 
 async function download(button, path, file) {
@@ -248,6 +250,7 @@ async function loadPreviews(shown) {
     document.querySelectorAll('#layout-list .article-preview[data-path]').forEach(box => {
       if (batch.includes(box.dataset.path)) paintPreview(box);
     });
+    if (batch.includes($('#layout-form-preview').dataset.path)) paintFormPreview($('#layout-form-preview').dataset.path);
   }
 }
 
@@ -277,12 +280,14 @@ function syncFileFields() {
     $(`#layout-${id}-chosen`).hidden = !file;
     $(`#layout-${id}-chosen-name`).textContent = file?.name ?? '';
   });
+  $('#layout-file-drop .layout-drop-text').firstChild.textContent = latest ? 'Заменить: перетащите файл сюда или ' : 'Перетащите файл сюда или ';
+  $('#layout-source-drop .layout-drop-text').firstChild.textContent = latest?.source ? 'Заменить: перетащите файл сюда или ' : 'Добавить: перетащите файл сюда или ';
   $('#layout-file-hint').textContent = form.files.layout
-    ? `Станет версией ${next}. ${latest ? 'Прежние версии останутся на Яндекс Диске.' : ''}`
-    : 'JPG, PNG или PDF, имя файла любое.';
+    ? `Станет версией ${next}.${latest ? ' Прежние версии останутся на Яндекс Диске.' : ''}`
+    : 'JPG, PNG или PDF, имя файла любое. Новый файл станет следующей версией.';
   $('#layout-source-hint').textContent = form.files.layout || !latest
-    ? 'Файл Illustrator или другой: ai, eps, pdf, psd, cdr, svg, tif, indd, zip. Необязательно.'
-    : `Без нового макета исходник добавится к версии ${latest.version}${latest.source ? ` вместо ${latest.source}` : ''}.`;
+    ? 'Illustrator или другой: ai, eps, pdf, psd, cdr, svg, tif, indd, zip.'
+    : `Исходник версии ${latest.version}.${latest.source ? ' Прежний останется на Яндекс Диске.' : ''}`;
   $('#layout-attach-row').hidden = !(form.layout.sku && form.files.layout);
 }
 
@@ -298,8 +303,11 @@ function openLayoutForm(layout) {
   form.files = { layout: null, source: null };
   const latest = latestVersion(layout);
   $('#layout-form').reset();
-  $('#layout-form-title').textContent = `Изменить макет ${layoutTitle(layout)}`;
-  $('#layout-form-current').textContent = latest ? `Сейчас версия ${latest.version}: ${latest.file}` : 'Версий пока нет.';
+  $('#layout-form-title').textContent = `Макет ${layoutTitle(layout)}`;
+  $('#layout-form-current').textContent = [companyName(layout.company), layout.size, latest && `версия ${latest.version}`, latest?.date && `загружен ${latest.date}`].filter(Boolean).join(' · ');
+  $('#layout-file-current').replaceChildren(latest ? fileLink(latest.file, latest.path, latest.missing) : node('span', 'layout-form-empty', 'Макета ещё нет'));
+  $('#layout-source-current').replaceChildren(latest?.source ? fileLink(latest.source, latest.sourcePath, !latest.sourcePath) : node('span', 'layout-form-empty', 'Исходника нет'));
+  showFormPreview(latest);
   const free = !layout.sku;
   document.querySelectorAll('[data-layout-info]').forEach(field => { field.hidden = !free; });
   if (free) {
@@ -316,6 +324,36 @@ function openLayoutForm(layout) {
   $('#layout-progress').hidden = true;
   syncFileFields();
   $('#layout-dialog').showModal();
+}
+
+// Крупный макет в окне: сразу превью карточки, потом крупное (XL).
+const largePreviews = new Map();
+function paintFormPreview(path) {
+  const src = largePreviews.get(path) || previews.get(path) || '';
+  const waiting = Boolean(path) && !largePreviews.has(path);
+  const image = $('#layout-form-image');
+  image.hidden = !src;
+  if (src && image.getAttribute('src') !== src) image.src = src;
+  if (!src) image.removeAttribute('src');
+  $('#layout-form-spinner').hidden = !waiting || Boolean(src);
+  $('#layout-form-note').hidden = Boolean(src) || waiting;
+}
+
+function showFormPreview(latest) {
+  const path = latest && !latest.missing ? latest.path : '';
+  $('#layout-form-preview').dataset.path = path;
+  $('#layout-form-image').alt = latest ? `Макет ${latest.file}` : '';
+  paintFormPreview(path);
+  if (!path || largePreviews.has(path)) return;
+  layoutPreviewsRequest([path], 'XL')
+    .then(payload => largePreviews.set(path, String(payload.previews?.[path] ?? '')))
+    .catch(error => {
+      console.warn('Крупное превью не загружено:', error);
+      largePreviews.set(path, '');
+    })
+    .finally(() => {
+      if ($('#layout-form-preview').dataset.path === path) paintFormPreview(path);
+    });
 }
 
 function setLayoutBusy(busy) {

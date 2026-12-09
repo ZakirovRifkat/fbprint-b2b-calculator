@@ -431,9 +431,14 @@ button.article-preview:hover{background:var(--tint)}
 .customer-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-4)}
 .customer-dialog .password-field{display:block}
 /* Раздел «Макеты»: карточка как у артикула, снизу — список версий со скачиванием. */
-.layout-version{display:grid;gap:var(--space-2);margin-top:var(--space-2);padding-top:var(--space-2);border-top:var(--border-soft);font-size:var(--text-sm)}
-.layout-version-meta{color:var(--muted);font-size:var(--text-xs)}
-.layout-version-actions{display:flex;flex-wrap:wrap;gap:var(--space-4)}
+button.article-file{padding:0;border:0;background:none;text-align:left;text-decoration:underline;cursor:pointer}
+button.article-file:disabled{cursor:progress;opacity:.6}
+.layout-card .article-preview{cursor:pointer}
+.layout-form-preview{position:relative;display:grid;place-items:center;height:min(46vh,420px);margin:0 0 var(--space-4);padding:var(--space-3);border:var(--border-soft);border-radius:var(--radius);background:var(--paper-soft);color:var(--muted)}
+.layout-form-preview img{max-width:100%;max-height:100%;object-fit:contain}
+.layout-form-file{margin:0;display:flex;flex-wrap:wrap;gap:var(--space-2)}
+.layout-form-file .article-problem{margin:0}
+.layout-form-empty{color:var(--muted);font-size:var(--text-sm)}
 .layout-form-current{margin:0 0 var(--space-4);color:var(--muted);font-size:var(--text-sm);overflow-wrap:anywhere}
 .layout-progress{margin:var(--space-3) 0 0;font-size:var(--text-sm);font-variant-numeric:tabular-nums}
 .layout-note{margin:0;color:var(--warn);font-size:var(--text-sm)}

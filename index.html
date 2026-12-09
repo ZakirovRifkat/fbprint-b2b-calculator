@@ -8,9 +8,9 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <!-- Версии файлов: node tools/stamp-version.mjs. Не правьте руками. -->
-  <meta name="app-version" content="8680853074">
+  <meta name="app-version" content="86e355a9c9">
   <link rel="stylesheet" href="tokens.css?v=deb5f92ab7">
-  <link rel="stylesheet" href="style.css?v=8f90803f7e">
+  <link rel="stylesheet" href="style.css?v=e0dd4fb8a2">
   <script type="importmap">
   {
     "imports": {
@@ -26,7 +26,7 @@
       "./js/excel.js": "./js/excel.js?v=afb0565a91",
       "./js/format.js": "./js/format.js?v=1cbee78a2f",
       "./js/import.js": "./js/import.js?v=cfc2ae589f",
-      "./js/layouts.js": "./js/layouts.js?v=0ec68730af",
+      "./js/layouts.js": "./js/layouts.js?v=8c1f242309",
       "./js/load.js": "./js/load.js?v=b29ca97e3c",
       "./js/order.js": "./js/order.js?v=01ea81535d",
       "./js/orders.js": "./js/orders.js?v=476e6b1cad",
@@ -557,6 +557,11 @@
       <div class="dialog-step">
         <h2 id="layout-form-title">Изменить макет</h2>
         <p class="layout-form-current" id="layout-form-current"></p>
+        <div class="layout-form-preview" id="layout-form-preview">
+          <img id="layout-form-image" alt="" hidden>
+          <span class="article-preview-spinner" id="layout-form-spinner" hidden></span>
+          <span class="article-preview-note" id="layout-form-note" hidden>Превью нет</span>
+        </div>
         <div class="article-form-grid">
           <label class="article-field" data-layout-info hidden>Название
             <input name="name" maxlength="100" autocomplete="off">
@@ -572,7 +577,8 @@
             <label class="size-round"><input type="checkbox" id="layout-size-round"> Круглая</label>
           </div>
           <div class="article-field article-field--wide">
-            <span id="layout-file-label">Новая версия макета</span>
+            <span id="layout-file-label">Макет</span>
+            <p class="layout-form-file" id="layout-file-current"></p>
             <label class="layout-drop" id="layout-file-drop">
               <input type="file" id="layout-file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" aria-labelledby="layout-file-label" aria-describedby="layout-file-hint">
               <span class="layout-drop-text">Перетащите файл сюда или <span class="layout-drop-pick">выберите</span></span>
@@ -585,6 +591,7 @@
           </div>
           <div class="article-field article-field--wide">
             <span id="layout-source-label">Исходник</span>
+            <p class="layout-form-file" id="layout-source-current"></p>
             <label class="layout-drop" id="layout-source-drop">
               <input type="file" id="layout-source" aria-labelledby="layout-source-label" aria-describedby="layout-source-hint">
               <span class="layout-drop-text">Перетащите файл сюда или <span class="layout-drop-pick">выберите</span></span>
