@@ -2658,13 +2658,29 @@ function categoryNumber(value, label, { integer = false, optional = false } = {}
   return { value: number };
 }
 
+// Размер этикетки в одном виде, без пробелов: «80х120» (кириллическая «х», меньшая сторона первой)
+// или «D110» у круглой. Понимает старые записи: «80 х 120», «120x80», «d 110». Не размер — ''.
+function normalSize(value) {
+  const number = '\\d+(?:,\\d+)?';
+  const compact = text(value).replace(/\s+/g, '').replace(/[xX×*Х]/g, 'х').replace(/\./g, ',');
+  const round = compact.match(new RegExp('^[dDдД][=-]?(' + number + ')$'));
+  if (round) return 'D' + round[1];
+  const sides = compact.match(new RegExp('^(' + number + ')х(' + number + ')$'));
+  if (!sides) return '';
+  const value1 = Number(sides[1].replace(',', '.'));
+  const value2 = Number(sides[2].replace(',', '.'));
+  return value1 <= value2 ? sides[1] + 'х' + sides[2] : sides[2] + 'х' + sides[1];
+}
+
 // Поля формы категории → значения. Правила те же, что у калькулятора при чтении каталога:
 // иначе одна неверная категория сломала бы каталог у всех клиентов.
 function categoryInput(input) {
   const data = input || {};
-  const size = field(data.size, 60);
+  const raw = field(data.size, 60);
   const color = field(data.color, 60);
-  if (!size) return { error: 'Укажите размер этикетки' };
+  if (!raw) return { error: 'Укажите размер этикетки' };
+  const size = normalSize(raw);
+  if (!size) return { error: 'Размер — две стороны в миллиметрах (80х120) или диаметр круглой этикетки (D110)' };
   if (!color) return { error: 'Укажите цветность' };
   const parts = {
     price: categoryNumber(data.price, 'Стоимость'),

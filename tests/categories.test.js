@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { installFakeDocument } from './fake-dom.js';
 
 installFakeDocument();
-const { autoFieldHint, categoryFormValues, categoryPreview, categorySaveFields, formNumber, formulaValue, priceChanges } = await import('../js/categories.js');
+const { autoFieldHint, categoryFormValues, categoryPreview, categorySaveFields, formNumber, formulaValue, priceChanges, parseSize, composeSize } = await import('../js/categories.js');
 
 test('formNumber: запятая, пробелы, пусто и мусор', () => {
   assert.equal(formNumber('1,13'), 1.13);
@@ -72,4 +72,17 @@ test('материал и намотка: подсказки материало�
   assert.equal(productionText({ material: 'Термо Топ', winding: 3 }), 'Термо Топ · намотка 3');
   assert.equal(productionText({ material: 'п/гл', winding: null }), 'п/гл');
   assert.equal(productionText({ material: '', winding: null }), 'Материал и намотка не указаны');
+});
+
+test('parseSize и composeSize: две стороны через «х» без пробелов, меньшая первой; круглая — D', () => {
+  assert.deepEqual(parseSize('80 х 120'), { round: false, a: '80', b: '120' });
+  assert.deepEqual(parseSize('72,6х77'), { round: false, a: '72,6', b: '77' });
+  assert.deepEqual(parseSize('D110'), { round: true, a: '110', b: '' });
+  assert.deepEqual(parseSize('D=105'), { round: true, a: '105', b: '' });
+  assert.deepEqual(parseSize('что-то'), { round: false, a: 'что-то', b: '' });
+  assert.equal(composeSize({ round: false, a: '120', b: '80' }), '80х120');
+  assert.equal(composeSize({ round: false, a: '77', b: '72.6' }), '72,6х77');
+  assert.equal(composeSize({ round: true, a: '110', b: '999' }), 'D110');
+  assert.equal(composeSize({ round: false, a: '80', b: '' }), '');
+  assert.equal(composeSize({ round: false, a: 'восемь', b: '120' }), '');
 });

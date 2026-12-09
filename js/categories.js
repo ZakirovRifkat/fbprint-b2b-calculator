@@ -86,6 +86,51 @@ export function productionText(category) {
 // Поля, которые форма заполняет сама, пока их не поправили руками: кратность и сниженный тираж «от».
 export const AUTO_FIELDS = ['multiple', 'reducedFrom'];
 
+// ───── Размер этикетки ─────
+// В таблице размер одного вида: «80х120» (кириллическая «х», без пробелов, меньшая сторона первой) или «D110».
+// В окне — две стороны или диаметр; «х» ставит сайт. Скрипт приводит размер к тому же виду ещё раз.
+const SIDE = /^\d+(?:[,.]\d+)?$/;
+const sideText = value => String(value ?? '').trim().replace('.', ',');
+const sideNumber = value => Number(sideText(value).replace(',', '.'));
+
+// «80 х 120», «120x80», «D110» → { round, a, b } для полей окна. Не разобрать — всё в первом поле.
+export function parseSize(size) {
+  const compact = String(size ?? '').replace(/\s+/g, '').replace(/[xX×*Х]/g, 'х');
+  const round = compact.match(/^[dDдД][=-]?(\d+(?:[,.]\d+)?)$/);
+  if (round) return { round: true, a: sideText(round[1]), b: '' };
+  const sides = compact.match(/^(\d+(?:[,.]\d+)?)х(\d+(?:[,.]\d+)?)$/);
+  if (sides) return { round: false, a: sideText(sides[1]), b: sideText(sides[2]) };
+  return { round: false, a: String(size ?? ''), b: '' };
+}
+
+// Поля окна → размер для таблицы. Не хватает стороны или не число — ''.
+export function composeSize({ round, a, b }) {
+  const first = sideText(a);
+  if (!SIDE.test(first.replace(',', '.'))) return '';
+  if (round) return `D${first}`;
+  const second = sideText(b);
+  if (!SIDE.test(second.replace(',', '.'))) return '';
+  return sideNumber(first) <= sideNumber(second) ? `${first}х${second}` : `${second}х${first}`;
+}
+
+// Поля размера в окне → скрытое поле size; у круглой — одно поле «Диаметр».
+function syncSize() {
+  const round = $('#category-size-round').checked;
+  $('#category-size-b').hidden = round;
+  $('#category-size-x').hidden = round;
+  $('#category-size-a').setAttribute('aria-label', round ? 'Диаметр, мм' : 'Первая сторона, мм');
+  $('#category-size-a').placeholder = round ? '110' : '80';
+  $('#category-form').elements.size.value = composeSize({ round, a: $('#category-size-a').value, b: $('#category-size-b').value });
+}
+
+function fillSize(size) {
+  const parts = parseSize(size);
+  $('#category-size-round').checked = parts.round;
+  $('#category-size-a').value = parts.a;
+  $('#category-size-b').value = parts.b;
+  syncSize();
+}
+
 // Значение по формуле для поля формы, текстом: «8000». Не посчитать — пусто.
 export function formulaValue(form, key) {
   const preview = categoryPreview(form);
@@ -343,12 +388,13 @@ export function openCategoryForm(category = null) {
   });
   const values = category ? categoryFormValues(category) : {};
   Object.entries(values).forEach(([key, value]) => { form.elements[key].value = value; });
+  fillSize(category?.size ?? '');
   // В таблице формула (или категория новая) — поле считается само.
   AUTO_FIELDS.forEach(key => { form.elements[key].dataset.auto = !category || category[`${key}Formula`] ? '1' : ''; });
   renderPreview();
   setBusy(false);
   $('#category-dialog').showModal();
-  form.elements.size.focus();
+  $('#category-size-a').focus();
 }
 
 function setBusy(busy) {
@@ -360,6 +406,14 @@ function setBusy(busy) {
 async function submitCategoryForm(event) {
   event.preventDefault();
   const fields = formFields();
+  if (!fields.size) {
+    $('#category-form-error').textContent = $('#category-size-round').checked
+      ? 'Укажите диаметр этикетки в миллиметрах, например 110'
+      : 'Укажите обе стороны этикетки в миллиметрах, например 80 и 120';
+    $('#category-form-error').hidden = false;
+    $('#category-size-a').focus();
+    return;
+  }
   if (editing) {
     const changes = priceChanges(editing, fields);
     if (changes.length) {
@@ -417,6 +471,12 @@ export function initCategories({ onCatalogChange } = {}) {
   refreshCatalog = onCatalogChange;
   $('#add-category').addEventListener('click', () => openCategoryForm());
   $('#category-form').addEventListener('submit', submitCategoryForm);
+  // Размер: каждая правка сторон сразу собирается в скрытое поле; галочка «Круглая» оставляет одно поле.
+  ['#category-size-a', '#category-size-b'].forEach(selector => $(selector).addEventListener('input', syncSize));
+  $('#category-size-round').addEventListener('change', () => {
+    syncSize();
+    $('#category-size-a').focus();
+  });
   $('#category-form').addEventListener('input', renderPreview);
   // Стёрли кратность или «от» и ушли из поля — возвращается значение по формуле.
   $('#category-form').addEventListener('change', event => { if (AUTO_FIELDS.includes(event.target.name)) renderPreview(event); });

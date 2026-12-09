@@ -430,6 +430,15 @@ button.article-preview:hover{background:var(--tint)}
 .company-empty{color:var(--warn)}
 .customer-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-4)}
 .customer-dialog .password-field{display:block}
+/* Размер категории: две стороны и «х» между ними, под ними — галочка «Круглая». */
+.size-field{display:grid;gap:var(--space-2)}
+.size-inputs{display:flex;align-items:center;gap:var(--space-2)}
+.size-inputs input{flex:1 1 0;min-width:0}
+.size-inputs input[hidden]{display:none}
+.size-x{flex:none;color:var(--muted);font-weight:var(--weight-bold)}
+.size-x[hidden]{display:none}
+.size-round{display:inline-flex;align-items:center;gap:var(--space-2);font-weight:var(--weight-regular);cursor:pointer}
+.size-round input{width:18px;height:18px;min-height:0;margin:0;padding:0;accent-color:var(--ink)}
 /* Зона для файла макета в окне артикула: перетащить файл или нажать и выбрать. */
 .layout-drop{position:relative;display:grid;place-items:center;min-height:88px;padding:var(--space-4);border:2px dashed var(--field-line);border-radius:var(--radius);background:var(--paper-soft);color:var(--muted);text-align:center;cursor:pointer;transition:border-color var(--duration-fast) var(--ease),background var(--duration-fast) var(--ease)}
 .layout-drop:hover,.layout-drop[data-over]{border-color:var(--ink);background:var(--tint)}

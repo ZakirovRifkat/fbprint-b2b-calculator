@@ -8,9 +8,9 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <!-- Версии файлов: node tools/stamp-version.mjs. Не правьте руками. -->
-  <meta name="app-version" content="31bcc2e16d">
+  <meta name="app-version" content="217f199344">
   <link rel="stylesheet" href="tokens.css?v=deb5f92ab7">
-  <link rel="stylesheet" href="style.css?v=fd8df71a4b">
+  <link rel="stylesheet" href="style.css?v=e79ef824b6">
   <script type="importmap">
   {
     "imports": {
@@ -19,7 +19,7 @@
       "./js/auth.js": "./js/auth.js?v=642eedc5f7",
       "./js/calculator.js": "./js/calculator.js?v=07f5331c34",
       "./js/catalog.js": "./js/catalog.js?v=fdd32c3c0c",
-      "./js/categories.js": "./js/categories.js?v=83bf48fa47",
+      "./js/categories.js": "./js/categories.js?v=c8b8901491",
       "./js/confirm.js": "./js/confirm.js?v=eae6c4b86c",
       "./js/customer-email.js": "./js/customer-email.js?v=23868d8689",
       "./js/customers.js": "./js/customers.js?v=c73fb7a780",
@@ -566,9 +566,17 @@
             <select name="customer" id="category-customer" required></select>
             <small>У каждого заказчика свои категории и цены.</small>
           </label>
-          <label class="article-field">Размер этикетки
-            <input name="size" required maxlength="60" autocomplete="off" placeholder="80 х 120">
-          </label>
+          <!-- Размер: две стороны в мм, «х» между ними ставит сайт; у круглой — один диаметр. В таблицу — «80х120» или «D110». -->
+          <div class="article-field size-field" role="group" aria-labelledby="category-size-label">
+            <span id="category-size-label">Размер этикетки, мм</span>
+            <div class="size-inputs">
+              <input id="category-size-a" inputmode="decimal" autocomplete="off" placeholder="80" aria-label="Первая сторона, мм">
+              <span class="size-x" id="category-size-x" aria-hidden="true">х</span>
+              <input id="category-size-b" inputmode="decimal" autocomplete="off" placeholder="120" aria-label="Вторая сторона, мм">
+            </div>
+            <label class="size-round"><input type="checkbox" id="category-size-round"> Круглая</label>
+            <input type="hidden" name="size">
+          </div>
           <label class="article-field">Цветность
             <select name="color" required></select>
           </label>

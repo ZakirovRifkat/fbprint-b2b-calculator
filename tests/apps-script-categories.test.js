@@ -58,7 +58,7 @@ test('saveCategory: новая категория — строка под пос
   assert.equal(reply.ok, true);
   assert.deepEqual([reply.row, reply.id], [4, '3']);
   const sheet = h.sheets[CAT];
-  assert.deepEqual(plain(sheet.data[3].slice(0, 7)), [3, '50 х 90', 'Цветная', 1.4, 6000, 1500, 2]);
+  assert.deepEqual(plain(sheet.data[3].slice(0, 7)), [3, '50х90', 'Цветная', 1.4, 6000, 1500, 2]);
   assert.equal(sheet.data[3][9], 2.8);
   assert.equal(sheet.data[3][13], 'от');
   assert.equal(sheet.data[3][15], 'до');
@@ -165,4 +165,16 @@ test('deleteCategory: занятую не удаляет и называет а�
   assert.equal(sheet.data[3][1], '* - при заказе минимального тиража и больше');
   assert.equal(sheet.formulas.has('3,8'), false);
   assert.equal(sheet.formulas.get('2,15'), '=F2');
+});
+
+test('saveCategory: размер пишется в одном виде — без пробелов, «х», меньшая сторона первой; круглая — D', () => {
+  const h = loadCodeGs({ sheets: sheets() });
+  const size = value => plain(call(h, { action: 'saveCategory', category: category({ size: value }) }));
+  const written = reply => h.sheets[CAT].data[reply.row - 1][1];
+  assert.equal(written(size('120 x 80')), '80х120');
+  assert.equal(written(size('77 х 72,6')), '72,6х77');
+  assert.equal(written(size('d 110')), 'D110');
+  assert.equal(written(size('D=105')), 'D105');
+  assert.match(size('восемьдесят').error.message, /две стороны/);
+  assert.match(size('80х').error.message, /две стороны/);
 });
