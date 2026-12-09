@@ -304,6 +304,7 @@ export function makeDisk() {
     else if (path === '/resources' && q.fields === 'public_url') kind = 'publicUrl';
     else if (path === '/resources' && q.fields === 'preview') kind = 'previewInfo';
     else if (path === '/resources/upload') kind = 'uploadLink';
+    else if (path === '/resources/download') kind = 'downloadLink';
     else if (path === '/resources' && method === 'delete') kind = 'delete';
     else if (path === '/resources') kind = 'list';
     else if (path === '' || path === '/') kind = 'info';
@@ -339,6 +340,11 @@ export function makeDisk() {
       nodes.delete(q.path);
       disk.trash.push(q.path);
       return resp(204);
+    }
+    if (kind === 'downloadLink') {
+      const node = nodes.get(q.path);
+      if (!node || node.type !== 'file') return resp(404, { error: 'DiskNotFoundError' });
+      return resp(200, { href: `https://downloader.disk.yandex.ru/disk/${encodeURIComponent(q.path)}` });
     }
     if (kind === 'previewInfo') {
       const node = nodes.get(q.path);

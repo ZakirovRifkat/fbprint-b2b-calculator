@@ -296,6 +296,8 @@ function doPost(e) {
   if (order.action === 'saveArticle') return json(saveArticleReply(order, role));
   if (order.action === 'deleteArticle') return json(deleteArticleReply(order, role));
   if (order.action === 'uploadLayout') return json(uploadLayoutReply(order, role));
+  if (order.action === 'layouts') return json(layoutsReply(role));
+  if (order.action === 'layoutDownload') return json(layoutDownloadReply(order, role));
   if (order.action === 'setOrderStatus') return json(setOrderStatusReply(order, role));
   if (order.action === 'sendCustomerEmail') return json(sendCustomerEmailReply(order, role));
   if (order.action === 'categoryRows') return json(categoryRowsReply(role));
@@ -3361,15 +3363,12 @@ function uploadLayoutReply(request, role) {
     const path = `${config.root}/${name}`;
     uploadDiskFile(path, bytes, type);
 
-    // Колонка «Макет» у строк этого артикула этой компании; старый файл — тот, что был в колонке.
-    const old = new Map();
+    // Колонка «Макет» у строк этого артикула этой компании. Старый файл остаётся на Диске: версии не удаляются.
     const lock = LockService.getScriptLock();
     lock.waitLock(30000);
     try {
       articleRowsWithSku(sku, company.layoutPrefix).forEach(place => {
         const cell = place.sheet.getRange(place.row, LAYOUT_COLUMN);
-        const found = resolveLayout(sku, cell.getValue(), files);
-        if (found.file) old.set(found.file.path, found.file);
         cell.setValue(name);
         const version = articleExtraColumns(place.sheet).version;
         if (version >= 0) place.sheet.getRange(place.row, version + 1).setValue(layoutFileVersion(name));
@@ -3378,18 +3377,162 @@ function uploadLayoutReply(request, role) {
     } finally {
       lock.releaseLock();
     }
-    const trashed = [];
-    old.forEach(file => {
-      if (diskPathKey(file.path) === diskPathKey(path) || !insideLayoutsRoot(file.path, config.root)) return;
-      const reply = diskRequest('delete', '/resources', { path: file.path, permanently: 'false' });
-      if (reply.code < 300) trashed.push(file.name);
-      else console.warn(`Старый макет ${file.path} не убран в корзину: ${reply.code}`);
-    });
-    return { ok: true, name, path, trashed };
+    // Новая версия — строкой на «Макеты». Не записалась — макет уже на Диске и в «Макете», это не ошибка загрузки.
+    try {
+      appendLayoutRow({
+        company: company.layoutPrefix, sku, size: text(size), version: layoutFileVersion(name), file: name,
+        by: 'админ', date: Utilities.formatDate(new Date(), TIME_ZONE, 'dd.MM.yyyy')
+      });
+    } catch (error) {
+      console.warn(`Макет ${name} не записан на лист «${LAYOUTS_SHEET}»: ${error.message}`);
+    }
+    return { ok: true, name, path, trashed: [] };
   } catch (error) {
     console.error(error);
     const reason = error.kind === 'auth' ? LAYOUT_ALERT_TEXT : error.message;
     return articleError('LAYOUT_UPLOAD_FAILED', `Не удалось загрузить макет: ${reason}`);
+  }
+}
+
+// ───── Макеты ─────
+// Лист «Макеты»: строка на версию макета. Макет — компания (префикс) и артикул или, если артикула нет, название.
+// Файл — картинка для просмотра и печати (имя по правилу layoutFileName), исходник — файл дизайнера (может не быть).
+// Версии не удаляются: старый файл остаётся на Диске. Какая версия стоит у артикула — колонка «Макет» на «Артикулах».
+const LAYOUTS_SHEET = 'Макеты';
+const LAYOUTS_HEADER = ['Компания', 'Артикул', 'Название', 'Размер', 'Версия', 'Файл', 'Исходник', 'Загрузил', 'Дата'];
+
+function layoutsSheet(create = false) {
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = spreadsheet.getSheetByName(LAYOUTS_SHEET);
+  if (!sheet && create) {
+    sheet = spreadsheet.insertSheet(LAYOUTS_SHEET);
+    sheet.getRange(1, 1, 1, LAYOUTS_HEADER.length).setValues([LAYOUTS_HEADER]).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+// Строки листа «Макеты»: [{ row, company, sku, name, size, version, file, source, by, date }]. Нет листа — [].
+function readLayoutRows() {
+  const sheet = layoutsSheet();
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  const header = sheetHeader(sheet);
+  const at = title => header.indexOf(title);
+  return sheet.getRange(2, 1, sheet.getLastRow() - 1, header.length).getValues()
+    .map((row, index) => {
+      const cell = title => (at(title) < 0 ? '' : row[at(title)]);
+      const date = cell('Дата');
+      return {
+        row: index + 2,
+        company: text(cell('Компания')),
+        sku: text(cell('Артикул')),
+        name: text(cell('Название')),
+        size: text(cell('Размер')),
+        version: Number(cell('Версия')) || layoutFileVersion(text(cell('Файл'))),
+        file: text(cell('Файл')),
+        source: text(cell('Исходник')),
+        by: text(cell('Загрузил')),
+        date: Object.prototype.toString.call(date) === '[object Date]' ? Utilities.formatDate(date, TIME_ZONE, 'dd.MM.yyyy') : text(date)
+      };
+    })
+    .filter(item => item.company && item.file);
+}
+
+// Новая строка на «Макеты». Лист создаётся сам. Текст — без превращения «60х100» в дату или число.
+function appendLayoutRow(item) {
+  const sheet = layoutsSheet(true);
+  const header = sheetHeader(sheet);
+  const values = header.map(title => {
+    const key = { 'Компания': 'company', 'Артикул': 'sku', 'Название': 'name', 'Размер': 'size', 'Версия': 'version', 'Файл': 'file', 'Исходник': 'source', 'Загрузил': 'by', 'Дата': 'date' }[title];
+    return key ? (item[key] ?? '') : '';
+  });
+  const row = Math.max(sheet.getLastRow(), 1) + 1;
+  sheet.getRange(row, 1, 1, values.length).setNumberFormat('@').setValues([values.map(value => (value === '' ? '' : String(value)))]);
+  return row;
+}
+
+// layouts: макеты для раздела «Макеты». Версии — новые сверху; current — имя файла в «Макете» артикула.
+// Файла нет на Диске — path пустой, missing: true.
+function layoutsReply(role) {
+  if (role !== 'admin') return { error: ADMIN_REQUIRED };
+  const config = layoutsConfig();
+  if (!config.token) return { error: LAYOUTS_NOT_CONFIGURED };
+  try {
+    const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+    const files = listLayoutFiles(config.root, config.ordersRoot);
+    const byName = new Map(files.map(file => [layoutKey(file.name), file]));
+    const articles = new Map();
+    articleEntries(spreadsheet).forEach(({ values, company }) => {
+      const sku = text(values[2] ?? '');
+      if (!sku) return;
+      const key = `${layoutKey(company.prefix)}|${layoutKey(sku)}`;
+      if (!articles.has(key)) articles.set(key, { name: text(values[5] ?? ''), current: text(values[LAYOUT_COLUMN - 1] ?? '') });
+    });
+    const groups = new Map();
+    readLayoutRows().forEach(item => {
+      const key = `${layoutKey(item.company)}|${layoutKey(item.sku || item.name)}`;
+      if (!groups.has(key)) {
+        const article = item.sku ? articles.get(`${layoutKey(item.company)}|${layoutKey(item.sku)}`) : null;
+        groups.set(key, {
+          company: item.company,
+          sku: item.sku,
+          name: item.sku ? (article ? article.name : '') : item.name,
+          size: item.size,
+          current: article ? article.current : '',
+          inArticles: Boolean(article),
+          versions: []
+        });
+      }
+      const group = groups.get(key);
+      const file = byName.get(layoutKey(item.file));
+      const source = item.source ? byName.get(layoutKey(item.source)) : null;
+      if (item.size) group.size = item.size;
+      group.versions.push({
+        version: item.version,
+        file: item.file,
+        path: file ? file.path : '',
+        missing: !file,
+        source: item.source,
+        sourcePath: source ? source.path : '',
+        by: item.by,
+        date: item.date
+      });
+    });
+    const layouts = [...groups.values()].map(group => {
+      group.versions.sort((a, b) => b.version - a.version);
+      return group;
+    });
+    return {
+      ok: true,
+      role,
+      companies: readCompanies().map(({ id, name, customer }) => ({ id, name, customer })),
+      layouts
+    };
+  } catch (error) {
+    console.error(error);
+    const reason = error.kind === 'auth' ? LAYOUT_ALERT_TEXT : error.message;
+    return { error: { code: 'LAYOUTS_READ_FAILED', message: `Не удалось прочитать макеты: ${reason}` } };
+  }
+}
+
+// layoutDownload: { path } → { href } — временная ссылка Яндекса на скачивание файла из папки макетов.
+function layoutDownloadReply(request, role) {
+  if (role !== 'admin') return { error: ADMIN_REQUIRED };
+  const config = layoutsConfig();
+  if (!config.token) return { error: LAYOUTS_NOT_CONFIGURED };
+  const path = field(request.path, 500);
+  if (!path || !insideLayoutsRoot(path, config.root)) return { error: { code: 'LAYOUT_DOWNLOAD_FAILED', message: 'Этого файла нет в папке макетов' } };
+  try {
+    const reply = diskRequest('get', '/resources/download', { path });
+    if (reply.code === 404) return { error: { code: 'LAYOUT_DOWNLOAD_FAILED', message: 'Файла уже нет на Яндекс Диске' } };
+    if (reply.code >= 300) diskFail(reply, 'Ссылка на скачивание');
+    const href = String(reply.body.href || '');
+    if (!isDiskPreviewUrl(href)) return { error: { code: 'LAYOUT_DOWNLOAD_FAILED', message: 'Яндекс Диск вернул неожиданную ссылку' } };
+    return { ok: true, href };
+  } catch (error) {
+    console.error(error);
+    const reason = error.kind === 'auth' ? LAYOUT_ALERT_TEXT : error.message;
+    return { error: { code: 'LAYOUT_DOWNLOAD_FAILED', message: `Не удалось получить ссылку: ${reason}` } };
   }
 }
 

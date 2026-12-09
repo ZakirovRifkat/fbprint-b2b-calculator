@@ -13,6 +13,7 @@ import { confirmAction } from './confirm.js';
 import { forgetArticles, loadArticles } from './articles.js';
 import { forgetCategories, loadCategories } from './categories.js';
 import { forgetCustomers, loadCustomers } from './customers.js';
+import { forgetLayouts, loadLayouts } from './layouts.js';
 import { LAYOUTS_REFRESH_MS, adminBar, adminErrorText, deleteOrderButton, deleteOrderRequest, setOrderStatusRequest, statusSelect, deleteOutcome, isAdmin, needsLayoutsRefresh, rebuildLayoutsRequest, roleOf } from './admin.js';
 
 // Вкладка «Заявки»: все заявки с листа «Заявки» в таблице, новые сверху.
@@ -134,13 +135,15 @@ function renderAdminChrome() {
     forgetArticles();
     forgetCategories();
     forgetCustomers();
+    forgetLayouts();
     forgetTechPage();
   }
-  if (location.hash === '#articles' || location.hash === '#categories' || location.hash === '#customers' || location.hash === '#companies') {
+  if (location.hash === '#articles' || location.hash === '#categories' || location.hash === '#customers' || location.hash === '#companies' || location.hash === '#layouts') {
     showView();
     loadArticles();
     loadCategories();
     loadCustomers();
+    loadLayouts();
   }
   // Страница техтаблицы открыта по ссылке или после входа: роль стала известна — показываем и загружаем.
   if (isTechHash()) {
@@ -501,11 +504,12 @@ export function currentView() {
   if (location.hash === '#categories' && isAdmin()) return 'categories';
   if (location.hash === '#customers' && isAdmin()) return 'customers';
   if (location.hash === '#companies' && isAdmin()) return 'companies';
+  if (location.hash === '#layouts' && isAdmin()) return 'layouts';
   if (isTechHash() && isAdmin()) return 'tech';
   return 'calc';
 }
 
-const VIEW_TITLES = { calc: 'FB-print — Расчёт стоимости', orders: 'FB-print — Заявки', articles: 'FB-print — Артикулы', categories: 'FB-print — Категории', customers: 'FB-print — Заказчики', companies: 'FB-print — Компании', tech: 'FB-print — Техтаблица' };
+const VIEW_TITLES = { calc: 'FB-print — Расчёт стоимости', orders: 'FB-print — Заявки', articles: 'FB-print — Артикулы', categories: 'FB-print — Категории', customers: 'FB-print — Заказчики', companies: 'FB-print — Компании', layouts: 'FB-print — Макеты', tech: 'FB-print — Техтаблица' };
 
 export function showView() {
   const view = currentView();
@@ -515,6 +519,7 @@ export function showView() {
   $('#categories-view').hidden = view !== 'categories';
   $('#customers-view').hidden = view !== 'customers';
   $('#companies-view').hidden = view !== 'companies';
+  $('#layouts-view').hidden = view !== 'layouts';
   $('#tech-view').hidden = view !== 'tech';
   // Техтаблица открывается из «Заявок», поэтому в шапке отмечена эта вкладка.
   const tabView = view === 'tech' ? 'orders' : view;

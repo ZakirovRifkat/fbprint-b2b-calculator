@@ -100,7 +100,7 @@ status: draft
 
 ## Связанные правила
 
-- [layouts.md](../rules/layouts.md) — выбор файла макета, имена, корзина
+- [layouts.md](../rules/layouts.md) — выбор файла макета, имена, версии
 - [api-and-errors.md](../rules/api-and-errors.md) — запросы, тайм-ауты, тексты ошибок
 - [access-and-roles.md](../rules/access-and-roles.md) — роль администратора
 - [catalog-validation.md](../rules/catalog-validation.md) — что каталог калькулятора примет после правки

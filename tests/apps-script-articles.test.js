@@ -289,7 +289,7 @@ test('uploadLayout: только администратору; тип, разм�
   assert.equal(upload(noToken).error.code, 'LAYOUTS_NOT_CONFIGURED');
 });
 
-test('uploadLayout: новый файл без токена в PUT, имя в «Макет» у всех строк артикула, старый — в корзину', () => {
+test('uploadLayout: новый файл без токена в PUT, имя в «Макет» у всех строк артикула, старый остаётся, строка на «Макеты»', () => {
   const h = loadCodeGs({ layouts: LAYOUTS, sheetOptions: { layoutColumn: true } });
   h.sheets[GF].data[2][3] = '80 х 120';
   const reply = upload(h);
@@ -298,9 +298,14 @@ test('uploadLayout: новый файл без токена в PUT, имя в «
   assert.deepEqual(h.disk.uploads.map(u => [u.path, u.auth]), [[path('ГФ_10165_4_80x120.jpg'), '']]);
   assert.ok(h.disk.uploads[0].bytes > 0);
   assert.equal(sheetRow(h, GF, 3)[7], 'ГФ_10165_4_80x120.jpg');
-  assert.deepEqual(plain(reply.trashed), ['ГФ_10165_3_80x120.jpg']);
-  assert.deepEqual(h.disk.trash, [path('ГФ_10165_3_80x120.jpg')]);
-  assert.deepEqual(h.disk.filesIn(DISK_ROOT).filter(n => n.includes('10165')), ['ГФ_10165_4_80x120.jpg']);
+  // Версии не удаляются: старый файл на месте, в корзину ничего не ушло.
+  assert.deepEqual(plain(reply.trashed), []);
+  assert.deepEqual(h.disk.trash, []);
+  assert.deepEqual(h.disk.filesIn(DISK_ROOT).filter(n => n.includes('10165')).sort(), ['ГФ_10165_3_80x120.jpg', 'ГФ_10165_4_80x120.jpg']);
+  // Новая версия записана на лист «Макеты».
+  const layouts = h.sheets['Макеты'].data;
+  assert.deepEqual(plain(layouts[0]), ['Компания', 'Артикул', 'Название', 'Размер', 'Версия', 'Файл', 'Исходник', 'Загрузил', 'Дата']);
+  assert.deepEqual(plain(layouts[1].slice(0, 8)), ['ГФ', '10165', '', '80 х 120', '4', 'ГФ_10165_4_80x120.jpg', '', 'админ']);
 });
 
 test('uploadLayout: один номер у двух компаний — меняется только строка и файл своей компании', () => {
@@ -313,15 +318,16 @@ test('uploadLayout: один номер у двух компаний — мен�
   assert.equal(reply.name, 'ГФ_15053_2.png');
   assert.equal(h.sheets[GF].data[gfRow - 1][7], 'ГФ_15053_2.png');
   assert.equal(h.sheets[GF].data[svRow - 1][7] ?? '', svBefore, 'строка СВ 15053 не тронута');
-  assert.deepEqual(plain(reply.trashed), ['ГФ_15053_D35.jpg'], 'файл СВ_15053 не в корзине');
+  assert.deepEqual(plain(reply.trashed), [], 'ни один файл не в корзине');
+  assert.ok(h.disk.filesIn(DISK_ROOT).includes('СВ_15053_D35.jpg'));
 });
 
-test('uploadLayout: в корзину — только файл из «Макета»; файлы того же номера не трогаются', () => {
+test('uploadLayout: старые файлы не трогаются — ни из «Макета», ни с тем же номером', () => {
   const h = loadCodeGs({ layouts: LAYOUTS, sheetOptions: { layoutColumn: true, gfLayouts: { 10350: 'ГФ_10350_1.jpg' } } });
   const row = h.sheets[GF].data.findIndex(r => r[2] === '10350') + 1;
   const reply = upload(h, { row, sku: '10350' });
-  assert.deepEqual(plain(reply.trashed), ['ГФ_10350_1.jpg']);
-  assert.deepEqual(h.disk.filesIn(DISK_ROOT).filter(n => n.includes('10350')).sort(), ['ГФ_10350_2.jpg', reply.name].sort());
+  assert.deepEqual(plain(reply.trashed), []);
+  assert.deepEqual(h.disk.filesIn(DISK_ROOT).filter(n => n.includes('10350')).sort(), ['ГФ_10350_1.jpg', 'ГФ_10350_2.jpg', reply.name].sort());
   assert.equal(h.sheets[GF].data[row - 1][7], reply.name);
 });
 
@@ -482,4 +488,32 @@ test('столбец «Версия»: articleLayouts пишет версию н
   h.sheets[GF].data[2][3] = '80 х 120';
   assert.equal(h.call({ action: 'uploadLayout', password: ADMIN, company: 'ГФ', row: 3, sku: '10165', fileName: 'макет.jpg', type: 'image/jpeg', data: JPG }).name, 'ГФ_10165_4_80x120.jpg');
   assert.equal(h.sheets[GF].data[2][8], 4);
+});
+
+test('layouts: макеты с листа «Макеты» — версии новые сверху, текущая из «Макета» артикула; только админу', () => {
+  const h = loadCodeGs({ layouts: [...LAYOUTS, 'ГФ_10165_4_80x120.jpg'], sheetOptions: { layoutColumn: true, gfLayouts: { 10165: 'ГФ_10165_4_80x120.jpg' } } });
+  h.sheets['Макеты'] = makeSheet('Макеты', [
+    ['Компания', 'Артикул', 'Название', 'Размер', 'Версия', 'Файл', 'Исходник', 'Загрузил', 'Дата'],
+    ['ГФ', '10165', '', '80х120', '3', 'ГФ_10165_3_80x120.jpg', '', 'перенос', ''],
+    ['ГФ', '10165', '', '80х120', '4', 'ГФ_10165_4_80x120.jpg', '', 'админ', '08.12.2026'],
+    ['ГФ', '', 'Бирка халат', '35х110', '1', 'ГФ_пропал.jpg', '', 'дизайнер', '']
+  ]);
+  assert.equal(h.call({ action: 'layouts', password: CLIENT }).error.code, 'ADMIN_REQUIRED');
+  const reply = plain(h.call({ action: 'layouts', password: ADMIN }));
+  assert.equal(reply.ok, true);
+  const [article, named] = reply.layouts;
+  assert.deepEqual([article.company, article.sku, article.name, article.current], ['ГФ', '10165', 'Этикетка 10165', 'ГФ_10165_4_80x120.jpg']);
+  assert.deepEqual(article.versions.map(v => [v.version, v.file, v.by, v.missing]), [[4, 'ГФ_10165_4_80x120.jpg', 'админ', false], [3, 'ГФ_10165_3_80x120.jpg', 'перенос', false]]);
+  assert.equal(article.versions[0].path, path('ГФ_10165_4_80x120.jpg'));
+  // Макет без артикула — по названию; файла нет на Диске — missing.
+  assert.deepEqual([named.sku, named.name, named.inArticles, named.versions[0].missing], ['', 'Бирка халат', false, true]);
+});
+
+test('layoutDownload: ссылка Яндекса только на файл из папки макетов', () => {
+  const h = loadCodeGs({ layouts: LAYOUTS });
+  assert.equal(h.call({ action: 'layoutDownload', password: CLIENT, path: path('ГФ_10165_3_80x120.jpg') }).error.code, 'ADMIN_REQUIRED');
+  const ok = plain(h.call({ action: 'layoutDownload', password: ADMIN, path: path('ГФ_10165_3_80x120.jpg') }));
+  assert.ok(ok.href.startsWith('https://downloader.disk.yandex.ru/'));
+  assert.match(plain(h.call({ action: 'layoutDownload', password: ADMIN, path: 'disk:/Личное/паспорт.jpg' })).error.message, /нет в папке макетов/);
+  assert.match(plain(h.call({ action: 'layoutDownload', password: ADMIN, path: path('ГФ_нет.jpg') })).error.message, /уже нет/);
 });

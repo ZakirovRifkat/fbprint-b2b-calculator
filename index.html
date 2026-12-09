@@ -8,14 +8,14 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <!-- Версии файлов: node tools/stamp-version.mjs. Не правьте руками. -->
-  <meta name="app-version" content="05d420ef17">
+  <meta name="app-version" content="52f4008b95">
   <link rel="stylesheet" href="tokens.css?v=deb5f92ab7">
-  <link rel="stylesheet" href="style.css?v=e79ef824b6">
+  <link rel="stylesheet" href="style.css?v=b44ff63d24">
   <script type="importmap">
   {
     "imports": {
       "./js/admin.js": "./js/admin.js?v=ac27d7a14a",
-      "./js/articles.js": "./js/articles.js?v=dcfd6049d7",
+      "./js/articles.js": "./js/articles.js?v=3205a846c6",
       "./js/auth.js": "./js/auth.js?v=642eedc5f7",
       "./js/calculator.js": "./js/calculator.js?v=07f5331c34",
       "./js/catalog.js": "./js/catalog.js?v=5230ddbd5c",
@@ -26,9 +26,10 @@
       "./js/excel.js": "./js/excel.js?v=afb0565a91",
       "./js/format.js": "./js/format.js?v=1cbee78a2f",
       "./js/import.js": "./js/import.js?v=cfc2ae589f",
+      "./js/layouts.js": "./js/layouts.js?v=0b35a1b024",
       "./js/load.js": "./js/load.js?v=b29ca97e3c",
       "./js/order.js": "./js/order.js?v=01ea81535d",
-      "./js/orders.js": "./js/orders.js?v=6493f036be",
+      "./js/orders.js": "./js/orders.js?v=476e6b1cad",
       "./js/pricing.js": "./js/pricing.js?v=8d98cefcd9",
       "./js/state.js": "./js/state.js?v=bae9cf03f1",
       "./js/submit.js": "./js/submit.js?v=520cc5e408",
@@ -65,6 +66,7 @@
           <a href="#categories" data-view="categories">Категории</a>
           <a href="#customers" data-view="customers">Заказчики</a>
           <a href="#companies" data-view="companies">Компании</a>
+          <a href="#layouts" data-view="layouts">Макеты</a>
         </div>
       </details>
     </nav>
@@ -413,6 +415,26 @@
     </div>
     <p class="orders-admin-alert" id="customers-error" role="alert" hidden></p>
     <ol class="customer-list" id="customer-list" aria-label="Заказчики"></ol>
+  </main>
+
+  <!-- Раздел «Макеты», только для администратора: лист «Макеты» — версии макетов с картинкой и исходником. -->
+  <main class="orders-view articles-view" id="layouts-view" aria-labelledby="layouts-title" hidden>
+    <div class="orders-head articles-head">
+      <div class="articles-title-row">
+        <h1 id="layouts-title" tabindex="-1">Макеты</h1>
+      </div>
+      <p>Все версии макетов: картинка для печати и исходник дизайнера. Старые версии не удаляются. У артикула стоит версия из его «Макета».</p>
+    </div>
+    <div class="articles-toolbar" id="layouts-toolbar" hidden>
+      <select class="layouts-company" id="layouts-company" aria-label="Компания"></select>
+      <div class="search-field articles-search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.35-4.35m2.35-5.65a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z"/></svg>
+        <input type="search" id="layouts-search" placeholder="Артикул, название или файл" aria-label="Найти макет" autocomplete="off">
+      </div>
+    </div>
+    <p class="orders-sync articles-sync" aria-live="polite"><span id="layouts-shown"></span></p>
+    <p class="orders-admin-alert" id="layouts-error" role="alert" hidden></p>
+    <ul class="article-cards" id="layout-list" aria-label="Макеты"></ul>
   </main>
 
   <!-- Раздел «Компании», только для администратора: лист «Компании». Префикс — номер компании, не повторяется и не меняется. -->
@@ -861,6 +883,6 @@
     <button class="toast-close" id="toast-close" type="button" aria-label="Закрыть уведомление" hidden>×</button>
   </div>
   <script src="config.js?v=d8de7b46b9"></script>
-  <script type="module" src="js/main.js?v=b092426e31"></script>
+  <script type="module" src="js/main.js?v=68624aec19"></script>
 </body>
 </html>
