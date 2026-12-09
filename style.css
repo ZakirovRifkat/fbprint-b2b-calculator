@@ -431,13 +431,11 @@ button.article-preview:hover{background:var(--tint)}
 .customer-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-4)}
 .customer-dialog .password-field{display:block}
 /* Раздел «Макеты»: карточка как у артикула, снизу — список версий со скачиванием. */
-.layout-versions{list-style:none;margin:var(--space-2) 0 0;padding:0;display:grid;gap:var(--space-1);border-top:var(--border-soft)}
-.layout-version{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:var(--space-1) var(--space-3);padding:var(--space-2) 0;border-bottom:var(--border-soft);font-size:var(--text-sm)}
-.layout-version:last-child{border-bottom:0}
-.layout-version-label{display:inline-flex;align-items:center;gap:var(--space-2);font-weight:var(--weight-bold)}
-.layout-current{padding:0 var(--space-2);border-radius:var(--radius-pill);background:var(--ink);color:var(--white);font-size:var(--text-xs)}
-.layout-version-meta{color:var(--muted);font-size:var(--text-xs);text-align:right}
-.layout-version-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:var(--space-4)}
+.layout-version{display:grid;gap:var(--space-2);margin-top:var(--space-2);padding-top:var(--space-2);border-top:var(--border-soft);font-size:var(--text-sm)}
+.layout-version-meta{color:var(--muted);font-size:var(--text-xs)}
+.layout-version-actions{display:flex;flex-wrap:wrap;gap:var(--space-4)}
+.layout-form-current{margin:0 0 var(--space-4);color:var(--muted);font-size:var(--text-sm);overflow-wrap:anywhere}
+.layout-progress{margin:var(--space-3) 0 0;font-size:var(--text-sm);font-variant-numeric:tabular-nums}
 .layout-note{margin:0;color:var(--warn);font-size:var(--text-sm)}
 .layouts-company{min-height:var(--control);max-width:100%;padding:0 var(--space-3);border:var(--border-field);border-radius:var(--radius);background:var(--white);color:var(--ink);font:inherit;font-weight:var(--weight-bold)}
 /* Размер категории: две стороны и «х» между ними, под ними — галочка «Круглая». */

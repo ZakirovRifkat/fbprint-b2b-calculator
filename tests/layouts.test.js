@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { installFakeDocument } from './fake-dom.js';
 
 installFakeDocument();
-const { currentVersion, filterLayouts, layoutTitle } = await import('../js/layouts.js');
+const { filterLayouts, latestVersion, layoutChoiceProblem, layoutRef, layoutTitle } = await import('../js/layouts.js');
 
 const article = {
   company: 'ГФ', sku: '10165', name: 'Салат', size: '80х120', current: 'ГФ_10165_3_80x120.jpg',
@@ -17,17 +17,30 @@ test('layoutTitle: префикс и артикул, без артикула —
   assert.equal(layoutTitle(named), 'СВ · Бирка халат');
 });
 
-test('currentVersion: версия из «Макета» артикула, иначе самая новая', () => {
-  assert.equal(currentVersion(article).version, 3);
-  assert.equal(currentVersion(named).version, 1);
-  assert.equal(currentVersion({ ...article, current: 'гф_10165_4_80X120.JPG'.replace('X', 'x') }).version, 4);
-  assert.equal(currentVersion({ ...article, versions: [] }), null);
+test('latestVersion: версия с самым большим номером, даже если у артикула стоит другая', () => {
+  assert.equal(latestVersion(article).version, 4);
+  assert.equal(latestVersion({ ...article, versions: [...article.versions].reverse() }).version, 4);
+  assert.equal(latestVersion(named).version, 1);
+  assert.equal(latestVersion({ ...article, versions: [] }), null);
 });
-
 test('filterLayouts: по компании и по тексту — артикул, название, имя файла', () => {
   const list = [article, named];
   assert.deepEqual(filterLayouts(list, { company: 'СВ', query: '' }), [named]);
   assert.deepEqual(filterLayouts(list, { company: '', query: 'халат' }), [named]);
   assert.deepEqual(filterLayouts(list, { company: '', query: '10165_4' }), [article]);
   assert.deepEqual(filterLayouts(list, { company: 'ГФ', query: 'халат' }), []);
+});
+
+test('layoutChoiceProblem: макет — JPG, PNG или PDF; исходник — свой список; пустой файл — ошибка', () => {
+  assert.equal(layoutChoiceProblem('layout', { name: 'a.JPG', size: 5 }), '');
+  assert.match(layoutChoiceProblem('layout', { name: 'a.ai', size: 5 }), /JPG, PNG или PDF/);
+  assert.equal(layoutChoiceProblem('source', { name: 'Салат финал.ai', size: 5 }), '');
+  assert.match(layoutChoiceProblem('source', { name: 'a.docx', size: 5 }), /Исходник/);
+  assert.equal(layoutChoiceProblem('source', { name: 'a.ai', size: 0 }), 'Файл пустой');
+  assert.equal(layoutChoiceProblem('layout', null), '');
+});
+
+test('layoutRef: с артикулом — компания и артикул, без — компания и название', () => {
+  assert.deepEqual(layoutRef(article), { company: 'ГФ', sku: '10165' });
+  assert.deepEqual(layoutRef(named), { company: 'СВ', name: 'Бирка халат' });
 });

@@ -325,6 +325,8 @@ export function makeDisk() {
       return resp(200, { status: 'success' });
     }
     if (kind === 'list') {
+      // Как у настоящего Диска: о файле — его сведения, о папке — её содержимое.
+      if (nodes.has(q.path) && nodes.get(q.path).type === 'file') return resp(200, { name: q.path.split('/').pop(), path: q.path, type: 'file' });
       if (!nodes.has(q.path) || nodes.get(q.path).type !== 'dir') return resp(404, { error: 'DiskNotFoundError' });
       const items = disk.children(q.path).map(p => ({ name: p.split('/').pop(), path: p, type: nodes.get(p).type }));
       const offset = Number(q.offset) || 0;

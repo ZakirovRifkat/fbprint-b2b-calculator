@@ -424,6 +424,13 @@ Content-Type: text/plain;charset=UTF-8
 - `{ "action": "layoutDownload", "password": "…", "path": "disk:/…" }` (админ) → `{ ok, href }` — временная ссылка Яндекса на скачивание. Путь только внутри папки макетов. Ошибки: `ADMIN_REQUIRED`, `LAYOUTS_NOT_CONFIGURED`, `LAYOUT_DOWNLOAD_FAILED` («Этого файла нет в папке макетов», «Файла уже нет на Яндекс Диске»).
 - Успех: `{ "ok": true, "name": "ГФ_19747_2_80x120.jpg", "path": "disk:/…", "trashed": ["ГФ_19747_1_80x120.jpg"] }`.
 
+Загрузка с раздела «Макеты» идёт в три шага: файлы (исходник бывает по сотне мегабайт) браузер кладёт прямо на Диск. Макет в запросах — `company` (префикс) и `sku`, у макета без артикула — `name`.
+
+- `{ "action": "layoutUploadStart", "password": "…", "company": "ГФ", "sku": "10165", "size": "80х120", "layoutFile": "новый.jpg", "sourceFile": "финал.ai" }` (админ) → `{ ok, version, size, file, source, uploads: [{ kind: "layout" | "source", path, href }] }`. С `layoutFile` — новая версия: номер = старшая версия макета по листу и по файлам папки + 1, имя `ГФ_10165_{версия}_80x120.jpg` (без артикула — `ГФ_{название-через-дефис}_…`). Только `sourceFile` — исходник к последней версии, имя по её файлу. Исходники лежат в подпапке «Исходники» папки макетов. `href` — адрес Яндекса для `PUT` файла, файл с таким именем не перезаписывается. Ошибки: `ADMIN_REQUIRED`, `LAYOUTS_NOT_CONFIGURED`, `LAYOUT_INVALID` (компания, тип файла, нет версии для исходника), `LAYOUT_UPLOAD_FAILED`.
+- `{ "action": "layoutUploadFinish", "password": "…", "company", "sku" | "name", "size", "version", "file", "source", "attach": true }` (админ) — после `PUT`. Скрипт проверяет, что файлы есть на Диске. `file` — строка версии на «Макеты» («Загрузил» — «админ», дата); у макета с артикулом без `attach: false` версия встаёт в «Макет» и «Версия макета» артикула. Только `source` — пишется в «Исходник» последней версии. → `{ ok, version, file, source }`. Ошибки: `LAYOUT_UPLOAD_FAILED` («Файл … не дошёл до Яндекс Диска»), `LAYOUT_CHANGED`, `LAYOUT_INVALID`.
+- `{ "action": "deleteLayoutVersion", "password": "…", "company", "sku" | "name", "version": 5 }` (админ) → `{ ok, version, trashed: ["…jpg", "…ai"] }`. Только последняя версия: файл и исходник — в корзину Диска, строка — с листа. Ошибки: `LAYOUT_CHANGED` (версия не последняя), `LAYOUT_IN_USE` (стоит в «Макете» артикула), `LAYOUT_DELETE_FAILED`.
+- `{ "action": "saveLayoutInfo", "password": "…", "company", "name", "newName", "size" }` (админ) — название и размер макета без артикула во всех его строках; имена файлов не меняются. → `{ ok, name, size }`. Ошибки: `LAYOUT_INVALID` (пустое или повторное название, размер не «80х120» и не «D110»), `LAYOUT_CHANGED`.
+
 ## Статус заявки
 
 Только администратор.
