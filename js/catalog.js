@@ -13,7 +13,7 @@ export const demoCatalog = {
   categories: [
     {
       id: '1',
-      size: '80 × 120 мм',
+      size: '80х120',
       color: 'Текст с фоном',
       minimumQuantity: 4000,
       rollQuantity: 1000,
@@ -24,7 +24,7 @@ export const demoCatalog = {
     },
     {
       id: '2',
-      size: '60 × 100 мм',
+      size: '60х100',
       color: 'Ч/Б',
       minimumQuantity: 6000,
       rollQuantity: 2000,
@@ -134,7 +134,8 @@ export function normalizeCatalog(raw) {
     return {
       id: text(category?.id, `${where}: «Категория»`),
       customer: customerOf(category),
-      size: text(category?.size, `${where}: «Размер этикетки»`).replace(/(\d)\s*[xхXХ*×]\s*(?=\d)/g, '$1 × '),
+      // Размер — как в таблице: «80х120», без пробелов, через кириллическую «х».
+      size: text(category?.size, `${where}: «Размер этикетки»`).replace(/(\d)\s*[xхXХ*×]\s*(?=\d)/g, '$1х'),
       color: text(category?.color, `${where}: «Цветность»`),
       minimumQuantity: number(category?.minimumQuantity, `${where}: «Минимальный тираж»`, { integerOnly: true }),
       rollQuantity: number(category?.rollQuantity, `${where}: «Кол-во в роле»`, { integerOnly: true, optional: true }),

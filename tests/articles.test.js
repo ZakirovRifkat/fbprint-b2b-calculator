@@ -78,8 +78,8 @@ test('articleSavePayload: новый артикул — компания из ф
   assert.equal(edited.company, 'global_food');
   assert.equal(edited.row, 14);
   assert.equal(edited.originalSku, '19743');
-  assert.equal(sheetSize('80 × 120'), '80 х 120');
-  assert.equal(sheetSize('40,5×95,6'), '40,5 х 95,6');
+  assert.equal(sheetSize('80 × 120'), '80х120');
+  assert.equal(sheetSize('40,5 х 95,6'), '40,5х95,6');
 });
 
 test('машина и печать: список красок машины, чужая печать с пометкой, текст карточки, проверка формы', async () => {

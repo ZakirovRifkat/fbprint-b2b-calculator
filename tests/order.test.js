@@ -29,7 +29,7 @@ test('makeLine собирает строку заявки из артикула 
   assert.equal(result.key, 'demo_a/1001');
   assert.equal(result.company, 'Демо-компания А');
   assert.equal(result.name, 'Демо-этикетка «Салат»');
-  assert.equal(result.size, '80 × 120 мм');
+  assert.equal(result.size, '80х120');
   assert.equal(result.urgency, 'urgent');
   assert.equal(result.unitPrice, 1.5);
   assert.equal(result.total, 6000);

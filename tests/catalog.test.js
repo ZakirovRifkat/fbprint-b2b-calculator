@@ -49,13 +49,13 @@ test('price округляет до копейки', () => {
   assert.throws(() => price('0,001', 'Стоимость'), /Стоимость — нужно число больше нуля/);
 });
 
-test('размер этикетки пишется через «×»', () => {
+test('размер этикетки — без пробелов, через «х»', () => {
   const raw = rawCatalog();
   raw.categories[0].size = '80x120 мм';
   raw.categories[1].size = '60Х100';
   raw.categories[2].size = '58*40';
   const sizes = normalizeCatalog(raw).categories.map(item => item.size);
-  assert.deepEqual(sizes, ['80 × 120 мм', '60 × 100', '58 × 40']);
+  assert.deepEqual(sizes, ['80х120 мм', '60х100', '58х40']);
 });
 
 test('артикул без категории скрывается, а не считается ошибкой', () => {

@@ -115,8 +115,8 @@ export function machineText(article) {
   return parts.length ? parts.join(' · ') : 'Машина и печать не указаны';
 }
 
-// Размер категории в записи листа артикулов: «80 × 120» → «80 х 120».
-export const sheetSize = size => String(size ?? '').replace(/\s*×\s*/g, ' х ');
+// Размер категории в окне артикула — как в таблице, без пробелов: «80 × 120» → «80х120».
+export const sheetSize = size => String(size ?? '').replace(/(\d)\s*[xхXХ*×]\s*(?=\d)/g, '$1х');
 
 export const layoutPreviewsRequest = (paths, size) => postAction('layoutPreviews', size ? { paths, size } : { paths }, 60000);
 
