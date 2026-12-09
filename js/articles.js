@@ -289,7 +289,6 @@ function articleCard(article) {
   } else {
     body.append(node('p', 'article-problem', problemText(article)));
   }
-  body.append(node('small', 'article-row', `Строка ${article.row} на листе «Артикулы»`));
 
   const actions = node('div', 'article-actions');
   const editButton = node('button', 'text-button', 'Изменить');
