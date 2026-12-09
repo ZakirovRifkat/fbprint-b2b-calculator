@@ -337,8 +337,8 @@ button.article-preview:hover{background:var(--tint)}
 .article-dialog[data-split]{width:min(var(--dialog-wide),calc(100vw - 2 * var(--space-4)));max-width:none}
 .dialog-split{display:grid;gap:var(--space-5)}
 .article-dialog[data-split] .dialog-split{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}
-.dialog-visual{position:sticky;top:0;display:grid;place-items:center;height:min(72vh,680px);padding:var(--space-3);border:var(--border-soft);border-radius:var(--radius);background:var(--paper-soft);color:var(--muted)}
-.dialog-visual img{max-width:100%;max-height:100%;object-fit:contain}
+.dialog-visual{position:sticky;overflow:hidden;top:0;display:grid;place-items:center;height:min(72vh,680px);padding:var(--space-3);border:var(--border-soft);border-radius:var(--radius);background:var(--paper-soft);color:var(--muted)}
+.dialog-visual img{position:absolute;inset:0;width:100%;height:100%;padding:var(--space-3);box-sizing:border-box;object-fit:contain}
 .dialog-visual[hidden]{display:none}
 /* Письмо заказчику: список заявок с отметками */
 .email-note{margin:0;color:var(--muted)}
@@ -529,7 +529,7 @@ button.article-file:disabled{cursor:progress;opacity:.6}
 }
 @media(max-width:720px){
 .article-dialog[data-split] .dialog-split{grid-template-columns:1fr}
-.dialog-visual{position:static;height:min(42vh,340px)}
+.dialog-visual{position:relative;height:min(42vh,340px)}
 .article-form-grid{grid-template-columns:1fr}
 .orders-actions{width:100%}
 .tech-table-button{justify-content:center}
