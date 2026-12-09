@@ -35,7 +35,6 @@ status: draft
 | Сортировка `sort-button` | [Таблица позиций](order-table.md) | заголовки столбцов |
 | Кнопка уведомления `toast-action`, `toast-close` | [Уведомление](ui-toast.md) | «Вернуть», «Обновить», «×» |
 | Закрыть окно `dialog-close` | [Модальное окно](ui-dialog.md) | «×» |
-| Кнопки просмотра `viewer-close`, `viewer-nav` | [Просмотр макета](layout-viewer.md) | крестик, стрелки |
 | Показать пароль `password-toggle` | [Окно входа](login-dialog.md) | глаз |
 | Подсказка тиража `.condition button` | [Подсказка о тираже](condition-hint.md) | «Применить N» |
 | Подсказка в строке `.import-status button` | [Окно «Проверка заявки»](import-review-dialog.md) | «Применить N», «Взять N — по X» |

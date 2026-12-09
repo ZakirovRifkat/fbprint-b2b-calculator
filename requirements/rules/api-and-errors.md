@@ -92,7 +92,7 @@ status: draft
 | `setOrderStatus` | admin | [статус заявки](../components/order-status-select.md) |
 | `rebuildLayouts` | admin | [папка макетов](../components/layout-bundle.md) |
 | `articleLayouts` | admin | [Артикулы](../pages/articles.md) |
-| `layoutPreviews` | admin | [карточка артикула](../components/article-card.md), [просмотр макета](../components/layout-viewer.md) |
+| `layoutPreviews` | admin | [карточка артикула](../components/article-card.md), [крупный макет в окне](../components/layout-viewer.md) |
 | `saveArticle`, `deleteArticle` | admin | [окно артикула](../components/article-dialog.md), [карточка артикула](../components/article-card.md) |
 | `uploadLayout` | admin | [загрузка макета](../components/layout-upload.md) |
 | `categoryRows`, `saveCategory`, `deleteCategory` | admin | [Категории](../pages/categories.md), [окно категории](../components/category-dialog.md) |

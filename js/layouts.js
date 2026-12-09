@@ -7,6 +7,7 @@ import { TRASH_ICON, adminErrorText, isAdmin, postAction } from './admin.js';
 import { layoutPreviewsRequest } from './articles.js';
 import { composeSize, parseSize } from './categories.js';
 import { confirmAction } from './confirm.js';
+import { showLayoutVisual } from './layout-visual.js';
 import { toast } from './toast.js';
 
 export const layoutsRequest = () => postAction('layouts', {}, 60000);
@@ -250,7 +251,6 @@ async function loadPreviews(shown) {
     document.querySelectorAll('#layout-list .article-preview[data-path]').forEach(box => {
       if (batch.includes(box.dataset.path)) paintPreview(box);
     });
-    if (batch.includes($('#layout-form-preview').dataset.path)) paintFormPreview($('#layout-form-preview').dataset.path);
   }
 }
 
@@ -307,7 +307,7 @@ function openLayoutForm(layout) {
   $('#layout-form-current').textContent = [companyName(layout.company), layout.size, latest && `версия ${latest.version}`, latest?.date && `загружен ${latest.date}`].filter(Boolean).join(' · ');
   $('#layout-file-current').replaceChildren(latest ? fileLink(latest.file, latest.path, latest.missing) : node('span', 'layout-form-empty', 'Макета ещё нет'));
   $('#layout-source-current').replaceChildren(latest?.source ? fileLink(latest.source, latest.sourcePath, !latest.sourcePath) : node('span', 'layout-form-empty', 'Исходника нет'));
-  showFormPreview(latest);
+  showLayoutVisual($('#layout-visual'), latest && !latest.missing ? { path: latest.path, file: latest.file, small: previews.get(latest.path) } : {});
   const free = !layout.sku;
   document.querySelectorAll('[data-layout-info]').forEach(field => { field.hidden = !free; });
   if (free) {
@@ -324,36 +324,6 @@ function openLayoutForm(layout) {
   $('#layout-progress').hidden = true;
   syncFileFields();
   $('#layout-dialog').showModal();
-}
-
-// Крупный макет в окне: сразу превью карточки, потом крупное (XL).
-const largePreviews = new Map();
-function paintFormPreview(path) {
-  const src = largePreviews.get(path) || previews.get(path) || '';
-  const waiting = Boolean(path) && !largePreviews.has(path);
-  const image = $('#layout-form-image');
-  image.hidden = !src;
-  if (src && image.getAttribute('src') !== src) image.src = src;
-  if (!src) image.removeAttribute('src');
-  $('#layout-form-spinner').hidden = !waiting || Boolean(src);
-  $('#layout-form-note').hidden = Boolean(src) || waiting;
-}
-
-function showFormPreview(latest) {
-  const path = latest && !latest.missing ? latest.path : '';
-  $('#layout-form-preview').dataset.path = path;
-  $('#layout-form-image').alt = latest ? `Макет ${latest.file}` : '';
-  paintFormPreview(path);
-  if (!path || largePreviews.has(path)) return;
-  layoutPreviewsRequest([path], 'XL')
-    .then(payload => largePreviews.set(path, String(payload.previews?.[path] ?? '')))
-    .catch(error => {
-      console.warn('Крупное превью не загружено:', error);
-      largePreviews.set(path, '');
-    })
-    .finally(() => {
-      if ($('#layout-form-preview').dataset.path === path) paintFormPreview(path);
-    });
 }
 
 function setLayoutBusy(busy) {

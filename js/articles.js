@@ -7,6 +7,7 @@ import { TRASH_ICON, adminErrorText, isAdmin, postAction } from './admin.js';
 import { confirmAction } from './confirm.js';
 import { toast } from './toast.js';
 import { layoutVersion } from './tech-table.js';
+import { forgetLayoutVisuals, showLayoutVisual } from './layout-visual.js';
 
 // Превью за один запрос к Apps Script и сколько таких запросов идёт одновременно.
 export const PREVIEW_BATCH = 12;
@@ -255,9 +256,9 @@ function articleCard(article) {
   const preview = node(ok ? 'button' : 'div', 'article-preview');
   if (ok) {
     preview.type = 'button';
-    preview.setAttribute('aria-label', `Посмотреть макет ${article.layout}`);
+    preview.setAttribute('aria-label', `Открыть артикул ${article.sku}`);
     preview.dataset.path = article.path;
-    preview.addEventListener('click', () => openViewer(article));
+    preview.addEventListener('click', () => openArticleForm(article));
     paintPreview(preview);
   } else {
     preview.append(node('span', 'article-preview-note', 'Нет макета'));
@@ -393,77 +394,6 @@ function pump() {
   }
 }
 
-// ───── Просмотр макета крупно ─────
-// Клик по превью открывает окно просмотра: сразу показывается превью карточки, потом подгружается крупное (XL).
-// Стрелки и клавиши ← → листают макеты из текущего списка (с учётом фильтров), Esc и клик мимо картинки закрывают.
-const largePreviews = new Map(); // path → 'data:image/…' | ''
-const viewer = { items: [], index: 0 };
-
-// Макеты, которые листаются в окне просмотра: видимые сейчас карточки с макетом.
-export const viewerItems = (list, filter = view.filter) => filterArticles(list, filter).filter(hasLayout);
-
-export function openViewer(article) {
-  viewer.items = viewerItems(view.list);
-  viewer.index = Math.max(0, viewer.items.indexOf(article));
-  const dialog = $('#layout-viewer');
-  if (!dialog.open) dialog.showModal();
-  showViewerItem();
-}
-
-function stepViewer(delta) {
-  if (viewer.items.length < 2) return;
-  viewer.index = (viewer.index + delta + viewer.items.length) % viewer.items.length;
-  showViewerItem();
-}
-
-function showViewerItem() {
-  const article = viewer.items[viewer.index];
-  if (!article) return;
-  $('#viewer-sku').textContent = `${article.sku} · ${companyName(article.companyId)}`;
-  $('#viewer-name').textContent = article.layout;
-  $('#viewer-link').href = article.url;
-  $('#viewer-count').textContent = viewer.items.length > 1 ? `${viewer.index + 1} из ${viewer.items.length}` : '';
-  $('#viewer-prev').hidden = viewer.items.length < 2;
-  $('#viewer-next').hidden = viewer.items.length < 2;
-  paintViewer(article);
-  if (largePreviews.has(article.path)) return;
-  layoutPreviewsRequest([article.path], 'XL')
-    .then(payload => largePreviews.set(article.path, String(payload.previews?.[article.path] ?? '')))
-    .catch(error => {
-      console.warn('Крупное превью не загружено:', error);
-      largePreviews.set(article.path, '');
-    })
-    .finally(() => {
-      if (viewer.items[viewer.index]?.path === article.path) paintViewer(article);
-    });
-}
-
-function paintViewer(article) {
-  const image = $('#viewer-image');
-  const src = largePreviews.get(article.path) || previews.get(article.path) || '';
-  const waiting = !largePreviews.has(article.path);
-  image.hidden = !src;
-  if (src && image.getAttribute('src') !== src) image.src = src;
-  image.alt = `Макет ${article.layout}`;
-  $('#viewer-spinner').hidden = !waiting || Boolean(src);
-  $('#viewer-note').hidden = Boolean(src) || waiting;
-}
-
-function initViewer() {
-  const dialog = $('#layout-viewer');
-  $('#viewer-close').addEventListener('click', () => dialog.close());
-  $('#viewer-prev').addEventListener('click', () => stepViewer(-1));
-  $('#viewer-next').addEventListener('click', () => stepViewer(1));
-  // Клик по затемнению или пустому месту вокруг картинки закрывает просмотр.
-  dialog.addEventListener('click', event => {
-    if (event.target === dialog || event.target.classList?.contains('viewer-stage')) dialog.close();
-  });
-  dialog.addEventListener('keydown', event => {
-    if (event.key === 'ArrowLeft') stepViewer(-1);
-    if (event.key === 'ArrowRight') stepViewer(1);
-  });
-}
-
 // ───── Добавление, изменение и удаление артикула ─────
 // Форма пишет строку прямо в лист компании. После записи список и каталог загружаются заново:
 // так номера строк и макеты на экране всегда совпадают с таблицей.
@@ -591,6 +521,8 @@ export function openArticleForm(article = null) {
   form.elements.name.value = article?.name ?? '';
   fillFromCategory({ size: article?.size ?? '', color: article?.color ?? '' });
   chooseFormLayout(null);
+  // Слева — крупный макет артикула; макета нет (или новый артикул) — окно в одну колонку.
+  showLayoutVisual($('#article-visual'), hasLayout(article ?? {}) ? { path: article.path, file: article.layout, small: previews.get(article.path) } : {});
   setFormBusy(false);
   $('#article-dialog').showModal();
   form.elements[article ? 'name' : 'sku'].focus();
@@ -743,7 +675,6 @@ function readBase64(file) {
 // ───── События ─────
 
 export function initArticles({ onCatalogChange } = {}) {
-  initViewer();
   initArticleForm(onCatalogChange);
   $('#articles-company').addEventListener('click', event => {
     const button = event.target.closest('button[data-company]');
@@ -768,8 +699,7 @@ export function forgetArticles() {
   view.loaded = false;
   view.error = '';
   previews.clear();
-  largePreviews.clear();
+  forgetLayoutVisuals();
   queued.clear();
-  if ($('#layout-viewer')?.open) $('#layout-viewer').close();
   if ($('#article-dialog')?.open) $('#article-dialog').close();
 }

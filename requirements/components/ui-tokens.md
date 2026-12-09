@@ -130,7 +130,6 @@ status: draft
 
 | Что | Где в `style.css` | Значение | Есть ли токен |
 | --- | --- | --- | --- |
-| Затемнение просмотра макета | `.layout-viewer::backdrop` | `rgba(24,17,67,.72)` | `--backdrop` (0,68) — другое значение |
 | Стрелка списка статуса | `.sent-order-status` | `%23181143` в SVG, 14 px | цвет `--ink` в data-URI переменной не взять |
 | Прозрачность выключенной корзины заявки | `.sent-order-delete:disabled` | 0,5 | `--disabled-opacity` 0,45 |
 | Мерцание заготовок | `@keyframes skeleton` | 0,45 | `--disabled-opacity` по значению |
@@ -140,7 +139,7 @@ status: draft
 | Промежуток 2 px | `.category-name`, `.viewer-title` | 2px | `--space-0-5` |
 | Отступ подчёркивания | `.text-button`, `.viewer-link`, `.article-file`, `.sent-order-folder` | 4px; у `.import-status button` — 3px | нет |
 | Ширина окна артикула и категории | `.article-dialog` | 640px | нет (есть 520, 420, 1120) |
-| Размер просмотра макета | `.layout-viewer` | 1100 × 900 px | нет |
+| Ширина окна с крупным макетом | `.article-dialog[data-split]` | 1120 px | нет |
 | Уведомление | `.toast` | max 620px, высота 56px | нет |
 | Кружки загрузки | `.page-loader-spinner`, `.article-preview-spinner`, `.button-spinner` | 44/22 px, рамка 4/3/2,5 px | только 18 px = `--icon-sm` |
 | Крестик строки | `.line-remove` | 30px | нет (`--control` 40, `--tap` 44) |

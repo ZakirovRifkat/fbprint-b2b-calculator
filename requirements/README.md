@@ -153,7 +153,7 @@ status: draft           # draft | reviewed | approved
 | [article-card.md](components/article-card.md) | Карточка артикула | `ACARD` |
 | [article-dialog.md](components/article-dialog.md) | Окно артикула | `ADLG` |
 | [layout-upload.md](components/layout-upload.md) | Загрузка макета | `LUPLOAD` |
-| [layout-viewer.md](components/layout-viewer.md) | Просмотр макета крупно | `LVIEW` |
+| [layout-viewer.md](components/layout-viewer.md) | Крупный макет в окне артикула и окне макета | `LVIEW` |
 | [category-table.md](components/category-table.md) | Таблица категорий | `CTABLE` |
 | [category-dialog.md](components/category-dialog.md) | Окно категории | `CDLG` |
 
