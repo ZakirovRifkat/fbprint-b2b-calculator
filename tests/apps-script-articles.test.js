@@ -569,18 +569,22 @@ test('layoutUploadStart: макет без артикула — название
   assert.equal(start.uploads[0].path, `${DISK_ROOT}/СВ/СВ_Бирка-халат-махровый/СВ_Бирка-халат-махровый_1_35x110.jpg`);
 });
 
-test('deleteLayoutVersion: только последняя версия, не стоящая у артикула — в корзину, строка с листа', () => {
-  const h = loadCodeGs({ layouts: [...LAYOUTS, 'ГФ_10165_4_80x120.jpg', 'Исходники/ГФ_10165_4_80x120.ai'], sheetOptions: { layoutColumn: true, gfLayouts: { 10165: 'ГФ_10165_3_80x120.jpg' } } });
+test('deleteLayoutVersion: только последняя версия; у артикула встаёт предыдущая, нет её — «Макет» пустой', () => {
+  const h = loadCodeGs({ layouts: [...LAYOUTS, 'ГФ_10165_4_80x120.jpg', 'Исходники/ГФ_10165_4_80x120.ai'], sheetOptions: { layoutColumn: true, gfLayouts: { 10165: 'ГФ_10165_4_80x120.jpg' } } });
   h.disk.addDir(`${DISK_ROOT}/Исходники`);
   seedLayouts(h);
   h.sheets['Макеты'].data.push(['ГФ', '10165', '', '80х120', '4', 'ГФ_10165_4_80x120.jpg', 'ГФ_10165_4_80x120.ai', 'админ', '09.12.2026']);
   const admin = body => plain(h.call({ password: ADMIN, ...body }));
   assert.equal(admin({ action: 'deleteLayoutVersion', company: 'ГФ', sku: '10165', version: 3 }).error.code, 'LAYOUT_CHANGED');
+  // Версия 4 стоит у артикула — всё равно удаляется, у артикула встаёт 3 (решение от 10.12.2026).
   const done = admin({ action: 'deleteLayoutVersion', company: 'ГФ', sku: '10165', version: 4 });
   assert.deepEqual(done.trashed, ['ГФ_10165_4_80x120.jpg', 'ГФ_10165_4_80x120.ai']);
+  assert.equal(done.current, 'ГФ_10165_3_80x120.jpg');
   assert.equal(layoutsSheetOf(h).length, 2);
-  // Версия 3 стоит у артикула — не удаляется.
-  assert.match(admin({ action: 'deleteLayoutVersion', company: 'ГФ', sku: '10165', version: 3 }).error.message, /стоит у артикула ГФ 10165/);
+  assert.equal(h.sheets[GF].data[2][7], 'ГФ_10165_3_80x120.jpg');
+  // Последней версии больше нет — «Макет» пустой.
+  assert.equal(admin({ action: 'deleteLayoutVersion', company: 'ГФ', sku: '10165', version: 3 }).current, '');
+  assert.equal(h.sheets[GF].data[2][7], '');
 });
 
 test('saveLayoutInfo: название и размер макета без артикула во всех его строках', () => {
@@ -596,4 +600,40 @@ test('saveLayoutInfo: название и размер макета без ар�
   assert.match(admin({ action: 'saveLayoutInfo', company: 'СВ', name: 'Бирка', newName: 'Бирка халат', size: 'большой' }).error.message, /две стороны/);
   assert.equal(admin({ action: 'saveLayoutInfo', company: 'СВ', name: 'Бирка', newName: 'Бирка халат', size: '40 x 120' }).ok, true);
   assert.deepEqual(layoutsSheetOf(h).slice(1, 3).map(r => [r[2], r[3], r[5]]), [['Бирка халат', '40х120', 'СВ_Бирка_1_35x110.jpg'], ['Бирка халат', '40х120', 'СВ_Бирка_2_35x110.jpg']]);
+});
+
+test('новая версия: прежние файлы макета уходят в «Архив» его папки; удаление последней возвращает предыдущую', () => {
+  const folder = `${DISK_ROOT}/ГФ/ГФ_10165`;
+  const h = loadCodeGs({ layouts: [], sheetOptions: { layoutColumn: true, gfLayouts: { 10165: 'ГФ_10165_3_80x120.jpg' } } });
+  h.disk.addDir(`${DISK_ROOT}/ГФ`);
+  h.disk.addDir(folder);
+  ['ГФ_10165_3_80x120.jpg', 'ГФ_10165_3_80x120.ai', 'ГФ_10165_2_80x120.jpg'].forEach(name => h.disk.addFile(`${folder}/${name}`));
+  seedLayouts(h);
+  const admin = body => plain(h.call({ password: ADMIN, ...body }));
+  const start = admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', layoutFile: 'новый.jpg' });
+  assert.equal(start.version, 4);
+  start.uploads.forEach(u => h.disk.addFile(u.path));
+  const done = admin({ action: 'layoutUploadFinish', company: 'ГФ', sku: '10165', size: '80х120', version: 4, file: start.file });
+  assert.deepEqual(done.archived.sort(), ['ГФ_10165_2_80x120.jpg', 'ГФ_10165_3_80x120.ai', 'ГФ_10165_3_80x120.jpg']);
+  assert.deepEqual(h.disk.filesIn(folder), ['ГФ_10165_4_80x120.jpg']);
+  assert.deepEqual(h.disk.filesIn(`${folder}/Архив`).sort(), ['ГФ_10165_2_80x120.jpg', 'ГФ_10165_3_80x120.ai', 'ГФ_10165_3_80x120.jpg']);
+  // Сайт по-прежнему находит архивную версию по имени: превью и скачивание работают.
+  assert.ok(admin({ action: 'layouts' }).layouts.find(l => l.sku === '10165').versions.find(v => v.version === 3).path.endsWith('/Архив/ГФ_10165_3_80x120.jpg'));
+  // Версию 4 сделали ошибочно: «Макет» артикула вернули на 3 вручную, удаляем 4 — 3 возвращается из архива.
+  h.sheets[GF].data[2][7] = 'ГФ_10165_3_80x120.jpg';
+  assert.equal(admin({ action: 'deleteLayoutVersion', company: 'ГФ', sku: '10165', version: 4 }).ok, true);
+  assert.deepEqual(h.disk.filesIn(folder).sort(), ['ГФ_10165_3_80x120.ai', 'ГФ_10165_3_80x120.jpg']);
+});
+
+test('layoutUploadStart: версию можно задать; занятая — ошибка, файл не перезаписывается', () => {
+  const h = loadCodeGs({ layouts: LAYOUTS });
+  seedLayouts(h);
+  const admin = body => plain(h.call({ password: ADMIN, ...body }));
+  assert.match(admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', version: 3, layoutFile: 'a.jpg' }).error.message, /Версия 3 у этого макета уже есть/);
+  assert.match(admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', version: 0, layoutFile: 'a.jpg' }).error.message, /целое число/);
+  const custom = admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', version: 7, layoutFile: 'a.jpg' });
+  assert.equal(custom.file, 'ГФ_10165_7_80x120.jpg');
+  // Новый артикул, которого нет на «Артикулах»: только макет, первая версия.
+  const fresh = admin({ action: 'layoutUploadStart', company: 'СВ', sku: '99999', size: '50x70', version: 1, layoutFile: 'b.jpg' });
+  assert.equal(fresh.uploads[0].path, `${DISK_ROOT}/СВ/СВ_99999/СВ_99999_1_50x70.jpg`);
 });

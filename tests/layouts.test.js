@@ -47,3 +47,16 @@ test('layoutRef: с артикулом — компания и артикул, �
   assert.deepEqual(layoutRef(article), { company: 'ГФ', sku: '10165' });
   assert.deepEqual(layoutRef(named), { company: 'СВ', name: 'Бирка халат' });
 });
+
+test('companyArticles и newLayoutProblem: подсказки артикулов компании и проверки «Добавить макет»', async () => {
+  const { companyArticles, newLayoutProblem } = await import('../js/layouts.js');
+  const articles = [{ companyId: 'ГФ', sku: '10165' }, { companyId: 'СВ', sku: '1' }, { companyId: 'ГФ', sku: '9' }];
+  assert.deepEqual(companyArticles(articles, 'ГФ').map(a => a.sku), ['9', '10165']);
+  const ok = { company: 'ГФ', sku: '99999', size: '50х70', version: 1, picture: { name: 'a.jpg' } };
+  assert.equal(newLayoutProblem(ok), '');
+  assert.equal(newLayoutProblem({ ...ok, company: '' }), 'Выберите компанию');
+  assert.equal(newLayoutProblem({ ...ok, sku: ' ' }), 'Укажите артикул');
+  assert.match(newLayoutProblem({ ...ok, size: '' }), /размер/);
+  assert.match(newLayoutProblem({ ...ok, version: 0 }), /Версия/);
+  assert.match(newLayoutProblem({ ...ok, picture: null }), /JPEG/);
+});

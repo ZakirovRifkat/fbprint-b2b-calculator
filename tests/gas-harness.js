@@ -309,6 +309,7 @@ export function makeDisk() {
     let kind = 'other';
     if (path.startsWith('/operations/')) kind = 'operation';
     else if (path === '/resources/copy') kind = 'copy';
+    else if (path === '/resources/move') kind = 'move';
     else if (path === '/resources/publish') kind = 'publish';
     else if (path === '/resources' && method === 'put') kind = 'mkdir';
     else if (path === '/resources' && q.fields === 'public_url') kind = 'publicUrl';
@@ -345,6 +346,15 @@ export function makeDisk() {
       return resp(200, { _embedded: { items: items.slice(offset, offset + limit), total: items.length, offset, limit } });
     }
     // Общий список файлов Диска, как у Яндекса: без папок, страницами по limit.
+    if (kind === 'move') {
+      if (!nodes.has(q.from)) return resp(404, { error: 'DiskNotFoundError' });
+      if (nodes.has(q.path) && q.overwrite !== 'true') return resp(409, { error: 'DiskResourceAlreadyExistsError' });
+      const parent = q.path.slice(0, q.path.lastIndexOf('/'));
+      if (!nodes.has(parent)) return resp(409, { error: 'DiskPathDoesntExistsError' });
+      nodes.set(q.path, nodes.get(q.from));
+      nodes.delete(q.from);
+      return resp(201, { href: '' });
+    }
     if (kind === 'files') {
       const all = [...nodes.keys()].filter(p => nodes.get(p).type === 'file').sort().map(p => ({ name: p.split('/').pop(), path: p }));
       const offset = Number(q.offset) || 0;

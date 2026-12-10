@@ -5,6 +5,7 @@
 import { $ } from './format.js';
 import { TRASH_ICON, adminErrorText, can, postAction } from './admin.js';
 import { layoutPreviewsRequest } from './articles.js';
+import { state } from './state.js';
 import { composeSize, parseSize } from './categories.js';
 import { confirmAction } from './confirm.js';
 import { downloadLayoutFile, showLayoutVisual } from './layout-visual.js';
@@ -100,6 +101,7 @@ export async function loadLayouts({ force = false } = {}) {
 export function renderLayouts() {
   const list = $('#layout-list');
   if (!list) return;
+  $('#add-layout').hidden = !can('layoutUpload');
   $('#layouts-view').ariaBusy = String(Boolean(view.loading));
   $('#layouts-error').hidden = !view.error;
   $('#layouts-error').textContent = view.error;
@@ -195,11 +197,14 @@ function fileLink(file, path, missing) {
 
 // Удаление последней версии: макет и исходник — в корзину Диска, строка — с листа. Версию у артикула скрипт не даст.
 async function deleteLatest(layout, latest, button) {
-  const older = layout.versions.filter(version => version.version !== latest.version).length;
+  const previous = [...layout.versions].sort((x, y) => y.version - x.version).find(version => version.version !== latest.version);
+  // Актуальная версия всегда стоит у артикула: после удаления у него встаёт предыдущая (нет её — «Макет» пустой).
+  const after = previous
+    ? `Актуальной станет версия ${previous.version}${layout.sku ? `, она встанет у артикула ${layoutTitle(layout)}` : ''}.`
+    : `Других версий нет: макет пропадёт со страницы${layout.sku ? ', у артикула не останется макета' : ''}.`;
   const ok = await confirmAction({
     title: `Удалить версию ${latest.version} макета ${layoutTitle(layout)}?`,
-    message: `Файл макета${latest.pdf ? ', PDF' : ''}${latest.source ? ' и исходник' : ''} уйдут в корзину Яндекс Диска, оттуда их можно восстановить. `
-      + (older ? 'На странице станет видна предыдущая версия.' : 'Других версий нет: макет пропадёт со страницы.'),
+    message: `Файл макета${latest.pdf ? ', PDF' : ''}${latest.source ? ' и исходник' : ''} уйдут в корзину Яндекс Диска, оттуда их можно восстановить. ${after}`,
     confirmLabel: 'Удалить'
   });
   if (!ok) return;
@@ -282,12 +287,11 @@ function syncFileFields() {
     ? 'Файл .pdf той же версии.'
     : `PDF версии ${latest.version}.${latest.pdf ? ' У неё уже есть PDF — новый можно добавить только к новой версии.' : ''}`;
   $('#layout-file-hint').textContent = form.files.layout
-    ? `Станет версией ${next}.${latest ? ' Прежние версии останутся на Яндекс Диске.' : ''}`
+    ? `Станет версией ${next}.${latest ? ' Прежние версии уйдут в папку «Архив» макета на Диске.' : ''}`
     : 'Картинка JPEG, имя файла любое. Её берут в заявки. Новый файл станет следующей версией.';
   $('#layout-source-hint').textContent = form.files.layout || !latest
     ? 'Illustrator или другой: ai, eps, psd, cdr, svg, tif, indd, zip.'
     : `Исходник версии ${latest.version}.${latest.source ? ' Файл того же типа у неё уже есть — его можно добавить только к новой версии.' : ''}`;
-  $('#layout-attach-row').hidden = !(form.layout.sku && form.files.layout && can('layoutAttach'));
   // Только смотреть: вместо «Отмена» и «Сохранить» — одна кнопка «Закрыть».
   const editable = upload || (can('layoutInfo') && !form.layout.sku);
   $('#layout-submit').hidden = !editable;
@@ -301,7 +305,69 @@ function syncLayoutSize() {
   $('#layout-size-a').setAttribute('aria-label', round ? 'Диаметр, мм' : 'Первая сторона, мм');
 }
 
+// Артикулы компании из каталога (у админа — все компании): для подсказок в «Добавить макет».
+export function companyArticles(articles, companyId) {
+  return (articles ?? []).filter(item => item.companyId === companyId).sort((a, b) => String(a.sku).localeCompare(String(b.sku), 'ru', { numeric: true }));
+}
+
+// Ошибка новой версии/макета в «Добавить макет» или ''.
+export function newLayoutProblem({ company, sku, size, version, picture }) {
+  if (!company) return 'Выберите компанию';
+  if (!String(sku ?? '').trim()) return 'Укажите артикул';
+  if (!size) return 'Укажите размер: обе стороны в миллиметрах или диаметр';
+  if (!Number.isInteger(version) || version < 1 || version > 999) return 'Версия — целое число от 1';
+  if (!picture) return 'Выберите картинку макета JPEG';
+  return '';
+}
+
+function fillNewSkus() {
+  const company = $('#layout-new-company').value;
+  $('#layout-new-skus').replaceChildren(...companyArticles(state.data.articles, company).map(item => new Option(`${item.sku} — ${item.name}`.slice(0, 120), item.sku)));
+  syncNewArticle();
+}
+
+// Выбран артикул из каталога — размер из его категории и флажок «Поставить у артикула».
+function syncNewArticle() {
+  const company = $('#layout-new-company').value;
+  const sku = $('#layout-new-sku').value.trim();
+  const article = companyArticles(state.data.articles, company).find(item => item.sku === sku);
+  const category = article && (state.data.categories ?? []).find(item => item.id === article.categoryId);
+  if (category?.size) {
+    const size = parseSize(category.size);
+    $('#layout-size-round').checked = size.round;
+    $('#layout-size-a').value = size.a;
+    $('#layout-size-b').value = size.b;
+    syncLayoutSize();
+  }
+  form.layout.sku = sku;
+  form.layout.company = company;
+  form.layout.known = Boolean(article);
+  syncFileFields();
+}
+
+function openNewLayoutForm() {
+  const companies = state.data.companies ?? [];
+  form.layout = { company: companies[0]?.id ?? '', sku: '', name: '', size: '', versions: [], isNew: true, known: false };
+  form.files = { layout: null, pdf: null, source: null };
+  $('#layout-form').reset();
+  $('#layout-form-title').textContent = 'Новый макет';
+  $('#layout-form-current').textContent = 'Компания, артикул, размер, версия и файлы. Прежние версии этого артикула уйдут в «Архив».';
+  ['file', 'pdf', 'source'].forEach(id => $(`#layout-${id}-current`).replaceChildren());
+  showLayoutVisual($('#layout-visual'), {});
+  document.querySelectorAll('[data-layout-info]').forEach(field => { field.hidden = !field.hasAttribute('data-layout-size'); });
+  document.querySelectorAll('[data-layout-new]').forEach(field => { field.hidden = false; });
+  $('#layout-new-company').replaceChildren(...companies.map(company => new Option(`${company.id} · ${company.name}`, company.id)));
+  $('#layout-new-version').value = '1';
+  syncLayoutSize();
+  fillNewSkus();
+  $('#layout-form-error').hidden = true;
+  $('#layout-progress').hidden = true;
+  $('#layout-dialog').showModal();
+  $('#layout-new-company').focus();
+}
+
 function openLayoutForm(layout) {
+  document.querySelectorAll('[data-layout-new]').forEach(field => { field.hidden = true; });
   form.layout = layout;
   form.files = { layout: null, pdf: null, source: null };
   const latest = latestVersion(layout);
@@ -322,8 +388,6 @@ function openLayoutForm(layout) {
     $('#layout-size-b').value = size.b;
     syncLayoutSize();
   }
-  $('#layout-attach').checked = true;
-  $('#layout-attach-text').textContent = `Поставить новую версию у артикула ${layoutTitle(layout)}`;
   $('#layout-form-error').hidden = true;
   $('#layout-progress').hidden = true;
   syncFileFields();
@@ -357,8 +421,55 @@ function putFile(href, file, onProgress) {
   });
 }
 
+async function submitNewLayout() {
+  const layout = form.layout;
+  const error = $('#layout-form-error');
+  const company = $('#layout-new-company').value;
+  const sku = $('#layout-new-sku').value.trim();
+  const size = composeSize({ round: $('#layout-size-round').checked, a: $('#layout-size-a').value, b: $('#layout-size-b').value });
+  const version = Number($('#layout-new-version').value);
+  const { layout: picture, pdf, source } = form.files;
+  const problem = newLayoutProblem({ company, sku, size, version, picture });
+  if (problem) {
+    error.textContent = problem;
+    error.hidden = false;
+    return;
+  }
+  setLayoutBusy(true);
+  try {
+    progress('Готовим загрузку…');
+    const ref = { company, sku };
+    const start = await layoutUploadStartRequest({ ...ref, size, version, layoutFile: picture.name, pdfFile: pdf?.name ?? '', sourceFile: source?.name ?? '' });
+    for (const upload of start.uploads) {
+      const label = { layout: 'Макет', pdf: 'PDF', source: 'Исходник' }[upload.kind];
+      await putFile(upload.href, form.files[upload.kind], percent => progress(`${label}: ${percent}%`)).catch(reason => {
+        const text = `${label} не загрузился на Яндекс Диск: ${reason.message}. Попробуйте ещё раз`;
+        throw Object.assign(new Error(text), { code: 'LAYOUT_UPLOAD_FAILED', reason: text });
+      });
+    }
+    progress('Записываем версию…');
+    await layoutUploadFinishRequest({
+      ...ref, size: start.size, version: start.version, file: start.file, pdf: start.pdf, source: start.source
+    });
+    $('#layout-dialog').close();
+    toast(`Макет ${company} ${sku}: версия ${start.version} сохранена.`);
+    await loadLayouts({ force: true });
+  } catch (reason) {
+    error.textContent = adminErrorText(reason, 'Макет не сохранён');
+    error.hidden = false;
+  } finally {
+    progress('');
+    setLayoutBusy(false);
+  }
+}
+
 async function submitLayoutForm(event) {
   event.preventDefault();
+  if (form.layout.isNew) {
+    $('#layout-form-error').hidden = true;
+    await submitNewLayout();
+    return;
+  }
   const layout = form.layout;
   const error = $('#layout-form-error');
   error.hidden = true;
@@ -404,8 +515,7 @@ async function submitLayoutForm(event) {
       }
       progress('Записываем версию…');
       await layoutUploadFinishRequest({
-        ...ref, size: start.size, version: start.version, file: start.file, pdf: start.pdf, source: start.source,
-        attach: layout.sku ? $('#layout-attach').checked : false
+        ...ref, size: start.size, version: start.version, file: start.file, pdf: start.pdf, source: start.source
       });
       version = start.version;
     }
@@ -447,6 +557,9 @@ export function initLayouts() {
   initFileDrop('pdf', 'pdf');
   initFileDrop('source', 'source');
   $('#layout-size-round').addEventListener('change', syncLayoutSize);
+  $('#add-layout').addEventListener('click', openNewLayoutForm);
+  $('#layout-new-company').addEventListener('change', fillNewSkus);
+  $('#layout-new-sku').addEventListener('input', syncNewArticle);
   $('#layout-form').addEventListener('submit', submitLayoutForm);
   $('#layout-cancel').addEventListener('click', () => $('#layout-dialog').close());
   $('#close-layout-dialog').addEventListener('click', () => $('#layout-dialog').close());

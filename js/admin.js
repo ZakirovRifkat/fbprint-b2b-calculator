@@ -16,7 +16,7 @@ export function roleOf(payload) {
 // Разрешения роли (лист «Доступы»). Старый скрипт их не присылает: тогда админ — всё, клиент — расчёт и заявки.
 export const PERMISSION_KEYS = ['calc', 'orders', 'allCompanies', 'orderStatus', 'orderDelete', 'orderLayouts', 'techTable', 'customerEmail',
   'articles', 'articleEdit', 'articleDelete', 'categories', 'categoryEdit', 'categoryDelete', 'customers', 'customerEdit', 'customerPasswords',
-  'layouts', 'layoutDownload', 'layoutUpload', 'layoutAttach', 'layoutInfo', 'layoutDelete', 'access'];
+  'layouts', 'layoutDownload', 'layoutUpload', 'layoutInfo', 'layoutDelete', 'access'];
 
 export function permissionsOf(payload) {
   if (Array.isArray(payload?.permissions)) return new Set(payload.permissions.filter(key => PERMISSION_KEYS.includes(key)));

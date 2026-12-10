@@ -286,7 +286,6 @@ function doPost(e) {
   const needed = ACTION_PERMISSIONS[order.action];
   if (needed && !needed.some(key => can(access, key))) return json({ error: FORBIDDEN });
   const role = needed ? 'admin' : access.role;
-  if (order.action === 'layoutUploadFinish' && !can(access, 'layoutAttach')) order.attach = false;
 
   if (order.action === 'catalog') {
     try {
@@ -1093,6 +1092,49 @@ function fileStem(fileName) {
 // Папка макета: «disk:/ФБ-ПРИНТ/Макеты/ГФ/ГФ_10165». middle — артикул (у макета без артикула — название через дефис).
 function layoutFolder(root, prefix, middle) {
   return `${root}/${prefix}/${prefix}_${middle}`;
+}
+
+// Папка прошлых версий внутри папки макета (решение от 10.12.2026: в папке — только актуальная версия).
+const LAYOUT_ARCHIVE_FOLDER = 'Архив';
+
+// Файлы прямо в папке (без вложенных): [{ name, path }]. Нет папки — [].
+function folderFiles(folder) {
+  const files = [];
+  let offset = 0;
+  for (;;) {
+    const reply = diskRequest('get', '/resources', { path: folder, limit: 1000, offset, fields: '_embedded.items.name,_embedded.items.path,_embedded.items.type,_embedded.total' });
+    if (reply.code === 404) return files;
+    if (reply.code >= 300) diskFail(reply, `Папка ${folder}`);
+    const embedded = reply.body._embedded || {};
+    const items = embedded.items || [];
+    items.filter(item => item.type === 'file').forEach(item => files.push({ name: item.name, path: item.path }));
+    offset += items.length;
+    if (!items.length || offset >= (Number(embedded.total) || 0)) return files;
+  }
+}
+
+// Всё в папке макета, кроме файлов версии keepStem, — в её «Архив». Возвращает имена перенесённых.
+function archiveOlderVersions(folder, keepStem) {
+  const keep = layoutKey(keepStem);
+  const old = folderFiles(folder).filter(file => layoutKey(fileStem(file.name)) !== keep);
+  if (!old.length) return [];
+  const archive = `${folder}/${LAYOUT_ARCHIVE_FOLDER}`;
+  ensureDiskFolder(archive);
+  return old.filter(file => {
+    const reply = diskRequest('post', '/resources/move', { from: file.path, path: `${archive}/${file.name}`, overwrite: 'false' });
+    if (reply.code === 201 || reply.code === 202) return true;
+    console.warn(`${file.name} не перенесён в архив: ${reply.code}`);
+    return false;
+  }).map(file => file.name);
+}
+
+// Файлы версии stem — из «Архива» обратно в папку макета (после удаления более новой версии).
+function restoreFromArchive(folder, stem) {
+  const key = layoutKey(stem);
+  folderFiles(`${folder}/${LAYOUT_ARCHIVE_FOLDER}`).filter(file => layoutKey(fileStem(file.name)) === key).forEach(file => {
+    const reply = diskRequest('post', '/resources/move', { from: file.path, path: `${folder}/${file.name}`, overwrite: 'false' });
+    if (reply.code >= 300 && reply.code !== 202) console.warn(`${file.name} не возвращён из архива: ${reply.code}`);
+  });
 }
 
 function parseLayoutName(fileName) {
@@ -3393,6 +3435,8 @@ function uploadLayoutReply(request, role) {
     ensureDiskFolder(folder);
     const path = `${folder}/${name}`;
     uploadDiskFile(path, bytes, type);
+    // Прежние версии — в «Архив» папки макета: в папке остаётся только новая.
+    const archived = archiveOlderVersions(folder, fileStem(name));
 
     // Колонка «Макет» у строк этого артикула этой компании. Старый файл остаётся на Диске: версии не удаляются.
     const lock = LockService.getScriptLock();
@@ -3417,7 +3461,7 @@ function uploadLayoutReply(request, role) {
     } catch (error) {
       console.warn(`Макет ${name} не записан на лист «${LAYOUTS_SHEET}»: ${error.message}`);
     }
-    return { ok: true, name, path, trashed: [] };
+    return { ok: true, name, path, trashed: [], archived };
   } catch (error) {
     console.error(error);
     const reason = error.kind === 'auth' ? LAYOUT_ALERT_TEXT : error.message;
@@ -3640,12 +3684,19 @@ function layoutUploadStartReply(request, role) {
         const parsed = parseLayoutName(file.name);
         return parsed && layoutKey(parsed.prefix) === layoutKey(layout.company.prefix) && layoutKey(parsed.sku) === layoutKey(middle);
       };
-      version = Math.max(0, ...layout.rows.map(item => item.version), ...files.filter(ownFile).map(file => layoutFileVersion(file.name))) + 1;
+      const used = new Set([...layout.rows.map(item => item.version), ...files.filter(ownFile).map(file => layoutFileVersion(file.name))]);
       const build = number => [layout.company.layoutPrefix, middle, String(number)].concat(layoutSizePart(size) ? [layoutSizePart(size)] : []).join('_');
+      // Версию можно задать самому («Добавить макет»): занятая — ошибка, файл не перезаписывается.
+      const wanted = request.version === undefined || request.version === '' ? null : Number(request.version);
+      if (wanted !== null) {
+        if (!Number.isInteger(wanted) || wanted < 1 || wanted > 999) return { error: { code: 'LAYOUT_INVALID', message: 'Версия — целое число от 1' } };
+        if (used.has(wanted) || taken.has(layoutKey(`${build(wanted)}.jpg`))) return { error: { code: 'LAYOUT_INVALID', message: `Версия ${wanted} у этого макета уже есть` } };
+      }
+      version = wanted !== null ? wanted : Math.max(0, ...used) + 1;
       stem = build(version);
       // Номер занят каким-то файлом с тем же именем (любым расширением) — берём следующий.
       const busy = candidate => chosen.some(part => taken.has(layoutKey(`${candidate}.${part.kind === 'layout' ? 'jpg' : part.kind === 'pdf' ? 'pdf' : fileExt(request[part.field])}`)));
-      while (busy(stem)) stem = build(++version);
+      if (wanted === null) while (busy(stem)) stem = build(++version);
     } else {
       const last = layout.rows[0];
       if (!last) return { error: { code: 'LAYOUT_INVALID', message: 'У макета ещё нет версии: сначала загрузите макет' } };
@@ -3672,7 +3723,7 @@ function layoutUploadStartReply(request, role) {
 
 // layoutUploadFinish: { company, sku?, name?, size, version, file?, pdf?, source? } — после того как браузер положил файлы.
 // Файлы проверяются в папке макета. file — новая версия строкой на «Макеты»; у макета с артикулом она сразу встаёт
-// в «Макет» артикула, если не передано attach: false. Без file — PDF и исходник к последней версии.
+// в «Макет» артикула: актуальная версия макета всегда стоит у артикула (решение от 10.12.2026). Без file — PDF и исходник к последней версии.
 function layoutUploadFinishReply(request, role) {
   if (role !== 'admin') return { error: ADMIN_REQUIRED };
   const config = layoutsConfig();
@@ -3695,14 +3746,21 @@ function layoutUploadFinishReply(request, role) {
           size: normalSize(field(request.size, 60)) || field(request.size, 60), version,
           file: names.layout, pdf: names.pdf, source: names.source, by: 'админ', date: today
         });
-        if (layout.sku && request.attach !== false) {
+        if (layout.sku) {
           articleRowsWithSku(layout.sku, layout.company.layoutPrefix).forEach(place => {
             place.sheet.getRange(place.row, LAYOUT_COLUMN).setValue(names.layout);
             const column = articleExtraColumns(place.sheet).version;
             if (column >= 0) place.sheet.getRange(place.row, column + 1).setValue(version);
           });
         }
-        return { ok: true, version, file: names.layout, pdf: names.pdf, source: names.source };
+        // Прежние версии — в «Архив» папки макета. Не перенеслись — версия всё равно записана.
+        let archived = [];
+        try {
+          archived = archiveOlderVersions(folder, fileStem(names.layout));
+        } catch (error) {
+          console.warn(`Архив макета не обновлён: ${error.message}`);
+        }
+        return { ok: true, version, file: names.layout, pdf: names.pdf, source: names.source, archived };
       }
       const last = layout.rows[0];
       if (!last || last.version !== version) return { error: { code: 'LAYOUT_CHANGED', message: 'Версии макета уже изменились. Обновите страницу' } };
@@ -3729,11 +3787,6 @@ function deleteLayoutVersionReply(request, role) {
   if (layout.error) return { error: layout.error };
   const last = layout.rows[0];
   if (!last || last.version !== Number(request.version)) return { error: { code: 'LAYOUT_CHANGED', message: 'Удалить можно только последнюю версию. Обновите страницу' } };
-  const inUse = articleEntries().find(({ values, company }) => layoutKey(company.prefix) === layoutKey(layout.company.prefix)
-    && layoutKey(values[LAYOUT_COLUMN - 1]) === layoutKey(last.file));
-  if (inUse) {
-    return { error: { code: 'LAYOUT_IN_USE', message: `Версия ${last.version} стоит у артикула ${layout.company.prefix} ${text(inUse.values[2])}. Сначала загрузите артикулу другой макет` } };
-  }
   try {
     return withScriptLock('LAYOUT_DELETE_FAILED', () => {
       const files = listLayoutFiles(config.root, config.ordersRoot);
@@ -3746,7 +3799,25 @@ function deleteLayoutVersionReply(request, role) {
       };
       const trashed = [trash(last.file), trash(last.pdf), trash(last.source)].filter(Boolean);
       layoutsSheet().deleteRow(last.row);
-      return { ok: true, version: last.version, trashed };
+      // Предыдущая версия снова актуальная: встаёт в «Макет» и «Версию» артикула (нет её — «Макет» пустой),
+      // её файлы — из «Архива» обратно в папку макета.
+      const previous = layout.rows[1];
+      if (layout.sku) {
+        articleRowsWithSku(layout.sku, layout.company.layoutPrefix).forEach(place => {
+          if (layoutKey(place.sheet.getRange(place.row, LAYOUT_COLUMN).getValue()) !== layoutKey(last.file)) return;
+          place.sheet.getRange(place.row, LAYOUT_COLUMN).setValue(previous ? previous.file : '');
+          const column = articleExtraColumns(place.sheet).version;
+          if (column >= 0) place.sheet.getRange(place.row, column + 1).setValue(previous ? previous.version : '');
+        });
+      }
+      if (previous) {
+        try {
+          restoreFromArchive(layoutFolder(config.root, layout.company.prefix, layout.sku || layoutSlug(layout.name)), fileStem(previous.file));
+        } catch (error) {
+          console.warn(`Версия ${previous.version} не возвращена из архива: ${error.message}`);
+        }
+      }
+      return { ok: true, version: last.version, trashed, current: previous ? previous.file : '' };
     });
   } catch (error) {
     console.error(error);
@@ -3811,7 +3882,6 @@ const PERMISSIONS = [
   { key: 'layouts', group: 'Макеты', title: 'Видеть макеты' },
   { key: 'layoutDownload', group: 'Макеты', title: 'Скачивать макеты и исходники' },
   { key: 'layoutUpload', group: 'Макеты', title: 'Загружать новые версии и исходники' },
-  { key: 'layoutAttach', group: 'Макеты', title: 'Ставить версию у артикула' },
   { key: 'layoutInfo', group: 'Макеты', title: 'Менять название и размер макета без артикула' },
   { key: 'layoutDelete', group: 'Макеты', title: 'Удалять версии макетов' },
   { key: 'access', group: 'Доступы', title: 'Управлять ролями, доступами и пользователями' }
