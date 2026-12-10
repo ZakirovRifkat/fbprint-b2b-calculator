@@ -274,6 +274,7 @@ export function makeDisk() {
     children(path) {
       return [...nodes.keys()].filter(p => p.startsWith(`${path}/`) && !p.slice(path.length + 1).includes('/')).sort();
     },
+    props(path) { return nodes.get(path)?.props || {}; },
     filesIn(path) { return disk.children(path).filter(p => nodes.get(p).type === 'file').map(p => p.split('/').pop()); },
     // Файлы на любой глубине под папкой — макеты лежат по папкам компаний и макетов.
     filesUnder(path) { return [...nodes.keys()].filter(p => p.startsWith(`${path}/`) && nodes.get(p).type === 'file').map(p => p.split('/').pop()); },
@@ -318,6 +319,7 @@ export function makeDisk() {
     else if (path === '/resources/download') kind = 'downloadLink';
     else if (path === '/resources/files') kind = 'files';
     else if (path === '/resources' && method === 'delete') kind = 'delete';
+    else if (path === '/resources' && method === 'patch') kind = 'patch';
     else if (path === '/resources') kind = 'list';
     else if (path === '' || path === '/') kind = 'info';
     const req = { kind, method, path, query: q, url };
@@ -338,7 +340,7 @@ export function makeDisk() {
     }
     if (kind === 'list') {
       // Как у настоящего Диска: о файле — его сведения, о папке — её содержимое.
-      if (nodes.has(q.path) && nodes.get(q.path).type === 'file') return resp(200, { name: q.path.split('/').pop(), path: q.path, type: 'file' });
+      if (nodes.has(q.path) && nodes.get(q.path).type === 'file') return resp(200, { name: q.path.split('/').pop(), path: q.path, type: 'file', custom_properties: nodes.get(q.path).props || {} });
       if (!nodes.has(q.path) || nodes.get(q.path).type !== 'dir') return resp(404, { error: 'DiskNotFoundError' });
       const items = disk.children(q.path).map(p => ({ name: p.split('/').pop(), path: p, type: nodes.get(p).type }));
       const offset = Number(q.offset) || 0;
@@ -346,6 +348,15 @@ export function makeDisk() {
       return resp(200, { _embedded: { items: items.slice(offset, offset + limit), total: items.length, offset, limit } });
     }
     // Общий список файлов Диска, как у Яндекса: без папок, страницами по limit.
+    // Пользовательские свойства файла: null удаляет ключ, как у Яндекса.
+    if (kind === 'patch') {
+      if (!nodes.has(q.path)) return resp(404, { error: 'DiskNotFoundError' });
+      const node = nodes.get(q.path);
+      const body = JSON.parse(options.payload || '{}');
+      node.props = Object.assign({}, node.props, body.custom_properties);
+      Object.keys(node.props).forEach(key => { if (node.props[key] === null) delete node.props[key]; });
+      return resp(200, { name: q.path.split('/').pop(), path: q.path, custom_properties: node.props });
+    }
     if (kind === 'move') {
       if (!nodes.has(q.from)) return resp(404, { error: 'DiskNotFoundError' });
       if (nodes.has(q.path) && q.overwrite !== 'true') return resp(409, { error: 'DiskResourceAlreadyExistsError' });

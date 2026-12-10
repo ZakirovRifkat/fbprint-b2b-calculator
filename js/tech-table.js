@@ -335,11 +335,12 @@ export function techModel(lines, tech = {}, { orders = [] } = {}) {
   return Object.assign(model, techIssues(model));
 }
 
-// Новые макеты модели — для отметки на листе «Напечатано» после скачивания: [{ company, sku, layout }].
-export function newLayouts(model) {
+// Версии макетов модели — для отметки «Напечатан» после скачивания: [{ company, sku, layout }]. Все, а не только
+// «Новый»: технолог мог поправить «Новый/Повтор» вручную, а скрипт сам отмечает только ещё не отмеченные версии.
+export function layoutsToMark(model) {
   const seen = new Set();
   return model.groups.flatMap(group => group.rows)
-    .filter(row => row.repeat === NEW && row.layout)
+    .filter(row => row.layout)
     .filter(row => !seen.has(row.layout) && seen.add(row.layout))
     .map(row => ({ company: row.company, sku: row.sku, layout: row.layout }));
 }

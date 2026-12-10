@@ -10,11 +10,11 @@ const article = {
   company: 'ГФ', sku: '10165', name: 'Салат', size: '80х120', current: 'ГФ_10165_3_80x120.jpg',
   versions: [{ version: 4, file: 'ГФ_10165_4_80x120.jpg' }, { version: 3, file: 'ГФ_10165_3_80x120.jpg' }]
 };
-const named = { company: 'СВ', sku: '', name: 'Бирка халат', size: '35х110', current: '', versions: [{ version: 1, file: 'СВ_бирка_1.jpg' }] };
+const named = { company: 'СВ', sku: '19921', name: 'Бирка халат', size: '35х110', current: '', versions: [{ version: 1, file: 'СВ_19921_1_35x110.jpg' }] };
 
-test('layoutTitle: префикс и артикул, без артикула — префикс и название', () => {
+test('layoutTitle: префикс и артикул', () => {
   assert.equal(layoutTitle(article), 'ГФ 10165');
-  assert.equal(layoutTitle(named), 'СВ · Бирка халат');
+  assert.equal(layoutTitle(named), 'СВ 19921');
 });
 
 test('latestVersion: версия с самым большим номером, даже если у артикула стоит другая', () => {
@@ -43,9 +43,9 @@ test('layoutChoiceProblem: макет — JPEG; PDF — .pdf; исходник �
   assert.equal(layoutChoiceProblem('layout', null), '');
 });
 
-test('layoutRef: с артикулом — компания и артикул, без — компания и название', () => {
+test('layoutRef: компания и артикул', () => {
   assert.deepEqual(layoutRef(article), { company: 'ГФ', sku: '10165' });
-  assert.deepEqual(layoutRef(named), { company: 'СВ', name: 'Бирка халат' });
+  assert.deepEqual(layoutRef(named), { company: 'СВ', sku: '19921' });
 });
 
 test('companyArticles и newLayoutProblem: подсказки артикулов компании и проверки «Добавить макет»', async () => {
@@ -55,7 +55,7 @@ test('companyArticles и newLayoutProblem: подсказки артикулов
   const ok = { company: 'ГФ', sku: '99999', size: '50х70', version: 1, picture: { name: 'a.jpg' } };
   assert.equal(newLayoutProblem(ok), '');
   assert.equal(newLayoutProblem({ ...ok, company: '' }), 'Выберите компанию');
-  assert.equal(newLayoutProblem({ ...ok, sku: ' ' }), 'Укажите артикул');
+  assert.equal(newLayoutProblem({ ...ok, sku: ' ' }), 'Выберите артикул');
   assert.match(newLayoutProblem({ ...ok, size: '' }), /размер/);
   assert.match(newLayoutProblem({ ...ok, version: 0 }), /Версия/);
   assert.match(newLayoutProblem({ ...ok, picture: null }), /JPEG/);

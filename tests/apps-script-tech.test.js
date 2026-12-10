@@ -2,7 +2,7 @@
 // и намоткой, артикулы с машиной и печатью.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GF, TEST_PASSWORDS, defaultSheets, loadCodeGs, makeSheet, plain } from './gas-harness.js';
+import { DISK_ROOT, GF, TEST_PASSWORDS, defaultSheets, loadCodeGs, makeSheet, plain } from './gas-harness.js';
 
 const ADMIN = TEST_PASSWORDS.admin;
 const CLIENT = TEST_PASSWORDS.client;
@@ -107,26 +107,51 @@ test('techData: файл макета по правилу сборки заяв�
   assert.equal(noDisk.layoutsChecked, false);
 });
 
-test('markPrinted: дописывает макеты на лист «Напечатано», повтор с теми же заявками не пишет; techData их отдаёт', () => {
-  const h = loadCodeGs({ sheets: sheets() });
+test('markPrinted: отметка «Напечатан» на «Макетах» и в свойствах JPEG только у неотмеченных; techData отдаёт её и старый лист', () => {
+  const h = loadCodeGs({ sheets: sheets(), layouts: [] });
+  const file = `${DISK_ROOT}/ГФ/ГФ_10165/ГФ_10165_3_80x120.jpg`;
+  [`${DISK_ROOT}/ГФ`, `${DISK_ROOT}/ГФ/ГФ_10165`].forEach(p => h.disk.addDir(p));
+  h.disk.addFile(file);
+  h.sheets['Макеты'] = makeSheet('Макеты', [
+    ['Компания', 'Артикул', 'Название', 'Размер', 'Версия', 'Файл', 'Исходник', 'Загрузил', 'Дата', 'PDF', 'Напечатан'],
+    ['ГФ', '10165', '', '80х120', '3', 'ГФ_10165_3_80x120.jpg', '', 'админ', '', '', '']
+  ]);
   const mark = body => h.call({ action: 'markPrinted', password: ADMIN, ...body });
   assert.equal(h.call({ action: 'markPrinted', password: CLIENT, orders: ['FB-0041'], items: [] }).error.code, 'ADMIN_REQUIRED');
   assert.equal(mark({ orders: [], items: [{ layout: 'a.jpg' }] }).error.code, 'PRINTED_INVALID');
   const item = { company: 'Глобал Фуд', sku: '10165', layout: 'ГФ_10165_3_80x120.jpg' };
   assert.deepEqual(plain(mark({ orders: ['FB-0041', 'FB-0043'], items: [item] })), { ok: true, added: 1 });
-  assert.deepEqual(plain(mark({ orders: ['FB-0041', 'FB-0043'], items: [item] })), { ok: true, added: 0 });
-  assert.deepEqual(plain(mark({ orders: ['FB-0050'], items: [item, { company: 'Студия Вкуса', sku: '19018', layout: '' }] })), { ok: true, added: 1 });
-  const sheet = h.sheets['Напечатано'];
-  assert.deepEqual(plain(sheet.data[0]), ['Макет', 'Компания', 'Артикул', 'Заявки', 'Дата']);
-  // В «Компании» — префикс, хоть сайт и прислал название.
-  assert.deepEqual(plain(sheet.data[1].slice(0, 4)), ['ГФ_10165_3_80x120.jpg', 'ГФ', '10165', 'FB-0041, FB-0043']);
-  // История технолога — без номеров заявок.
-  sheet.data.push(['ГФ_10167_80x120.jpg', 'Глобал Фуд', '10167', 'История технолога', '09.05.2026']);
+  const value = h.sheets['Макеты'].data[1][10];
+  assert.match(value, /^FB-0041, FB-0043 · \d\d\.\d\d\.\d{4}$/);
+  assert.equal(h.disk.props(file).fbprint_printed, value);
+  // Уже отмечен — не меняется.
+  assert.deepEqual(plain(mark({ orders: ['FB-0050'], items: [item] })), { ok: true, added: 0 });
+  assert.equal(h.sheets['Макеты'].data[1][10], value);
+  // Старый лист «Напечатано» тоже читается, пока он есть.
+  h.sheets['Напечатано'] = makeSheet('Напечатано', [['Макет', 'Компания', 'Артикул', 'Заявки', 'Дата'], ['ГФ_10167_80x120.jpg', 'ГФ', '10167', 'История технолога', '09.05.2026']]);
   assert.deepEqual(plain(call(h).printed), [
     { layout: 'ГФ_10165_3_80x120.jpg', orders: ['FB-0041', 'FB-0043'] },
-    { layout: 'ГФ_10165_3_80x120.jpg', orders: ['FB-0050'] },
     { layout: 'ГФ_10167_80x120.jpg', orders: [] }
   ]);
+});
+
+test('удаление последней версии: вернувшаяся из «Архива» берёт отметку о печати из свойств своего JPEG', () => {
+  const h = loadCodeGs({ sheets: sheets(), layouts: [] });
+  const folder = `${DISK_ROOT}/ГФ/ГФ_10165`;
+  [`${DISK_ROOT}/ГФ`, folder, `${folder}/Архив`].forEach(p => h.disk.addDir(p));
+  h.disk.addFile(`${folder}/ГФ_10165_4_80x120.jpg`);
+  h.disk.addFile(`${folder}/Архив/ГФ_10165_3_80x120.jpg`);
+  h.call({ action: 'layouts', password: ADMIN });
+  const admin = body => plain(h.call({ password: ADMIN, ...body }));
+  h.sheets['Макеты'] = makeSheet('Макеты', [
+    ['Компания', 'Артикул', 'Название', 'Размер', 'Версия', 'Файл', 'Исходник', 'Загрузил', 'Дата', 'PDF', 'Напечатан'],
+    ['ГФ', '10165', '', '80х120', '4', 'ГФ_10165_4_80x120.jpg', '', 'админ', '', '', '']
+  ]);
+  // Версия 3 печаталась: отметка есть только в свойстве файла в «Архиве».
+  h.disk.handle(`https://cloud-api.yandex.net/v1/disk/resources?path=${encodeURIComponent(`${folder}/Архив/ГФ_10165_3_80x120.jpg`)}`, { method: 'patch', headers: { Authorization: `OAuth ${h.disk.validToken}` }, payload: JSON.stringify({ custom_properties: { fbprint_printed: 'FB-0030 · 01.12.2026' } }) });
+  assert.equal(admin({ action: 'deleteLayoutVersion', company: 'ГФ', sku: '10165', version: 4 }).current, 'ГФ_10165_3_80x120.jpg');
+  const row = h.sheets['Макеты'].data.find(r => r[1] === '10165');
+  assert.equal(row[10], 'FB-0030 · 01.12.2026');
 });
 
 test('techData: столбцы ищутся по заголовкам, необязательные столбцы «Машин» можно убрать', () => {

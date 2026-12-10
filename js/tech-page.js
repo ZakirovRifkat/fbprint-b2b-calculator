@@ -12,7 +12,7 @@ import { postAction, can } from './admin.js';
 import {
   blockTitle, buildTechWorkbook, filterTechModel, setTechMachine, setTechRotation, techBlockers, techFileName, techIssues,
   techMachineCounts, techMachineOptions,
-  newLayouts, techModel, techModelLines, techRowValues
+  layoutsToMark, techModel, techModelLines, techRowValues
 } from './tech-table.js';
 import { openTechTable } from './tech-dialog.js';
 
@@ -153,14 +153,32 @@ function machineCell(row, index) {
   return td;
 }
 
-// Ячейка «Новый/Повтор»: метка, как в файле. Подсказка — какой файл макета проверялся.
-function repeatCell(row) {
+// Ячейка «Новый/Повтор»: выбор, как в файле. Сайт ставит его по отметке о печати, технолог может поправить
+// (решение от 10.12.2026); поправленная ячейка отмечена. Подсказка — какой файл макета проверялся.
+function repeatCell(row, index) {
   const td = document.createElement('td');
   td.dataset.cell = 'repeat';
-  const tag = cell('span', row.repeat || 'Не определён', 'repeat-tag');
-  tag.dataset.state = row.repeat === 'Повтор' ? 'repeat' : row.repeat === 'Новый' ? 'new' : 'unknown';
-  tag.title = row.layout ? `Макет: ${row.layout}` : 'Файл макета не найден: в файле будет «Повтор/Новый?»';
-  td.append(tag);
+  if (row.autoRepeat === undefined) row.autoRepeat = row.repeat;
+  const select = document.createElement('select');
+  select.className = 'repeat-select';
+  select.dataset.repeatKey = index;
+  select.disabled = busy;
+  select.setAttribute('aria-label', `Новый или повтор для артикула ${row.sku}`);
+  const options = [new Option('Новый', 'Новый'), new Option('Повтор', 'Повтор')];
+  if (!row.repeat) options.unshift(new Option('Не определён', ''));
+  select.replaceChildren(...options);
+  select.value = row.repeat || '';
+  select.dataset.state = row.repeat === 'Повтор' ? 'repeat' : row.repeat === 'Новый' ? 'new' : 'unknown';
+  const changed = row.repeat !== row.autoRepeat;
+  select.classList.toggle('is-changed', changed);
+  select.title = [row.layout ? `Макет: ${row.layout}` : 'Файл макета не найден: в файле будет «Повтор/Новый?»',
+    changed ? `Сайт определил: ${row.autoRepeat || 'не определён'}` : ''].filter(Boolean).join('. ');
+  select.addEventListener('change', () => {
+    row.repeat = select.value;
+    render();
+    $('#tech-grid').querySelector(`select[data-repeat-key="${index}"]`)?.focus();
+  });
+  td.append(select);
   return td;
 }
 
@@ -198,7 +216,7 @@ function itemRow(group, row, index) {
     cell('td', row.version ?? '—', 'version'),
     name,
     numberCell(row.quantity, integer),
-    repeatCell(row),
+    repeatCell(row, index),
     machineCell(row, index),
     rotationCell(row, index),
     cell('td', row.print || COLOR_DEFAULT, row.print ? 'print' : 'missing'),
@@ -433,7 +451,7 @@ async function download({ all = false } = {}) {
 // Новые макеты скачанной техтаблицы — на лист «Напечатано» вместе с номерами заявок. В следующих заявках
 // они станут «Повтор»; эта же техтаблица, скачанная ещё раз, покажет их «Новый».
 async function markPrinted(model) {
-  const items = newLayouts(model);
+  const items = layoutsToMark(model);
   if (!items.length) return;
   try {
     await postAction('markPrinted', { orders: model.orders, items }, 30000);

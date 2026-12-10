@@ -813,3 +813,10 @@ body:has(#admin-badge:not([hidden])) .site-header{padding-top:var(--space-8)}
 .access-save .secondary-button,.access-save .primary-button{width:auto}
 .access-user{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto}
 .access-user-actions{display:flex;align-items:center;gap:var(--space-2)}
+
+/* «Новый/Повтор» в техтаблице — выбор с цветом метки; поправленный технологом отмечен. */
+.repeat-select{min-height:32px;padding:0 var(--space-2);border-radius:var(--radius);font-size:var(--text-sm);font-weight:var(--weight-bold)}
+.repeat-select[data-state=new]{background:#fff6bf}
+.repeat-select[data-state=repeat]{background:#d9f7d4}
+.repeat-select[data-state=unknown]{background:#fde5c2}
+.repeat-select.is-changed{outline:2px solid var(--ink);outline-offset:1px}

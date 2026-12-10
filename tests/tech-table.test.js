@@ -481,7 +481,7 @@ test('techErrorText: причина сервера, старый скрипт б
 });
 
 test('Новый/Повтор: по файлу макета и листу «Напечатано»; та же техтаблица ещё раз — снова «Новый»', async () => {
-  const { newLayouts, printedStatus } = await import('../js/tech-table.js');
+  const { layoutsToMark, printedStatus } = await import('../js/tech-table.js');
   const printed = [
     { layout: 'ГФ_10165_3_80x120.jpg', orders: [] },
     { layout: 'ГФ_19505_87x117.jpg', orders: ['FB-0041', 'FB-0043'] }
@@ -506,13 +506,20 @@ test('Новый/Повтор: по файлу макета и листу «На
   assert.deepEqual(rows, { 19505: 'Повтор', 19999: 'Новый', 12937: '' });
   assert.deepEqual(model.orders, ['FB-0050']);
   assert.deepEqual(model.noLayout, ['12937']);
-  assert.deepEqual(newLayouts(model), [{ company: 'Глобал Фуд', sku: '19999', layout: 'ГФ_19999_80x120.jpg' }]);
+  // Отмечаются все версии таблицы: и «Новый», и «Повтор» (скрипт сам пропустит уже отмеченные).
+  assert.deepEqual(layoutsToMark(model).map(item => item.sku).sort(), ['19505', '19999']);
 
   // В файле E — «Новый»/«Повтор», без файла макета — «Повтор/Новый?».
   const { book } = await buildTechWorkbook(lines, { model });
   const values = [];
   book.worksheets[0].eachRow(row => { if (['19505', '19999', '12937'].includes(row.getCell('B').value)) values.push([row.getCell('B').value, row.getCell('F').value]); });
   assert.deepEqual(Object.fromEntries(values), { 19505: 'Повтор', 19999: 'Новый', 12937: 'Повтор/Новый?' });
+  // Технолог поправил «Новый/Повтор» на странице — в файле его выбор.
+  model.groups.flatMap(group => group.rows).find(row => row.sku === '19505').repeat = 'Новый';
+  const edited = await buildTechWorkbook(lines, { model });
+  let fixed = '';
+  edited.book.worksheets[0].eachRow(row => { if (row.getCell('B').value === '19505') fixed = row.getCell('F').value; });
+  assert.equal(fixed, 'Новый');
 
   const { techWarnings } = await import('../js/tech-page.js');
   assert.ok(techWarnings({ noLayout: ['12937'] }).some(note => note.startsWith('У артикулов 12937 не найден файл макета')));

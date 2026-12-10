@@ -37,7 +37,7 @@ test('дизайнер: входит своим паролем, видит ма�
   assert.equal(catalog.role, 'client');
   assert.deepEqual(catalog.permissions, ['layouts', 'layoutDownload', 'layoutUpload']);
   assert.deepEqual(catalog.companies, []);
-  for (const action of ['articleLayouts', 'orders', 'deleteLayoutVersion', 'saveLayoutInfo', 'access', 'customers']) {
+  for (const action of ['articleLayouts', 'orders', 'deleteLayoutVersion', 'access', 'customers']) {
     assert.equal(h.call({ password: DESIGNER, action }).error?.code, 'ADMIN_REQUIRED', action);
   }
   assert.notEqual(h.call({ password: DESIGNER, action: 'layouts' }).error?.code, 'ADMIN_REQUIRED');

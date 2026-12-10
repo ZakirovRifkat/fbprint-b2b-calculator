@@ -308,8 +308,8 @@ test('uploadLayout: новый файл без токена в PUT, имя в «
   assert.deepEqual(h.disk.filesUnder(DISK_ROOT).filter(n => n.includes('10165')).sort(), ['ГФ_10165_3_80x120.jpg', 'ГФ_10165_4_80x120.jpg']);
   // Новая версия записана на лист «Макеты».
   const layouts = h.sheets['Макеты'].data;
-  assert.deepEqual(plain(layouts[0]), ['Компания', 'Артикул', 'Название', 'Размер', 'Версия', 'Файл', 'Исходник', 'Загрузил', 'Дата', 'PDF']);
-  assert.deepEqual(plain(layouts[1].slice(0, 8)), ['ГФ', '10165', '', '80 х 120', '4', 'ГФ_10165_4_80x120.jpg', '', 'админ']);
+  assert.deepEqual(plain(layouts[0]), ['Компания', 'Артикул', 'Размер', 'Версия', 'Файл', 'Исходник', 'Загрузил', 'Дата', 'PDF', 'Напечатан']);
+  assert.deepEqual(plain(layouts[1].slice(0, 7)), ['ГФ', '10165', '80 х 120', '4', 'ГФ_10165_4_80x120.jpg', '', 'админ']);
 });
 
 test('uploadLayout: один номер у двух компаний — меняется только строка и файл своей компании', () => {
@@ -500,7 +500,7 @@ test('layouts: макеты с листа «Макеты» — версии но
     ['Компания', 'Артикул', 'Название', 'Размер', 'Версия', 'Файл', 'Исходник', 'Загрузил', 'Дата'],
     ['ГФ', '10165', '', '80х120', '3', 'ГФ_10165_3_80x120.jpg', '', 'перенос', ''],
     ['ГФ', '10165', '', '80х120', '4', 'ГФ_10165_4_80x120.jpg', '', 'админ', '08.12.2026'],
-    ['ГФ', '', 'Бирка халат', '35х110', '1', 'ГФ_пропал.jpg', '', 'дизайнер', '']
+    ['ГФ', '10338', '', 'D80', '1', 'ГФ_пропал.jpg', '', 'дизайнер', '']
   ]);
   assert.equal(h.call({ action: 'layouts', password: CLIENT }).error.code, 'ADMIN_REQUIRED');
   const reply = plain(h.call({ action: 'layouts', password: ADMIN }));
@@ -509,8 +509,8 @@ test('layouts: макеты с листа «Макеты» — версии но
   assert.deepEqual([article.company, article.sku, article.name, article.current], ['ГФ', '10165', 'Этикетка 10165', 'ГФ_10165_4_80x120.jpg']);
   assert.deepEqual(article.versions.map(v => [v.version, v.file, v.by, v.missing]), [[4, 'ГФ_10165_4_80x120.jpg', 'админ', false], [3, 'ГФ_10165_3_80x120.jpg', 'перенос', false]]);
   assert.equal(article.versions[0].path, path('ГФ_10165_4_80x120.jpg'));
-  // Макет без артикула — по названию; файла нет на Диске — missing.
-  assert.deepEqual([named.sku, named.name, named.inArticles, named.versions[0].missing], ['', 'Бирка халат', false, true]);
+  // Файла нет на Диске — missing.
+  assert.deepEqual([named.sku, named.versions[0].missing], ['10338', true]);
 });
 
 test('layoutDownload: ссылка Яндекса только на файл из папки макетов', () => {
@@ -564,13 +564,6 @@ test('layoutUploadStart/Finish: новая версия — JPEG, PDF и исх�
   assert.ok(only.uploads.every(u => u.path.startsWith(`${folder}/`)));
 });
 
-test('layoutUploadStart: макет без артикула — название в имени файла и папки, первая версия', () => {
-  const h = loadCodeGs({ layouts: LAYOUTS });
-  const start = plain(h.call({ password: ADMIN, action: 'layoutUploadStart', company: 'СВ', name: 'Бирка халат_махровый', size: '110 x 35', layoutFile: 'x.jpg' }));
-  assert.deepEqual([start.version, start.file, start.size], [1, 'СВ_Бирка-халат-махровый_1_35x110.jpg', '35х110']);
-  assert.equal(start.uploads[0].path, `${DISK_ROOT}/СВ/СВ_Бирка-халат-махровый/СВ_Бирка-халат-махровый_1_35x110.jpg`);
-});
-
 test('deleteLayoutVersion: только последняя версия; у артикула встаёт предыдущая из «Архива», нет её — «Макет» пустой', () => {
   const folder = `${DISK_ROOT}/ГФ/ГФ_10165`;
   const h = loadCodeGs({ layouts: [], sheetOptions: { layoutColumn: true, gfLayouts: { 10165: 'ГФ_10165_4_80x120.jpg' } } });
@@ -597,21 +590,6 @@ test('deleteLayoutVersion: только последняя версия; у ар
   assert.equal(admin({ action: 'deleteLayoutVersion', company: 'ГФ', sku: '10165', version: 2 }).current, '');
   assert.equal(h.sheets[GF].data[2][7], '');
   assert.equal(layoutsSheetOf(h).filter(r => r[1] === '10165').length, 0);
-});
-
-test('saveLayoutInfo: название и размер макета без артикула во всех его строках', () => {
-  const h = loadCodeGs({ layouts: LAYOUTS });
-  h.sheets['Макеты'] = makeSheet('Макеты', [
-    ['Компания', 'Артикул', 'Название', 'Размер', 'Версия', 'Файл', 'Исходник', 'Загрузил', 'Дата'],
-    ['СВ', '', 'Бирка', '35х110', '1', 'СВ_Бирка_1_35x110.jpg', '', 'админ', ''],
-    ['СВ', '', 'Бирка', '35х110', '2', 'СВ_Бирка_2_35x110.jpg', '', 'админ', ''],
-    ['СВ', '', 'Ярлык', '30х40', '1', 'СВ_Ярлык_1_30x40.jpg', '', 'админ', '']
-  ]);
-  const admin = body => plain(h.call({ password: ADMIN, ...body }));
-  assert.match(admin({ action: 'saveLayoutInfo', company: 'СВ', name: 'Бирка', newName: 'ярлык', size: '' }).error.message, /уже есть/);
-  assert.match(admin({ action: 'saveLayoutInfo', company: 'СВ', name: 'Бирка', newName: 'Бирка халат', size: 'большой' }).error.message, /две стороны/);
-  assert.equal(admin({ action: 'saveLayoutInfo', company: 'СВ', name: 'Бирка', newName: 'Бирка халат', size: '40 x 120' }).ok, true);
-  assert.deepEqual(layoutsSheetOf(h).slice(1, 3).map(r => [r[2], r[3], r[5]]), [['Бирка халат', '40х120', 'СВ_Бирка_1_35x110.jpg'], ['Бирка халат', '40х120', 'СВ_Бирка_2_35x110.jpg']]);
 });
 
 test('новая версия: прежние файлы макета уходят в «Архив» его папки; удаление последней возвращает предыдущую', () => {
@@ -645,7 +623,6 @@ test('layoutUploadStart: версию можно задать; занятая �
   assert.match(admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', version: 0, layoutFile: 'a.jpg' }).error.message, /целое число/);
   const custom = admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', version: 7, layoutFile: 'a.jpg' });
   assert.equal(custom.file, 'ГФ_10165_7_80x120.jpg');
-  // Новый артикул, которого нет на «Артикулах»: только макет, первая версия.
-  const fresh = admin({ action: 'layoutUploadStart', company: 'СВ', sku: '99999', size: '50x70', version: 1, layoutFile: 'b.jpg' });
-  assert.equal(fresh.uploads[0].path, `${DISK_ROOT}/СВ/СВ_99999/СВ_99999_1_50x70.jpg`);
+  // Артикула нет на «Артикулах» — новый макет не создаётся.
+  assert.match(admin({ action: 'layoutUploadStart', company: 'СВ', sku: '99999', size: '50x70', version: 1, layoutFile: 'b.jpg' }).error.message, /Артикула СВ 99999 нет на листе «Артикулы»/);
 });

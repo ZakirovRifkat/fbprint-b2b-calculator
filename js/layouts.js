@@ -16,7 +16,6 @@ export const layoutsRequest = () => postAction('layouts', {}, 60000);
 export const layoutUploadStartRequest = fields => postAction('layoutUploadStart', fields, 60000);
 export const layoutUploadFinishRequest = fields => postAction('layoutUploadFinish', fields, 60000);
 export const deleteLayoutVersionRequest = fields => postAction('deleteLayoutVersion', fields, 60000);
-export const saveLayoutInfoRequest = fields => postAction('saveLayoutInfo', fields, 30000);
 
 // Какие файлы принимает окно. Размер не ограничен: файлы идут прямо на Диск, мимо скрипта.
 // Файлы версии: картинка JPEG (её берут в заявки), PDF и исходник (решение от 10.12.2026).
@@ -36,7 +35,7 @@ export function layoutChoiceProblem(kind, file) {
 }
 
 // Ключ макета для запросов: компания и артикул, у макета без артикула — название.
-export const layoutRef = layout => (layout.sku ? { company: layout.company, sku: layout.sku } : { company: layout.company, name: layout.name });
+export const layoutRef = layout => ({ company: layout.company, sku: layout.sku });
 
 const view = { list: [], companies: [], loaded: false, loading: null, error: '', filter: { company: '', query: '' } };
 const previews = new Map(); // path → 'data:image/…' | ''
@@ -45,7 +44,7 @@ const PREVIEW_BATCH = 6;
 const searchKey = value => String(value ?? '').toLocaleLowerCase('ru-RU').replace(/ё/g, 'е').trim();
 
 // Подпись макета: «ГФ 10165» или «ГФ · Бирка халат».
-export const layoutTitle = layout => (layout.sku ? `${layout.company} ${layout.sku}` : `${layout.company} · ${layout.name}`);
+export const layoutTitle = layout => `${layout.company} ${layout.sku}`;
 
 // На карточке — только последняя версия: с самым большим номером (решение от 09.12.2026).
 export function latestVersion(layout) {
@@ -150,8 +149,8 @@ function layoutCard(layout) {
 
   const body = node('div', 'article-body');
   const head = node('p', 'article-head');
-  head.append(node('strong', '', layout.sku || layout.name), node('span', '', [companyName(layout.company), layout.size].filter(Boolean).join(' · ')));
-  body.append(head, node('h2', 'article-name', layout.sku ? layout.name || 'Без названия' : 'Макет без артикула'));
+  head.append(node('strong', '', layout.sku), node('span', '', [companyName(layout.company), layout.size].filter(Boolean).join(' · ')));
+  body.append(head, node('h2', 'article-name', layout.name || 'Без названия'));
   if (layout.sku && !layout.inArticles) body.append(node('p', 'layout-note', 'Артикула нет на листе «Артикулы»'));
   if (latest) body.append(fileLink(latest.file, latest.path, latest.missing));
   else body.append(node('p', 'article-problem', 'Нет версий'));
@@ -159,7 +158,7 @@ function layoutCard(layout) {
 
   const actions = node('div', 'article-actions');
   // Без права что-то менять окно только показывает макет и файлы.
-  const editable = can('layoutUpload') || can('layoutInfo');
+  const editable = can('layoutUpload');
   const edit = node('button', 'text-button', editable ? 'Изменить' : 'Открыть');
   edit.type = 'button';
   edit.setAttribute('aria-label', `${editable ? 'Изменить' : 'Открыть'} макет ${layoutTitle(layout)}`);
@@ -200,7 +199,7 @@ async function deleteLatest(layout, latest, button) {
   const previous = [...layout.versions].sort((x, y) => y.version - x.version).find(version => version.version !== latest.version);
   // Актуальная версия всегда стоит у артикула: после удаления у него встаёт предыдущая (нет её — «Макет» пустой).
   const after = previous
-    ? `Актуальной станет версия ${previous.version}${layout.sku ? `, она встанет у артикула ${layoutTitle(layout)}` : ''}.`
+    ? `Актуальной станет версия ${previous.version}, она встанет у артикула ${layoutTitle(layout)}.`
     : `Других версий нет: макет пропадёт со страницы${layout.sku ? ', у артикула не останется макета' : ''}.`;
   const ok = await confirmAction({
     title: `Удалить версию ${latest.version} макета ${layoutTitle(layout)}?`,
@@ -293,7 +292,7 @@ function syncFileFields() {
     ? 'Illustrator или другой: ai, eps, psd, cdr, svg, tif, indd, zip.'
     : `Исходник версии ${latest.version}.${latest.source ? ' Файл того же типа у неё уже есть — его можно добавить только к новой версии.' : ''}`;
   // Только смотреть: вместо «Отмена» и «Сохранить» — одна кнопка «Закрыть».
-  const editable = upload || (can('layoutInfo') && !form.layout.sku);
+  const editable = upload;
   $('#layout-submit').hidden = !editable;
   $('#layout-cancel').textContent = editable ? 'Отмена' : 'Закрыть';
 }
@@ -313,23 +312,30 @@ export function companyArticles(articles, companyId) {
 // Ошибка новой версии/макета в «Добавить макет» или ''.
 export function newLayoutProblem({ company, sku, size, version, picture }) {
   if (!company) return 'Выберите компанию';
-  if (!String(sku ?? '').trim()) return 'Укажите артикул';
+  if (!String(sku ?? '').trim()) return 'Выберите артикул';
   if (!size) return 'Укажите размер: обе стороны в миллиметрах или диаметр';
   if (!Number.isInteger(version) || version < 1 || version > 999) return 'Версия — целое число от 1';
   if (!picture) return 'Выберите картинку макета JPEG';
   return '';
 }
 
+// Артикул — только из артикулов выбранной компании: своего номера вписать нельзя (решение от 10.12.2026).
 function fillNewSkus() {
   const company = $('#layout-new-company').value;
-  $('#layout-new-skus').replaceChildren(...companyArticles(state.data.articles, company).map(item => new Option(`${item.sku} — ${item.name}`.slice(0, 120), item.sku)));
+  const articles = companyArticles(state.data.articles, company);
+  const select = $('#layout-new-sku');
+  select.replaceChildren(
+    new Option(articles.length ? 'Выберите артикул' : 'У компании нет артикулов', ''),
+    ...articles.map(item => new Option(`${item.sku} — ${item.name}`.slice(0, 120), item.sku))
+  );
+  select.disabled = !articles.length;
   syncNewArticle();
 }
 
 // Выбран артикул из каталога — размер из его категории и флажок «Поставить у артикула».
 function syncNewArticle() {
   const company = $('#layout-new-company').value;
-  const sku = $('#layout-new-sku').value.trim();
+  const sku = $('#layout-new-sku').value;
   const article = companyArticles(state.data.articles, company).find(item => item.sku === sku);
   const category = article && (state.data.categories ?? []).find(item => item.id === article.categoryId);
   if (category?.size) {
@@ -354,7 +360,7 @@ function openNewLayoutForm() {
   $('#layout-form-current').textContent = 'Компания, артикул, размер, версия и файлы. Прежние версии этого артикула уйдут в «Архив».';
   ['file', 'pdf', 'source'].forEach(id => $(`#layout-${id}-current`).replaceChildren());
   showLayoutVisual($('#layout-visual'), {});
-  document.querySelectorAll('[data-layout-info]').forEach(field => { field.hidden = !field.hasAttribute('data-layout-size'); });
+  $('#layout-size-field').hidden = false;
   document.querySelectorAll('[data-layout-new]').forEach(field => { field.hidden = false; });
   $('#layout-new-company').replaceChildren(...companies.map(company => new Option(`${company.id} · ${company.name}`, company.id)));
   $('#layout-new-version').value = '1';
@@ -378,16 +384,8 @@ function openLayoutForm(layout) {
   $('#layout-pdf-current').replaceChildren(latest?.pdf ? fileLink(latest.pdf, latest.pdfPath, !latest.pdfPath) : node('span', 'layout-form-empty', 'PDF нет'));
   $('#layout-source-current').replaceChildren(latest?.source ? fileLink(latest.source, latest.sourcePath, !latest.sourcePath) : node('span', 'layout-form-empty', 'Исходника нет'));
   showLayoutVisual($('#layout-visual'), latest && !latest.missing ? { path: latest.path, file: latest.file, small: previews.get(latest.path) } : {});
-  const free = !layout.sku && can('layoutInfo');
-  document.querySelectorAll('[data-layout-info]').forEach(field => { field.hidden = !free; });
-  if (free) {
-    $('#layout-form').elements.name.value = layout.name;
-    const size = parseSize(layout.size);
-    $('#layout-size-round').checked = size.round;
-    $('#layout-size-a').value = size.a;
-    $('#layout-size-b').value = size.b;
-    syncLayoutSize();
-  }
+  // Размер у макета — из категории артикула: в окне его меняют только у нового макета.
+  $('#layout-size-field').hidden = true;
   $('#layout-form-error').hidden = true;
   $('#layout-progress').hidden = true;
   syncFileFields();
@@ -425,7 +423,7 @@ async function submitNewLayout() {
   const layout = form.layout;
   const error = $('#layout-form-error');
   const company = $('#layout-new-company').value;
-  const sku = $('#layout-new-sku').value.trim();
+  const sku = $('#layout-new-sku').value;
   const size = composeSize({ round: $('#layout-size-round').checked, a: $('#layout-size-a').value, b: $('#layout-size-b').value });
   const version = Number($('#layout-new-version').value);
   const { layout: picture, pdf, source } = form.files;
@@ -473,36 +471,17 @@ async function submitLayoutForm(event) {
   const layout = form.layout;
   const error = $('#layout-form-error');
   error.hidden = true;
-  const fields = $('#layout-form').elements;
-  const free = !layout.sku && can('layoutInfo');
-  let name = layout.name;
-  let size = layout.size;
-  if (free) {
-    name = fields.name.value.trim();
-    size = composeSize({ round: $('#layout-size-round').checked, a: $('#layout-size-a').value, b: $('#layout-size-b').value });
-    const problem = !name ? 'Укажите название макета' : !size ? 'Укажите размер: обе стороны в миллиметрах или диаметр' : '';
-    if (problem) {
-      error.textContent = problem;
-      error.hidden = false;
-      return;
-    }
-  }
-  const infoChanged = free && (name !== layout.name || size !== layout.size);
+  const size = layout.size;
   const { layout: picture, pdf, source } = form.files;
-  if (!infoChanged && !picture && !pdf && !source) {
+  if (!picture && !pdf && !source) {
     $('#layout-dialog').close();
     return;
   }
   setLayoutBusy(true);
   try {
-    let ref = layoutRef(layout);
-    if (infoChanged) {
-      progress('Сохраняем название и размер…');
-      await saveLayoutInfoRequest({ company: layout.company, name: layout.name, newName: name, size });
-      ref = { company: layout.company, name };
-    }
+    const ref = layoutRef(layout);
     let version = null;
-    if (picture || pdf || source) {
+    {
       progress('Готовим загрузку…');
       const start = await layoutUploadStartRequest({ ...ref, size, layoutFile: picture?.name ?? '', pdfFile: pdf?.name ?? '', sourceFile: source?.name ?? '' });
       for (const upload of start.uploads) {
@@ -520,7 +499,7 @@ async function submitLayoutForm(event) {
       version = start.version;
     }
     $('#layout-dialog').close();
-    toast(version ? `Макет ${layoutTitle({ ...layout, name })}: версия ${version} сохранена.` : `Макет ${layoutTitle({ ...layout, name })} сохранён.`);
+    toast(`Макет ${layoutTitle(layout)}: версия ${version} сохранена.`);
     await loadLayouts({ force: true });
   } catch (reason) {
     error.textContent = adminErrorText(reason, 'Макет не сохранён');
@@ -559,7 +538,7 @@ export function initLayouts() {
   $('#layout-size-round').addEventListener('change', syncLayoutSize);
   $('#add-layout').addEventListener('click', openNewLayoutForm);
   $('#layout-new-company').addEventListener('change', fillNewSkus);
-  $('#layout-new-sku').addEventListener('input', syncNewArticle);
+  $('#layout-new-sku').addEventListener('change', syncNewArticle);
   $('#layout-form').addEventListener('submit', submitLayoutForm);
   $('#layout-cancel').addEventListener('click', () => $('#layout-dialog').close());
   $('#close-layout-dialog').addEventListener('click', () => $('#layout-dialog').close());
