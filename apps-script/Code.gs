@@ -1128,6 +1128,20 @@ function archiveOlderVersions(folder, keepStem) {
   }).map(file => file.name);
 }
 
+// Самая новая версия в «Архиве» макета, старше которой below нет: { version, stem, file, pdf, source } или null.
+// file — картинка (jpg/jpeg), pdf — .pdf, source — остальное с тем же именем.
+function previousFromArchive(folder, below) {
+  const files = folderFiles(`${folder}/${LAYOUT_ARCHIVE_FOLDER}`);
+  const versions = files.map(file => layoutFileVersion(file.name)).filter(version => version < below);
+  if (!versions.length) return null;
+  const version = Math.max(...versions);
+  const pictures = files.filter(file => layoutFileVersion(file.name) === version && ['jpg', 'jpeg'].includes(fileExt(file.name)));
+  if (!pictures.length) return null;
+  const stem = fileStem(pictures[0].name);
+  const part = test => (files.find(file => layoutKey(fileStem(file.name)) === layoutKey(stem) && test(fileExt(file.name))) || {}).name || '';
+  return { version, stem, file: pictures[0].name, pdf: part(ext => ext === 'pdf'), source: part(ext => !['jpg', 'jpeg', 'pdf'].includes(ext)) };
+}
+
 // Файлы версии stem — из «Архива» обратно в папку макета (после удаления более новой версии).
 function restoreFromArchive(folder, stem) {
   const key = layoutKey(stem);
@@ -3454,7 +3468,7 @@ function uploadLayoutReply(request, role) {
     }
     // Новая версия — строкой на «Макеты». Не записалась — макет уже на Диске и в «Макете», это не ошибка загрузки.
     try {
-      appendLayoutRow({
+      saveCurrentLayoutRow({
         company: company.layoutPrefix, sku, size: text(size), version: layoutFileVersion(name), file: name,
         by: 'админ', date: Utilities.formatDate(new Date(), TIME_ZONE, 'dd.MM.yyyy')
       });
@@ -3512,6 +3526,17 @@ function readLayoutRows() {
       };
     })
     .filter(item => item.company && item.file);
+}
+
+// Строка актуальной версии макета: прежние строки этого же макета (компания + артикул или название) удаляются,
+// на листе «Макеты» по строке на макет (решение от 10.12.2026). Возвращает номер новой строки.
+function saveCurrentLayoutRow(item) {
+  const same = row => layoutKey(row.company) === layoutKey(item.company)
+    && (item.sku ? layoutKey(row.sku) === layoutKey(item.sku) : !row.sku && layoutKey(row.name) === layoutKey(item.name));
+  const old = readLayoutRows().filter(same).map(row => row.row).sort((a, b) => b - a);
+  const sheet = layoutsSheet(true);
+  old.forEach(row => sheet.deleteRow(row));
+  return appendLayoutRow(item);
 }
 
 // Новая строка на «Макеты». Лист создаётся сам. Текст — без превращения «60х100» в дату или число.
@@ -3741,7 +3766,7 @@ function layoutUploadFinishReply(request, role) {
     return withScriptLock('LAYOUT_UPLOAD_FAILED', () => {
       const today = Utilities.formatDate(new Date(), TIME_ZONE, 'dd.MM.yyyy');
       if (names.layout) {
-        appendLayoutRow({
+        saveCurrentLayoutRow({
           company: layout.company.prefix, sku: layout.sku, name: layout.sku ? '' : layout.name,
           size: normalSize(field(request.size, 60)) || field(request.size, 60), version,
           file: names.layout, pdf: names.pdf, source: names.source, by: 'админ', date: today
@@ -3799,9 +3824,23 @@ function deleteLayoutVersionReply(request, role) {
       };
       const trashed = [trash(last.file), trash(last.pdf), trash(last.source)].filter(Boolean);
       layoutsSheet().deleteRow(last.row);
-      // Предыдущая версия снова актуальная: встаёт в «Макет» и «Версию» артикула (нет её — «Макет» пустой),
-      // её файлы — из «Архива» обратно в папку макета.
-      const previous = layout.rows[1];
+      // Предыдущая версия снова актуальная: её файлы — из «Архива» обратно в папку макета, строка — на «Макеты»,
+      // она встаёт в «Макет» и «Версию» артикула. Нет её — «Макет» пустой. На листе прежних строк нет,
+      // поэтому версия ищется по именам файлов в «Архиве» (дата загрузки при этом неизвестна).
+      const folder = layoutFolder(config.root, layout.company.prefix, layout.sku || layoutSlug(layout.name));
+      let previous = null;
+      try {
+        previous = previousFromArchive(folder, last.version);
+        if (previous) {
+          restoreFromArchive(folder, previous.stem);
+          appendLayoutRow({
+            company: layout.company.prefix, sku: layout.sku, name: layout.sku ? '' : layout.name, size: last.size,
+            version: previous.version, file: previous.file, pdf: previous.pdf, source: previous.source, by: '', date: ''
+          });
+        }
+      } catch (error) {
+        console.warn(`Предыдущая версия не возвращена из архива: ${error.message}`);
+      }
       if (layout.sku) {
         articleRowsWithSku(layout.sku, layout.company.layoutPrefix).forEach(place => {
           if (layoutKey(place.sheet.getRange(place.row, LAYOUT_COLUMN).getValue()) !== layoutKey(last.file)) return;
@@ -3809,13 +3848,6 @@ function deleteLayoutVersionReply(request, role) {
           const column = articleExtraColumns(place.sheet).version;
           if (column >= 0) place.sheet.getRange(place.row, column + 1).setValue(previous ? previous.version : '');
         });
-      }
-      if (previous) {
-        try {
-          restoreFromArchive(layoutFolder(config.root, layout.company.prefix, layout.sku || layoutSlug(layout.name)), fileStem(previous.file));
-        } catch (error) {
-          console.warn(`Версия ${previous.version} не возвращена из архива: ${error.message}`);
-        }
       }
       return { ok: true, version: last.version, trashed, current: previous ? previous.file : '' };
     });
