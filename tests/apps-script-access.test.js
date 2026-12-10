@@ -70,14 +70,14 @@ test('saveAccess: флажки по ролям, новая роль, «Адми�
 test('saveUser и deleteUser: пользователь — системный заказчик; пароль обязателен у нового, не совпадает с чужим', () => {
   const h = withDesigner();
   const admin = body => plain(h.call({ password: ADMIN, ...body }));
-  // Аня — строка на «Заказчиках»: следующий номер, роль, «Системный» = да.
+  // Аня — строка на «Заказчиках»: номер −1, роль, «Системный» = да.
   const sheet = h.sheets['Заказчики'].data;
   const header = sheet[0];
   const anna = sheet.find(row => row[header.indexOf('Название')] === 'Аня');
   assert.equal(anna[header.indexOf('Роль')], 'Дизайнер');
   assert.equal(anna[header.indexOf('Системный')], 'да');
   const id = anna[header.indexOf('Заказчик')];
-  assert.equal(id, '2');
+  assert.equal(id, '-1');
   assert.match(admin({ action: 'saveUser', name: 'Петя', role: 'Дизайнер' }).error.message, /Задайте пароль/);
   assert.match(admin({ action: 'saveUser', name: 'Петя', role: 'Дизайнер', newPassword: DESIGNER }).error.message, /занят/);
   assert.match(admin({ action: 'saveUser', name: 'Петя', role: 'Дизайнер', newPassword: ADMIN }).error.message, /занят/);
@@ -97,9 +97,12 @@ test('системный заказчик не виден среди заказ�
   const admin = body => plain(h.call({ password: ADMIN, ...body }));
   const customers = admin({ action: 'customers' });
   assert.deepEqual(customers.customers.map(item => item.name), ['Глобал Фуд']);
-  assert.equal(customers.nextId, '3');
-  assert.equal(admin({ action: 'saveCompany', prefix: 'ДЗ', name: 'Дизайн', customer: '2' }).error.code, 'COMPANY_INVALID');
-  assert.equal(admin({ action: 'setCustomerPassword', id: '2', newPassword: 'other-pass-1' }).error.code, 'CUSTOMER_CHANGED');
-  assert.equal(admin({ action: 'saveCustomer', id: '2', name: 'Аня' }).error.code, 'CUSTOMER_CHANGED');
-  assert.equal(admin({ action: 'access' }).roles.find(role => role.name === 'Заказчик').users, 1);
+  // Номера не перемешиваются: следующий заказчик — 2, следующий системный — −2.
+  assert.equal(customers.nextId, '2');
+  assert.equal(admin({ action: 'saveUser', name: 'Петя', role: 'Дизайнер', newPassword: 'petya-pass-1' }).id, '-2');
+  assert.equal(admin({ action: 'saveCustomer', name: 'Новый' }).id, '2');
+  assert.equal(admin({ action: 'saveCompany', prefix: 'ДЗ', name: 'Дизайн', customer: '-1' }).error.code, 'COMPANY_INVALID');
+  assert.equal(admin({ action: 'setCustomerPassword', id: '-1', newPassword: 'other-pass-1' }).error.code, 'CUSTOMER_CHANGED');
+  assert.equal(admin({ action: 'saveCustomer', id: '-1', name: 'Аня' }).error.code, 'CUSTOMER_CHANGED');
+  assert.equal(admin({ action: 'access' }).roles.find(role => role.name === 'Заказчик').users, 2);
 });

@@ -151,6 +151,15 @@ function readCustomers() {
     .map(item => Object.assign(item, { role: item.role || (item.system ? '' : 'Заказчик') }));
 }
 
+// Номера: заказчики — 1, 2, 3…; системные — −1, −2, −3…, чтобы не перемешиваться (решение от 10.12.2026).
+function nextCustomerId(customers) {
+  return String(Math.max(0, ...customers.map(item => Number(item.id)).filter(Number.isFinite)) + 1);
+}
+
+function nextSystemId(customers) {
+  return String(Math.min(0, ...customers.map(item => Number(item.id)).filter(Number.isFinite)) - 1);
+}
+
 // Настоящие заказчики — без системных.
 function readClients() {
   return readCustomers().filter(item => !item.system);
@@ -2415,7 +2424,7 @@ function customersReply(role) {
       companies: companies.filter(company => company.customer === item.id).map(({ id, name }) => ({ id, name }))
     }));
     // Номер — следующий после всех строк, системных тоже.
-    const nextId = Math.max(0, ...readCustomers().map(item => Number(item.id)).filter(Number.isFinite)) + 1;
+    const nextId = nextCustomerId(readCustomers());
     // Компании без заказчика или с заказчиком, которого нет на листе, — чтобы их не потерять.
     const known = new Set(customers.map(item => item.id));
     const orphans = companies.filter(company => !known.has(company.customer)).map(({ id, name, customer }) => ({ id, name, customer }));
@@ -2452,7 +2461,7 @@ function saveCustomerReply(request, role) {
       if (!own) return articleError('CUSTOMER_CHANGED', 'Заказчика уже нет на листе. Обновите страницу');
       sheet.getRange(own.row, nameColumn).setValue(name);
     } else {
-      saved = String(Math.max(0, ...customers.map(item => Number(item.id)).filter(Number.isFinite)) + 1);
+      saved = nextCustomerId(customers);
       const row = Math.max(sheet.getLastRow(), 1) + 1;
       sheet.getRange(row, headerColumn(sheet, 'Заказчик')).setNumberFormat('@').setValue(saved);
       sheet.getRange(row, nameColumn).setValue(name);
@@ -3963,7 +3972,7 @@ function saveAccessReply(request) {
 }
 
 // saveUser: { id (номер; пусто — новый), name, role, newPassword }. Пользователь — системный заказчик на листе
-// «Заказчики»: следующий номер, «Системный» = да, своя роль. Пароль нового — обязателен; пустой при правке — не меняется.
+// «Заказчики»: отрицательный номер (−1, −2…), «Системный» = да, своя роль. Пароль нового — обязателен; пустой при правке — не меняется.
 function saveUserReply(request) {
   const id = field(request.id, 20);
   const name = field(request.name, 100);
@@ -3988,7 +3997,7 @@ function saveUserReply(request) {
     // Имена не повторяются среди всех строк листа: и заказчиков, и пользователей.
     if (customers.some(item => item !== own && layoutKey(item.name) === layoutKey(name))) return articleError('USER_INVALID', `«${name}» уже есть на листе «${CUSTOMERS_SHEET}»`);
     const sheet = customersSheet();
-    const saved = own ? own.id : String(Math.max(0, ...customers.map(item => Number(item.id)).filter(Number.isFinite)) + 1);
+    const saved = own ? own.id : nextSystemId(customers);
     const row = own ? own.row : Math.max(sheet.getLastRow(), 1) + 1;
     sheet.getRange(row, headerColumn(sheet, 'Заказчик')).setNumberFormat('@').setValue(saved);
     sheet.getRange(row, headerColumn(sheet, 'Название')).setValue(name);

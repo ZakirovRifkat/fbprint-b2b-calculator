@@ -441,7 +441,7 @@ Content-Type: text/plain;charset=UTF-8
 
 - `{ "action": "access", "password": "…" }` → `{ ok, permissions: [{ key, group, title }], roles: [{ name, fixed, users }], grants: { роль: [коды] }, users: [{ id, name, role, hasPassword }] }` — пользователи = системные заказчики.
 - `{ "action": "saveAccess", "password": "…", "roles": [{ "name": "Дизайнер", "permissions": ["layouts"] }] }` — все роли по порядку; лист «Доступы» переписывается. «Админ» и «Заказчик» обязательны, у «Админа» всегда `access`; роль с пользователями убрать нельзя. Ответ — как у `access`. Ошибки: `ACCESS_INVALID`, `ACCESS_SAVE_FAILED`.
-- `{ "action": "saveUser", "password": "…", "id": "", "name": "Анна", "role": "Дизайнер", "newPassword": "…" }` — новый (`id` пустой, пароль обязателен; строка на «Заказчиках» со следующим номером, «Роль», «Системный» = да) или правка (`id` — номер, пустой пароль не меняется). Ошибки: `USER_INVALID` (имя повторяет строку листа, роль, «Заказчик»), `PASSWORD_INVALID`, `USER_CHANGED`.
+- `{ "action": "saveUser", "password": "…", "id": "", "name": "Анна", "role": "Дизайнер", "newPassword": "…" }` — новый (`id` пустой, пароль обязателен; строка на «Заказчиках» с отрицательным номером −1, −2…, «Роль», «Системный» = да) или правка (`id` — номер, пустой пароль не меняется). Ошибки: `USER_INVALID` (имя повторяет строку листа, роль, «Заказчик»), `PASSWORD_INVALID`, `USER_CHANGED`.
 - `{ "action": "deleteUser", "password": "…", "id": "5" }` — строка системного заказчика; обычного не удаляет. Ответ как у `access`. Ошибки: `USER_CHANGED`.
 
 ## Статус заявки
