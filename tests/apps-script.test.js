@@ -294,7 +294,8 @@ test('список макетов постранично: все страниц�
   h.disk.pageLimit = 10;
   const sent = h.order([gf('10165')]);
   h.runQueue();
-  assert.equal(h.disk.requests.filter(r => r.kind === 'list' && r.query.path === DISK_ROOT).length, 3);
+  // Общий список файлов Диска: 26 файлов по 10 — три страницы, последняя короче.
+  assert.equal(h.disk.requests.filter(r => r.kind === 'files').length, 3);
   assert.equal(h.layoutCells(sent.number).status, 'Готово');
 });
 

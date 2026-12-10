@@ -18,15 +18,18 @@ export const deleteLayoutVersionRequest = fields => postAction('deleteLayoutVers
 export const saveLayoutInfoRequest = fields => postAction('saveLayoutInfo', fields, 30000);
 
 // Какие файлы принимает окно. Размер не ограничен: файлы идут прямо на Диск, мимо скрипта.
-export const LAYOUT_PICTURE_EXTS = ['jpg', 'jpeg', 'png', 'pdf'];
-export const LAYOUT_SOURCE_EXTS = ['ai', 'eps', 'pdf', 'psd', 'cdr', 'svg', 'tif', 'tiff', 'indd', 'zip', 'rar', '7z'];
+// Файлы версии: картинка JPEG (её берут в заявки), PDF и исходник (решение от 10.12.2026).
+export const LAYOUT_PICTURE_EXTS = ['jpg', 'jpeg'];
+export const LAYOUT_SOURCE_EXTS = ['ai', 'eps', 'psd', 'cdr', 'svg', 'tif', 'tiff', 'indd', 'zip', 'rar', '7z'];
+const PART_IDS = { layout: 'file', pdf: 'pdf', source: 'source' };
 const fileExt = name => (String(name || '').match(/\.([A-Za-z0-9]+)$/) || ['', ''])[1].toLowerCase();
 
 // Ошибка выбранного файла или ''. kind: 'layout' — картинка для печати, 'source' — исходник.
 export function layoutChoiceProblem(kind, file) {
   if (!file) return '';
   if (!file.size) return 'Файл пустой';
-  if (kind === 'layout' && !LAYOUT_PICTURE_EXTS.includes(fileExt(file.name))) return 'Макет должен быть JPG, PNG или PDF';
+  if (kind === 'layout' && !LAYOUT_PICTURE_EXTS.includes(fileExt(file.name))) return 'Макет должен быть картинкой JPEG';
+  if (kind === 'pdf' && fileExt(file.name) !== 'pdf') return 'PDF должен быть файлом .pdf';
   if (kind === 'source' && !LAYOUT_SOURCE_EXTS.includes(fileExt(file.name))) return `Исходник — файл ${LAYOUT_SOURCE_EXTS.join(', ')}`;
   return '';
 }
@@ -195,7 +198,7 @@ async function deleteLatest(layout, latest, button) {
   const older = layout.versions.filter(version => version.version !== latest.version).length;
   const ok = await confirmAction({
     title: `Удалить версию ${latest.version} макета ${layoutTitle(layout)}?`,
-    message: `Файл макета${latest.source ? ' и исходник' : ''} уйдут в корзину Яндекс Диска, оттуда их можно восстановить. `
+    message: `Файл макета${latest.pdf ? ', PDF' : ''}${latest.source ? ' и исходник' : ''} уйдут в корзину Яндекс Диска, оттуда их можно восстановить. `
       + (older ? 'На странице станет видна предыдущая версия.' : 'Других версий нет: макет пропадёт со страницы.'),
     confirmLabel: 'Удалить'
   });
@@ -258,7 +261,7 @@ async function loadPreviews(shown) {
 }
 
 // ───── Окно «Изменить макет» ─────
-const form = { layout: null, files: { layout: null, source: null } };
+const form = { layout: null, files: { layout: null, pdf: null, source: null } };
 
 function chooseFile(kind, file) {
   const problem = layoutChoiceProblem(kind, file);
@@ -270,7 +273,7 @@ function chooseFile(kind, file) {
   }
   if (file) error.hidden = true;
   form.files[kind] = file;
-  $(`#layout-${kind === 'layout' ? 'file' : 'source'}`).value = '';
+  $(`#layout-${PART_IDS[kind]}`).value = '';
   syncFileFields();
 }
 
@@ -278,7 +281,7 @@ function syncFileFields() {
   const latest = latestVersion(form.layout);
   const next = (latest?.version ?? 0) + 1;
   const upload = can('layoutUpload');
-  [['layout', 'file'], ['source', 'source']].forEach(([kind, id]) => {
+  Object.entries(PART_IDS).forEach(([kind, id]) => {
     const file = form.files[kind];
     $(`#layout-${id}-drop`).hidden = Boolean(file) || !upload;
     $(`#layout-${id}-hint`).hidden = !upload;
@@ -286,13 +289,17 @@ function syncFileFields() {
     $(`#layout-${id}-chosen-name`).textContent = file?.name ?? '';
   });
   $('#layout-file-drop .layout-drop-text').firstChild.textContent = latest ? 'Заменить: перетащите файл сюда или ' : 'Перетащите файл сюда или ';
-  $('#layout-source-drop .layout-drop-text').firstChild.textContent = latest?.source ? 'Заменить: перетащите файл сюда или ' : 'Добавить: перетащите файл сюда или ';
+  $('#layout-source-drop .layout-drop-text').firstChild.textContent = 'Добавить: перетащите файл сюда или ';
+  $('#layout-pdf-drop .layout-drop-text').firstChild.textContent = 'Добавить: перетащите файл сюда или ';
+  $('#layout-pdf-hint').textContent = form.files.layout || !latest
+    ? 'Файл .pdf той же версии.'
+    : `PDF версии ${latest.version}.${latest.pdf ? ' У неё уже есть PDF — новый можно добавить только к новой версии.' : ''}`;
   $('#layout-file-hint').textContent = form.files.layout
     ? `Станет версией ${next}.${latest ? ' Прежние версии останутся на Яндекс Диске.' : ''}`
-    : 'JPG, PNG или PDF, имя файла любое. Новый файл станет следующей версией.';
+    : 'Картинка JPEG, имя файла любое. Её берут в заявки. Новый файл станет следующей версией.';
   $('#layout-source-hint').textContent = form.files.layout || !latest
-    ? 'Illustrator или другой: ai, eps, pdf, psd, cdr, svg, tif, indd, zip.'
-    : `Исходник версии ${latest.version}.${latest.source ? ' Прежний останется на Яндекс Диске.' : ''}`;
+    ? 'Illustrator или другой: ai, eps, psd, cdr, svg, tif, indd, zip.'
+    : `Исходник версии ${latest.version}.${latest.source ? ' Файл того же типа у неё уже есть — его можно добавить только к новой версии.' : ''}`;
   $('#layout-attach-row').hidden = !(form.layout.sku && form.files.layout && can('layoutAttach'));
   // Только смотреть: вместо «Отмена» и «Сохранить» — одна кнопка «Закрыть».
   const editable = upload || (can('layoutInfo') && !form.layout.sku);
@@ -309,12 +316,13 @@ function syncLayoutSize() {
 
 function openLayoutForm(layout) {
   form.layout = layout;
-  form.files = { layout: null, source: null };
+  form.files = { layout: null, pdf: null, source: null };
   const latest = latestVersion(layout);
   $('#layout-form').reset();
   $('#layout-form-title').textContent = `Макет ${layoutTitle(layout)}`;
   $('#layout-form-current').textContent = [companyName(layout.company), layout.size, latest && `версия ${latest.version}`, latest?.date && `загружен ${latest.date}`].filter(Boolean).join(' · ');
   $('#layout-file-current').replaceChildren(latest ? fileLink(latest.file, latest.path, latest.missing) : node('span', 'layout-form-empty', 'Макета ещё нет'));
+  $('#layout-pdf-current').replaceChildren(latest?.pdf ? fileLink(latest.pdf, latest.pdfPath, !latest.pdfPath) : node('span', 'layout-form-empty', 'PDF нет'));
   $('#layout-source-current').replaceChildren(latest?.source ? fileLink(latest.source, latest.sourcePath, !latest.sourcePath) : node('span', 'layout-form-empty', 'Исходника нет'));
   showLayoutVisual($('#layout-visual'), latest && !latest.missing ? { path: latest.path, file: latest.file, small: previews.get(latest.path) } : {});
   const free = !layout.sku && can('layoutInfo');
@@ -382,8 +390,8 @@ async function submitLayoutForm(event) {
     }
   }
   const infoChanged = free && (name !== layout.name || size !== layout.size);
-  const { layout: picture, source } = form.files;
-  if (!infoChanged && !picture && !source) {
+  const { layout: picture, pdf, source } = form.files;
+  if (!infoChanged && !picture && !pdf && !source) {
     $('#layout-dialog').close();
     return;
   }
@@ -396,12 +404,12 @@ async function submitLayoutForm(event) {
       ref = { company: layout.company, name };
     }
     let version = null;
-    if (picture || source) {
+    if (picture || pdf || source) {
       progress('Готовим загрузку…');
-      const start = await layoutUploadStartRequest({ ...ref, size, layoutFile: picture?.name ?? '', sourceFile: source?.name ?? '' });
+      const start = await layoutUploadStartRequest({ ...ref, size, layoutFile: picture?.name ?? '', pdfFile: pdf?.name ?? '', sourceFile: source?.name ?? '' });
       for (const upload of start.uploads) {
-        const file = upload.kind === 'layout' ? picture : source;
-        const label = upload.kind === 'layout' ? 'Макет' : 'Исходник';
+        const file = form.files[upload.kind];
+        const label = { layout: 'Макет', pdf: 'PDF', source: 'Исходник' }[upload.kind];
         await putFile(upload.href, file, percent => progress(`${label}: ${percent}%`)).catch(reason => {
           const text = `${label} не загрузился на Яндекс Диск: ${reason.message}. Попробуйте ещё раз`;
           throw Object.assign(new Error(text), { code: 'LAYOUT_UPLOAD_FAILED', reason: text });
@@ -409,7 +417,7 @@ async function submitLayoutForm(event) {
       }
       progress('Записываем версию…');
       await layoutUploadFinishRequest({
-        ...ref, size: start.size, version: start.version, file: start.file, source: start.source,
+        ...ref, size: start.size, version: start.version, file: start.file, pdf: start.pdf, source: start.source,
         attach: layout.sku ? $('#layout-attach').checked : false
       });
       version = start.version;
@@ -449,6 +457,7 @@ function initFileDrop(kind, id) {
 
 export function initLayouts() {
   initFileDrop('layout', 'file');
+  initFileDrop('pdf', 'pdf');
   initFileDrop('source', 'source');
   $('#layout-size-round').addEventListener('change', syncLayoutSize);
   $('#layout-form').addEventListener('submit', submitLayoutForm);

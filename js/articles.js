@@ -60,7 +60,8 @@ export const saveArticleRequest = fields => postAction('saveArticle', fields, 30
 export const uploadLayoutRequest = fields => postAction('uploadLayout', fields, 180000);
 
 export const LAYOUT_MAX_BYTES = 20 * 1024 * 1024;
-const LAYOUT_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', pdf: 'application/pdf' };
+// Картинка макета — только JPEG: её кладут в заявки (решение от 10.12.2026). PDF и исходник — в разделе «Макеты».
+const LAYOUT_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg' };
 
 // Тип файла макета по MIME или расширению. '' — такой файл не принимаем.
 export function layoutFileType(file) {
@@ -72,7 +73,7 @@ export function layoutFileType(file) {
 // Почему файл нельзя загрузить. '' — можно.
 export function layoutFileProblem(file) {
   if (!file) return 'Файл не выбран';
-  if (!layoutFileType(file)) return 'Макет должен быть JPG, PNG или PDF';
+  if (!layoutFileType(file)) return 'Макет должен быть картинкой JPEG';
   if (!file.size) return 'Файл пустой';
   if (file.size > LAYOUT_MAX_BYTES) return 'Файл больше 20 МБ';
   return '';
@@ -406,7 +407,7 @@ let formLayout = null; // файл макета, выбранный в окне 
 function layoutHint() {
   const current = editing?.layoutCell || '';
   if (formLayout) return current ? `Станет новой версией макета. Прежняя (${current}) останется на Яндекс Диске и в разделе «Макеты».` : 'Скрипт сам назовёт файл по артикулу и версии и прикрепит его.';
-  return current ? `Сейчас: ${current}. JPG, PNG или PDF до 20 МБ, имя файла любое.` : 'JPG, PNG или PDF до 20 МБ, имя файла любое.';
+  return current ? `Сейчас: ${current}. Картинка JPEG до 20 МБ, имя файла любое.` : 'Картинка JPEG до 20 МБ, имя файла любое.';
 }
 
 // Выбор файла макета в окне: проверка, имя файла и «Убрать». null — сбросить.

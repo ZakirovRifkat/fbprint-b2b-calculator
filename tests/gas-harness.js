@@ -241,7 +241,7 @@ function linkLayouts(sheet, layouts) {
 
 // ───── Яндекс Диск в памяти ─────
 
-export const DISK_ROOT = 'disk:/ФБ-ПРИНТ/ГлобалФуд_СтудияВкуса/Актуальные_макеты';
+export const DISK_ROOT = 'disk:/ФБ-ПРИНТ/Макеты';
 export const DISK_ORDERS = 'disk:/ФБ-ПРИНТ/Макеты_по_заявкам';
 const API = 'https://cloud-api.yandex.net/v1/disk';
 export const PREVIEW_HOST = 'https://downloader.disk.yandex.ru';
@@ -275,6 +275,8 @@ export function makeDisk() {
       return [...nodes.keys()].filter(p => p.startsWith(`${path}/`) && !p.slice(path.length + 1).includes('/')).sort();
     },
     filesIn(path) { return disk.children(path).filter(p => nodes.get(p).type === 'file').map(p => p.split('/').pop()); },
+    // Файлы на любой глубине под папкой — макеты лежат по папкам компаний и макетов.
+    filesUnder(path) { return [...nodes.keys()].filter(p => p.startsWith(`${path}/`) && nodes.get(p).type === 'file').map(p => p.split('/').pop()); },
     dirsIn(path) { return disk.children(path).filter(p => nodes.get(p).type === 'dir'); },
     copies() { return disk.requests.filter(r => r.kind === 'copy'); },
     previewDownloads: [],
@@ -296,7 +298,7 @@ export function makeDisk() {
       return Object.assign(resp(200, ''), { getBlob: () => ({ getBytes: () => bytes, getContentType: () => 'image/jpeg' }) });
     }
   };
-  ['disk:/ФБ-ПРИНТ', 'disk:/ФБ-ПРИНТ/ГлобалФуд_СтудияВкуса', DISK_ROOT].forEach(p => disk.addDir(p));
+  ['disk:/ФБ-ПРИНТ', DISK_ROOT].forEach(p => disk.addDir(p));
 
   disk.handle = (url, options = {}) => {
     const u = new URL(url);
@@ -313,6 +315,7 @@ export function makeDisk() {
     else if (path === '/resources' && q.fields === 'preview') kind = 'previewInfo';
     else if (path === '/resources/upload') kind = 'uploadLink';
     else if (path === '/resources/download') kind = 'downloadLink';
+    else if (path === '/resources/files') kind = 'files';
     else if (path === '/resources' && method === 'delete') kind = 'delete';
     else if (path === '/resources') kind = 'list';
     else if (path === '' || path === '/') kind = 'info';
@@ -340,6 +343,13 @@ export function makeDisk() {
       const offset = Number(q.offset) || 0;
       const limit = Math.min(Number(q.limit) || 20, disk.pageLimit || Infinity);
       return resp(200, { _embedded: { items: items.slice(offset, offset + limit), total: items.length, offset, limit } });
+    }
+    // Общий список файлов Диска, как у Яндекса: без папок, страницами по limit.
+    if (kind === 'files') {
+      const all = [...nodes.keys()].filter(p => nodes.get(p).type === 'file').sort().map(p => ({ name: p.split('/').pop(), path: p }));
+      const offset = Number(q.offset) || 0;
+      const limit = Math.min(Number(q.limit) || 20, disk.pageLimit || Infinity);
+      return resp(200, { items: all.slice(offset, offset + limit), limit, offset });
     }
     if (kind === 'uploadLink') {
       if (nodes.has(q.path) && q.overwrite !== 'true') return resp(409, { error: 'DiskResourceAlreadyExistsError' });

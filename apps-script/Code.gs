@@ -1045,8 +1045,10 @@ function test() {
 // У каждой компании свой файл, даже если номер и этикетка те же (ГФ 15053 и СВ 15053); один файл копируется один раз.
 // Папка одна на заявку, без разделения по компаниям: макеты уходят на согласование одним письмом.
 
+// Макеты лежат по папкам: <корень>/<префикс компании>/<префикс>_<артикул>/ — в папке макета все версии:
+// картинка JPEG (её берут в заявки), PDF и исходник с тем же именем (решение от 10.12.2026).
 const LAYOUTS_DEFAULTS = {
-  root: 'disk:/ФБ-ПРИНТ/ГлобалФуд_СтудияВкуса/Актуальные_макеты',
+  root: 'disk:/ФБ-ПРИНТ/Макеты',
   ordersRoot: 'disk:/ФБ-ПРИНТ/Макеты_по_заявкам'
 };
 
@@ -1065,8 +1067,8 @@ const LAYOUT_MAX_ATTEMPTS = 3;
 const LAYOUT_COPY_BATCH = 20;
 const LAYOUT_RETRY_MS = 300000;
 const LAYOUT_CONTINUE_MS = 60000;
-const LAYOUT_LIST_MAX_FOLDERS = 200;
-const LAYOUT_LIST_MAX_DEPTH = 4;
+// Сколько файлов Диска просматривается в поиске макетов, не больше (общий список всего Диска).
+const LAYOUT_LIST_MAX_FILES = 100000;
 const LAYOUT_ALERT_EVERY_MS = 12 * 60 * 60 * 1000;
 const LAYOUT_ALERT_TEXT = 'Яндекс Диск не принимает токен — макеты не собираются. Замените YANDEX_DISK_TOKEN в свойствах скрипта.';
 const DISK_API = 'https://cloud-api.yandex.net/v1/disk';
@@ -1088,6 +1090,11 @@ function fileStem(fileName) {
 // { prefix, sku } из имени файла: части имени без расширения через «_», первая — префикс, вторая — артикул.
 // Меньше двух частей или пустая часть — null. «ГФ_10338_D80.jpg» → { prefix: 'ГФ', sku: '10338' }.
 // Регистр не меняется: «гф_10165.JPG» → { prefix: 'гф', sku: '10165' }; сравнивают через layoutKey.
+// Папка макета: «disk:/ФБ-ПРИНТ/Макеты/ГФ/ГФ_10165». middle — артикул (у макета без артикула — название через дефис).
+function layoutFolder(root, prefix, middle) {
+  return `${root}/${prefix}/${prefix}_${middle}`;
+}
+
 function parseLayoutName(fileName) {
   const parts = fileStem(String(fileName === undefined || fileName === null ? '' : fileName).trim()).split('_');
   if (parts.length < 2) return null;
@@ -1382,43 +1389,29 @@ function diskFail(reply, what) {
   throw DiskError(kind, `${what}: Яндекс Диск ответил ${reply.code}${detail ? ` (${detail})` : ''}`);
 }
 
-// Все файлы в папке макетов: [{ name, path }]. Вложенные папки тоже (на случай, если появятся),
-// не глубже LAYOUT_LIST_MAX_DEPTH и не больше LAYOUT_LIST_MAX_FOLDERS; skipPath не обходится.
+// Все файлы в папке макетов: [{ name, path }] — на любой глубине (папки компаний и макетов), кроме skipPath.
+// Обход папок по одной стоил бы запрос на папку, а их сотни: поэтому берём общий список файлов Диска
+// (/resources/files, по 1000 за запрос) и оставляем те, что лежат внутри root.
 function listLayoutFiles(root, skipPath) {
-  const files = [];
+  const rootKey = diskPathKey(root);
   const skip = skipPath ? diskPathKey(skipPath) : '';
-  const queue = [{ path: root, depth: 0 }];
-  let folders = 0;
-  while (queue.length) {
-    const folder = queue.shift();
-    if (++folders > LAYOUT_LIST_MAX_FOLDERS) {
-      console.warn(`В папке макетов больше ${LAYOUT_LIST_MAX_FOLDERS} папок — остальные не просмотрены`);
-      break;
-    }
-    let offset = 0;
-    let total = 0;
-    do {
-      const reply = diskRequest('get', '/resources', {
-        path: folder.path,
-        limit: 1000,
-        offset,
-        fields: '_embedded.items.name,_embedded.items.path,_embedded.items.type,_embedded.total'
-      });
-      if (reply.code === 404 && folder.depth === 0) throw DiskError('fatal', `Нет папки макетов ${root}`);
-      if (reply.code === 404) break;
-      if (reply.code >= 300) diskFail(reply, 'Список макетов');
-      const embedded = reply.body._embedded || {};
-      const items = embedded.items || [];
-      total = Number(embedded.total) || 0;
-      items.forEach(item => {
-        if (item.type === 'file') files.push({ name: item.name, path: item.path });
-        else if (item.type === 'dir' && folder.depth < LAYOUT_LIST_MAX_DEPTH && diskPathKey(item.path) !== skip) {
-          queue.push({ path: item.path, depth: folder.depth + 1 });
-        }
-      });
-      if (!items.length) break;
-      offset += items.length;
-    } while (offset < total);
+  const check = diskRequest('get', '/resources', { path: root, limit: 0, fields: 'name' });
+  if (check.code === 404) throw DiskError('fatal', `Нет папки макетов ${root}`);
+  if (check.code >= 300) diskFail(check, 'Список макетов');
+  const files = [];
+  const limit = 1000;
+  for (let offset = 0; offset < LAYOUT_LIST_MAX_FILES;) {
+    const reply = diskRequest('get', '/resources/files', { limit, offset, fields: 'limit,items.name,items.path' });
+    if (reply.code >= 300) diskFail(reply, 'Список макетов');
+    const items = reply.body.items || [];
+    items.forEach(item => {
+      const key = diskPathKey(item.path);
+      if (!key.startsWith(`${rootKey}/`) || (skip && key.startsWith(`${skip}/`))) return;
+      files.push({ name: item.name, path: item.path });
+    });
+    // Диск может отдать меньше, чем просили: конец списка — когда страница короче его собственного limit.
+    if (!items.length || items.length < (Number(reply.body.limit) || limit)) break;
+    offset += items.length;
   }
   return files;
 }
@@ -3296,7 +3289,8 @@ function techDataReply(role) {
 // уходят в корзину Яндекс Диска (их можно восстановить оттуда), чтобы на Диске остался один актуальный.
 
 const LAYOUT_UPLOAD_MAX_BYTES = 20 * 1024 * 1024;
-const LAYOUT_UPLOAD_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf' };
+// Картинка макета — только JPEG: её кладут в заявки и показывают на сайте (решение от 10.12.2026).
+const LAYOUT_UPLOAD_TYPES = { 'image/jpeg': 'jpg' };
 
 // Размер для имени файла: «80 х 120» → «80x120», «D80» → «D80». «_» и запрещённые в именах знаки убираются.
 function layoutSizePart(size) {
@@ -3380,7 +3374,7 @@ function uploadLayoutReply(request, role) {
   const sku = field(request.sku, ARTICLE_LIMITS.sku);
   const type = field(request.type, 60).toLowerCase();
   const ext = LAYOUT_UPLOAD_TYPES[type];
-  if (!ext) return articleError('LAYOUT_UPLOAD_INVALID', 'Макет должен быть JPG, PNG или PDF');
+  if (!ext) return articleError('LAYOUT_UPLOAD_INVALID', 'Макет должен быть картинкой JPEG');
   let bytes;
   try {
     bytes = Utilities.base64Decode(String(request.data || ''));
@@ -3395,7 +3389,9 @@ function uploadLayoutReply(request, role) {
     const files = listLayoutFiles(config.root, config.ordersRoot);
     const size = sheet.getRange(row, 4).getValue();
     const name = layoutFileName(company.layoutPrefix, sku, size, ext, files.map(file => file.name));
-    const path = `${config.root}/${name}`;
+    const folder = layoutFolder(config.root, company.prefix, sku);
+    ensureDiskFolder(folder);
+    const path = `${folder}/${name}`;
     uploadDiskFile(path, bytes, type);
 
     // Колонка «Макет» у строк этого артикула этой компании. Старый файл остаётся на Диске: версии не удаляются.
@@ -3434,7 +3430,7 @@ function uploadLayoutReply(request, role) {
 // Файл — картинка для просмотра и печати (имя по правилу layoutFileName), исходник — файл дизайнера (может не быть).
 // Версии не удаляются: старый файл остаётся на Диске. Какая версия стоит у артикула — колонка «Макет» на «Артикулах».
 const LAYOUTS_SHEET = 'Макеты';
-const LAYOUTS_HEADER = ['Компания', 'Артикул', 'Название', 'Размер', 'Версия', 'Файл', 'Исходник', 'Загрузил', 'Дата'];
+const LAYOUTS_HEADER = ['Компания', 'Артикул', 'Название', 'Размер', 'Версия', 'Файл', 'Исходник', 'Загрузил', 'Дата', 'PDF'];
 
 function layoutsSheet(create = false) {
   const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
@@ -3466,6 +3462,7 @@ function readLayoutRows() {
         version: Number(cell('Версия')) || layoutFileVersion(text(cell('Файл'))),
         file: text(cell('Файл')),
         source: text(cell('Исходник')),
+        pdf: text(cell('PDF')),
         by: text(cell('Загрузил')),
         date: Object.prototype.toString.call(date) === '[object Date]' ? Utilities.formatDate(date, TIME_ZONE, 'dd.MM.yyyy') : text(date)
       };
@@ -3476,9 +3473,10 @@ function readLayoutRows() {
 // Новая строка на «Макеты». Лист создаётся сам. Текст — без превращения «60х100» в дату или число.
 function appendLayoutRow(item) {
   const sheet = layoutsSheet(true);
+  LAYOUTS_HEADER.forEach(title => headerColumn(sheet, title));
   const header = sheetHeader(sheet);
   const values = header.map(title => {
-    const key = { 'Компания': 'company', 'Артикул': 'sku', 'Название': 'name', 'Размер': 'size', 'Версия': 'version', 'Файл': 'file', 'Исходник': 'source', 'Загрузил': 'by', 'Дата': 'date' }[title];
+    const key = { 'Компания': 'company', 'Артикул': 'sku', 'Название': 'name', 'Размер': 'size', 'Версия': 'version', 'Файл': 'file', 'Исходник': 'source', 'Загрузил': 'by', 'Дата': 'date', 'PDF': 'pdf' }[title];
     return key ? (item[key] ?? '') : '';
   });
   const row = Math.max(sheet.getLastRow(), 1) + 1;
@@ -3521,6 +3519,7 @@ function layoutsReply(role) {
       const group = groups.get(key);
       const file = byName.get(layoutKey(item.file));
       const source = item.source ? byName.get(layoutKey(item.source)) : null;
+      const pdf = item.pdf ? byName.get(layoutKey(item.pdf)) : null;
       if (item.size) group.size = item.size;
       group.versions.push({
         version: item.version,
@@ -3529,6 +3528,8 @@ function layoutsReply(role) {
         missing: !file,
         source: item.source,
         sourcePath: source ? source.path : '',
+        pdf: item.pdf,
+        pdfPath: pdf ? pdf.path : '',
         by: item.by,
         date: item.date
       });
@@ -3575,9 +3576,14 @@ function layoutDownloadReply(request, role) {
 // Файлы идут из браузера прямо на Яндекс Диск: исходники Illustrator бывают по сотне мегабайт, через скрипт
 // их не передать. Скрипт выдаёт адреса загрузки (layoutUploadStart), браузер кладёт файлы, скрипт проверяет,
 // что они на месте, и пишет версию (layoutUploadFinish). Исходники лежат в подпапке «Исходники» папки макетов.
-const LAYOUT_SOURCE_FOLDER = 'Исходники';
-const LAYOUT_PICTURE_EXTS = ['jpg', 'jpeg', 'png', 'pdf'];
-const LAYOUT_SOURCE_EXTS = ['ai', 'eps', 'pdf', 'psd', 'cdr', 'svg', 'tif', 'tiff', 'indd', 'zip', 'rar', '7z'];
+const LAYOUT_PICTURE_EXTS = ['jpg', 'jpeg'];
+const LAYOUT_SOURCE_EXTS = ['ai', 'eps', 'psd', 'cdr', 'svg', 'tif', 'tiff', 'indd', 'zip', 'rar', '7z'];
+// Файлы версии: картинка JPEG (обязательна у новой версии), PDF и исходник. Имя у всех одно, расширения разные.
+const LAYOUT_PARTS = [
+  { kind: 'layout', field: 'layoutFile', column: 'Файл', title: 'Макет', exts: LAYOUT_PICTURE_EXTS, error: 'Макет должен быть картинкой JPEG' },
+  { kind: 'pdf', field: 'pdfFile', column: 'PDF', title: 'PDF', exts: ['pdf'], error: 'PDF должен быть файлом .pdf' },
+  { kind: 'source', field: 'sourceFile', column: 'Исходник', title: 'Исходник', exts: LAYOUT_SOURCE_EXTS, error: `Исходник — файл ${LAYOUT_SOURCE_EXTS.join(', ')}` }
+];
 
 // Название макета без артикула в имени файла: «Бирка халат» → «Бирка-халат». «_» и запрещённые знаки убираются.
 function layoutSlug(name) {
@@ -3608,30 +3614,28 @@ function uploadHref(path) {
   return href;
 }
 
-// layoutUploadStart: { company, sku?, name?, size?, layoutFile?, sourceFile? }.
-// layoutFile — новая версия: номер = старшая версия макета (по листу и по файлам) + 1; sourceFile к ней — исходник.
-// Только sourceFile — исходник к последней версии. Ответ: { version, file, source, uploads: [{ kind, path, href }] }.
+// layoutUploadStart: { company, sku?, name?, size?, layoutFile?, pdfFile?, sourceFile? }. Файлы ложатся в папку макета.
+// layoutFile — новая версия: номер = старшая версия макета (по листу и по файлам) + 1; pdfFile и sourceFile — к ней.
+// Без layoutFile — PDF и исходник к последней версии. Ответ: { version, size, file, pdf, source, uploads: [{ kind, path, href }] }.
 function layoutUploadStartReply(request, role) {
   if (role !== 'admin') return { error: ADMIN_REQUIRED };
   const config = layoutsConfig();
   if (!config.token) return { error: LAYOUTS_NOT_CONFIGURED };
   const layout = layoutOf(request);
   if (layout.error) return { error: layout.error };
-  const layoutExt = fileExt(request.layoutFile);
-  const sourceExt = fileExt(request.sourceFile);
-  if (request.layoutFile && !LAYOUT_PICTURE_EXTS.includes(layoutExt)) return { error: { code: 'LAYOUT_INVALID', message: 'Макет должен быть JPG, PNG или PDF' } };
-  if (request.sourceFile && !LAYOUT_SOURCE_EXTS.includes(sourceExt)) return { error: { code: 'LAYOUT_INVALID', message: `Исходник — файл ${LAYOUT_SOURCE_EXTS.join(', ')}` } };
-  if (!request.layoutFile && !request.sourceFile) return { error: { code: 'LAYOUT_INVALID', message: 'Выберите макет или исходник' } };
+  const chosen = LAYOUT_PARTS.filter(part => request[part.field]);
+  const wrong = chosen.find(part => !part.exts.includes(fileExt(request[part.field])));
+  if (wrong) return { error: { code: 'LAYOUT_INVALID', message: wrong.error } };
+  if (!chosen.length) return { error: { code: 'LAYOUT_INVALID', message: 'Выберите макет, PDF или исходник' } };
   try {
     const files = listLayoutFiles(config.root, config.ordersRoot);
     const taken = new Set(files.map(file => layoutKey(file.name)));
-    const sourceFolder = `${config.root}/${LAYOUT_SOURCE_FOLDER}`;
-    const uploads = [];
+    const middle = layout.sku || layoutSlug(layout.name);
+    const folder = layoutFolder(config.root, layout.company.prefix, middle);
     let version;
     let stem;
-    let size = normalSize(field(request.size, 60)) || (layout.rows[0] ? layout.rows[0].size : '');
+    const size = normalSize(field(request.size, 60)) || (layout.rows[0] ? layout.rows[0].size : '');
     if (request.layoutFile) {
-      const middle = layout.sku || layoutSlug(layout.name);
       const ownFile = file => {
         const parsed = parseLayoutName(file.name);
         return parsed && layoutKey(parsed.prefix) === layoutKey(layout.company.prefix) && layoutKey(parsed.sku) === layoutKey(middle);
@@ -3639,25 +3643,26 @@ function layoutUploadStartReply(request, role) {
       version = Math.max(0, ...layout.rows.map(item => item.version), ...files.filter(ownFile).map(file => layoutFileVersion(file.name))) + 1;
       const build = number => [layout.company.layoutPrefix, middle, String(number)].concat(layoutSizePart(size) ? [layoutSizePart(size)] : []).join('_');
       stem = build(version);
-      while (taken.has(layoutKey(`${stem}.${layoutExt}`))) stem = build(++version);
-      uploads.push({ kind: 'layout', path: `${config.root}/${stem}.${layoutExt}` });
+      // Номер занят каким-то файлом с тем же именем (любым расширением) — берём следующий.
+      const busy = candidate => chosen.some(part => taken.has(layoutKey(`${candidate}.${part.kind === 'layout' ? 'jpg' : part.kind === 'pdf' ? 'pdf' : fileExt(request[part.field])}`)));
+      while (busy(stem)) stem = build(++version);
     } else {
       const last = layout.rows[0];
       if (!last) return { error: { code: 'LAYOUT_INVALID', message: 'У макета ещё нет версии: сначала загрузите макет' } };
       version = last.version;
       stem = fileStem(last.file);
+      // Файл с таким именем у версии уже есть — не перезаписываем: прежний не должен пропасть молча.
+      const twin = chosen.find(part => taken.has(layoutKey(`${stem}.${fileExt(request[part.field])}`)));
+      if (twin) return { error: { code: 'LAYOUT_INVALID', message: `У версии ${version} уже есть ${stem}.${fileExt(request[twin.field])}. Загрузите новую версию макета` } };
     }
-    if (request.sourceFile) uploads.push({ kind: 'source', path: `${sourceFolder}/${stem}.${sourceExt}` });
-    if (uploads.some(item => item.kind === 'source')) ensureDiskFolder(sourceFolder);
+    ensureDiskFolder(folder);
+    const uploads = chosen.map(part => {
+      const ext = part.kind === 'layout' ? 'jpg' : fileExt(request[part.field]);
+      return { kind: part.kind, path: `${folder}/${stem}.${ext}` };
+    });
     uploads.forEach(item => { item.href = uploadHref(item.path); });
-    const file = uploads.find(item => item.kind === 'layout');
-    const source = uploads.find(item => item.kind === 'source');
-    return {
-      ok: true, version, size,
-      file: file ? file.path.split('/').pop() : '',
-      source: source ? source.path.split('/').pop() : '',
-      uploads
-    };
+    const name = kind => { const item = uploads.find(upload => upload.kind === kind); return item ? item.path.split('/').pop() : ''; };
+    return { ok: true, version, size, file: name('layout'), pdf: name('pdf'), source: name('source'), uploads };
   } catch (error) {
     console.error(error);
     const reason = error.kind === 'auth' ? LAYOUT_ALERT_TEXT : error.message;
@@ -3665,44 +3670,47 @@ function layoutUploadStartReply(request, role) {
   }
 }
 
-// layoutUploadFinish: { company, sku?, name?, size, version, file?, source? } — после того как браузер положил файлы.
-// Файлы проверяются на Диске. file — новая версия строкой на «Макеты»; у макета с артикулом она сразу встаёт
-// в «Макет» артикула, если не передано attach: false. Только source — исходник к последней версии (её «Исходник» на листе).
+// layoutUploadFinish: { company, sku?, name?, size, version, file?, pdf?, source? } — после того как браузер положил файлы.
+// Файлы проверяются в папке макета. file — новая версия строкой на «Макеты»; у макета с артикулом она сразу встаёт
+// в «Макет» артикула, если не передано attach: false. Без file — PDF и исходник к последней версии.
 function layoutUploadFinishReply(request, role) {
   if (role !== 'admin') return { error: ADMIN_REQUIRED };
   const config = layoutsConfig();
   if (!config.token) return { error: LAYOUTS_NOT_CONFIGURED };
   const layout = layoutOf(request);
   if (layout.error) return { error: layout.error };
-  const file = field(request.file, 200);
-  const source = field(request.source, 200);
+  const names = { layout: field(request.file, 200), pdf: field(request.pdf, 200), source: field(request.source, 200) };
   const version = Number(request.version);
-  if (!Number.isInteger(version) || version < 1 || (!file && !source)) return { error: { code: 'LAYOUT_INVALID', message: 'Загрузка заполнена неверно' } };
-  const exists = path => diskRequest('get', '/resources', { path, fields: 'name' }).code === 200;
+  if (!Number.isInteger(version) || version < 1 || (!names.layout && !names.pdf && !names.source)) return { error: { code: 'LAYOUT_INVALID', message: 'Загрузка заполнена неверно' } };
+  const folder = layoutFolder(config.root, layout.company.prefix, layout.sku || layoutSlug(layout.name));
+  const exists = name => diskRequest('get', '/resources', { path: `${folder}/${name}`, fields: 'name' }).code === 200;
   try {
-    if (file && !exists(`${config.root}/${file}`)) return { error: { code: 'LAYOUT_UPLOAD_FAILED', message: `Файл ${file} не дошёл до Яндекс Диска. Загрузите его ещё раз` } };
-    if (source && !exists(`${config.root}/${LAYOUT_SOURCE_FOLDER}/${source}`)) return { error: { code: 'LAYOUT_UPLOAD_FAILED', message: `Исходник ${source} не дошёл до Яндекс Диска. Загрузите его ещё раз` } };
+    const lost = LAYOUT_PARTS.find(part => names[part.kind] && !exists(names[part.kind]));
+    if (lost) return { error: { code: 'LAYOUT_UPLOAD_FAILED', message: `${lost.title} ${names[lost.kind]} не дошёл до Яндекс Диска. Загрузите его ещё раз` } };
     return withScriptLock('LAYOUT_UPLOAD_FAILED', () => {
       const today = Utilities.formatDate(new Date(), TIME_ZONE, 'dd.MM.yyyy');
-      if (file) {
+      if (names.layout) {
         appendLayoutRow({
           company: layout.company.prefix, sku: layout.sku, name: layout.sku ? '' : layout.name,
-          size: normalSize(field(request.size, 60)) || field(request.size, 60), version, file, source, by: 'админ', date: today
+          size: normalSize(field(request.size, 60)) || field(request.size, 60), version,
+          file: names.layout, pdf: names.pdf, source: names.source, by: 'админ', date: today
         });
         if (layout.sku && request.attach !== false) {
           articleRowsWithSku(layout.sku, layout.company.layoutPrefix).forEach(place => {
-            place.sheet.getRange(place.row, LAYOUT_COLUMN).setValue(file);
+            place.sheet.getRange(place.row, LAYOUT_COLUMN).setValue(names.layout);
             const column = articleExtraColumns(place.sheet).version;
             if (column >= 0) place.sheet.getRange(place.row, column + 1).setValue(version);
           });
         }
-        return { ok: true, version, file, source };
+        return { ok: true, version, file: names.layout, pdf: names.pdf, source: names.source };
       }
       const last = layout.rows[0];
       if (!last || last.version !== version) return { error: { code: 'LAYOUT_CHANGED', message: 'Версии макета уже изменились. Обновите страницу' } };
       const sheet = layoutsSheet();
-      sheet.getRange(last.row, sheetHeader(sheet).indexOf('Исходник') + 1).setNumberFormat('@').setValue(source);
-      return { ok: true, version, file: last.file, source };
+      LAYOUT_PARTS.filter(part => part.kind !== 'layout' && names[part.kind]).forEach(part => {
+        sheet.getRange(last.row, headerColumn(sheet, part.column)).setNumberFormat('@').setValue(names[part.kind]);
+      });
+      return { ok: true, version, file: last.file, pdf: names.pdf || last.pdf, source: names.source || last.source };
     });
   } catch (error) {
     console.error(error);
@@ -3711,7 +3719,7 @@ function layoutUploadFinishReply(request, role) {
   }
 }
 
-// deleteLayoutVersion: { company, sku?, name?, version } — последняя версия в корзину Диска (макет и исходник)
+// deleteLayoutVersion: { company, sku?, name?, version } — последняя версия в корзину Диска (макет, PDF и исходник)
 // и её строка с листа. Версия стоит в «Макете» артикула — не удаляется.
 function deleteLayoutVersionReply(request, role) {
   if (role !== 'admin') return { error: ADMIN_REQUIRED };
@@ -3736,7 +3744,7 @@ function deleteLayoutVersionReply(request, role) {
         if (reply.code >= 300 && reply.code !== 404) diskFail(reply, `Файл ${file.name}`);
         return file.name;
       };
-      const trashed = [trash(last.file), trash(last.source)].filter(Boolean);
+      const trashed = [trash(last.file), trash(last.pdf), trash(last.source)].filter(Boolean);
       layoutsSheet().deleteRow(last.row);
       return { ok: true, version: last.version, trashed };
     });
