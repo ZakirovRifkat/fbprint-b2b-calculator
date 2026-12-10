@@ -13,7 +13,27 @@ export function roleOf(payload) {
   return payload?.role === 'admin' ? 'admin' : 'client';
 }
 
-export const isAdmin = () => state.role === 'admin';
+// Разрешения роли (лист «Доступы»). Старый скрипт их не присылает: тогда админ — всё, клиент — расчёт и заявки.
+export const PERMISSION_KEYS = ['calc', 'orders', 'allCompanies', 'orderStatus', 'orderDelete', 'orderLayouts', 'techTable', 'customerEmail',
+  'articles', 'articleEdit', 'articleDelete', 'categories', 'categoryEdit', 'categoryDelete', 'customers', 'customerEdit', 'customerPasswords',
+  'layouts', 'layoutDownload', 'layoutUpload', 'layoutAttach', 'layoutInfo', 'layoutDelete', 'access'];
+
+export function permissionsOf(payload) {
+  if (Array.isArray(payload?.permissions)) return new Set(payload.permissions.filter(key => PERMISSION_KEYS.includes(key)));
+  return new Set(roleOf(payload) === 'admin' ? PERMISSION_KEYS : ['calc', 'orders']);
+}
+
+// Роль и разрешения из ответа catalog или orders.
+export function applyAccess(payload) {
+  state.role = roleOf(payload);
+  state.permissions = permissionsOf(payload);
+  state.roleName = String(payload?.roleName ?? '') || (state.role === 'admin' ? 'Админ' : 'Заказчик');
+}
+
+export const can = key => state.permissions.has(key);
+// Есть хоть одно разрешение из «Управления» или служебное — в шапке видна метка роли.
+export const isStaff = () => [...state.permissions].some(key => !['calc', 'orders'].includes(key));
+export const isAdmin = () => can('allCompanies');
 
 // Первые max проблем через запятую, остальные — «и ещё N».
 export function problemsText(problems, max = 5) {
@@ -76,7 +96,7 @@ export function adminErrorText(error, prefix) {
 }
 
 // POST к Apps Script с паролем. Ошибка сервера — Error с .code и .reason (текст для человека).
-// ADMIN_REQUIRED: пароль больше не админский — роль сразу становится клиентской, выхода нет.
+// ADMIN_REQUIRED — нет разрешения на действие: роль не меняется, разрешения обновит следующий catalog/orders.
 export async function postAction(action, fields = {}, timeoutMs) {
   const controller = new AbortController();
   const limit = Number(timeoutMs) || Number(window.FBPRINT_CONFIG?.requestTimeoutMs) || 10000;
@@ -92,7 +112,6 @@ export async function postAction(action, fields = {}, timeoutMs) {
     const payload = await response.json();
     const code = payload?.error?.code;
     if (code || !payload?.ok) {
-      if (code === 'ADMIN_REQUIRED') state.role = 'client';
       const error = new Error(code || 'NO_ANSWER');
       error.code = code || '';
       error.reason = payload?.error?.message || 'Сервер ответил с ошибкой';

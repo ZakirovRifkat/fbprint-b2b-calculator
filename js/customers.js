@@ -3,7 +3,7 @@
 // и пишет в таблицу только соль и хеш. Компания — префикс (её номер: им называются артикулы и макеты), название
 // и заказчик; префикс и название не повторяются. Префикс после создания не меняется, название и заказчик — да.
 import { $ } from './format.js';
-import { adminErrorText, isAdmin, postAction } from './admin.js';
+import { adminErrorText, can, postAction } from './admin.js';
 import { toast } from './toast.js';
 
 export const customersRequest = () => postAction('customers', {}, 30000);
@@ -77,7 +77,7 @@ function button(text, className, label, onClick) {
 export const isCustomersHash = hash => hash === '#customers' || hash === '#companies';
 
 export async function loadCustomers({ force = false } = {}) {
-  if (!isAdmin() || !isCustomersHash(location.hash)) return;
+  if (!can('customers') || !isCustomersHash(location.hash)) return;
   if (view.loading) return view.loading;
   if (view.loaded && !force) {
     renderCustomers();
@@ -106,6 +106,8 @@ export async function loadCustomers({ force = false } = {}) {
 }
 
 export function renderCustomers() {
+  $('#add-customer').hidden = !can('customerEdit');
+  if ($('#add-company')) $('#add-company').hidden = !can('customerEdit');
   const list = $('#customer-list');
   if (!list) return;
   ['customers', 'companies'].forEach(name => {
@@ -135,8 +137,8 @@ function renderCompanies() {
     const row = node('li', 'company-row');
     const customer = node('span', 'company-customer', company.customerName || 'Без заказчика');
     if (!company.customerName) customer.dataset.state = 'missing';
-    row.append(node('strong', 'company-prefix', company.id), node('span', 'company-title', company.name), customer,
-      button('Изменить', 'text-button company-edit', `Изменить компанию ${company.name}`, () => openCompanyForm(company)));
+    row.append(node('strong', 'company-prefix', company.id), node('span', 'company-title', company.name), customer);
+    if (can('customerEdit')) row.append(button('Изменить', 'text-button company-edit', `Изменить компанию ${company.name}`, () => openCompanyForm(company)));
     return row;
   });
   if (!items.length) items.push(node('li', 'company-empty', 'Компаний пока нет.'));
@@ -159,10 +161,8 @@ function customerCard(customer) {
   else companies.append(node('li', 'company-empty', 'Компаний нет: заказчик не увидит ни одного артикула.'));
 
   const actions = node('div', 'customer-actions');
-  actions.append(
-    button(customer.hasPassword ? 'Сменить пароль' : 'Задать пароль', 'secondary-button', `Пароль заказчика ${customer.name}`, () => openPasswordForm(customer)),
-    button('Изменить', 'text-button', `Изменить заказчика ${customer.name}`, () => openCustomerForm(customer))
-  );
+  if (can('customerPasswords')) actions.append(button(customer.hasPassword ? 'Сменить пароль' : 'Задать пароль', 'secondary-button', `Пароль заказчика ${customer.name}`, () => openPasswordForm(customer)));
+  if (can('customerEdit')) actions.append(button('Изменить', 'text-button', `Изменить заказчика ${customer.name}`, () => openCustomerForm(customer)));
   card.append(head, companies, actions);
   return card;
 }

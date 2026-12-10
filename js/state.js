@@ -22,6 +22,9 @@ export const state = {
   ordersController: null,
   // Роль из последнего ответа catalog/orders. Не хранится: при каждой загрузке приходит заново.
   role: 'client',
+  // Название роли и её разрешения с листа «Доступы» — тоже из каждого ответа catalog/orders.
+  roleName: '',
+  permissions: new Set(),
   ordersAlert: '',
   layoutsTimer: null
 };

@@ -8,34 +8,35 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <!-- Версии файлов: node tools/stamp-version.mjs. Не правьте руками. -->
-  <meta name="app-version" content="cccac31184">
+  <meta name="app-version" content="eaafa6279d">
   <link rel="stylesheet" href="tokens.css?v=deb5f92ab7">
-  <link rel="stylesheet" href="style.css?v=2172d30e04">
+  <link rel="stylesheet" href="style.css?v=821b0ac509">
   <script type="importmap">
   {
     "imports": {
-      "./js/admin.js": "./js/admin.js?v=89aae45902",
-      "./js/articles.js": "./js/articles.js?v=4e82a79b04",
-      "./js/auth.js": "./js/auth.js?v=642eedc5f7",
+      "./js/access.js": "./js/access.js?v=966844cc4b",
+      "./js/admin.js": "./js/admin.js?v=6dae7ce35d",
+      "./js/articles.js": "./js/articles.js?v=09d1a500eb",
+      "./js/auth.js": "./js/auth.js?v=eb2b750a59",
       "./js/calculator.js": "./js/calculator.js?v=07f5331c34",
       "./js/catalog.js": "./js/catalog.js?v=5230ddbd5c",
-      "./js/categories.js": "./js/categories.js?v=c8b8901491",
+      "./js/categories.js": "./js/categories.js?v=b24b184685",
       "./js/confirm.js": "./js/confirm.js?v=eae6c4b86c",
       "./js/customer-email.js": "./js/customer-email.js?v=23868d8689",
-      "./js/customers.js": "./js/customers.js?v=c73fb7a780",
+      "./js/customers.js": "./js/customers.js?v=d176bca60e",
       "./js/excel.js": "./js/excel.js?v=afb0565a91",
       "./js/format.js": "./js/format.js?v=1cbee78a2f",
       "./js/import.js": "./js/import.js?v=cfc2ae589f",
       "./js/layout-visual.js": "./js/layout-visual.js?v=7fb1fa6d6f",
-      "./js/layouts.js": "./js/layouts.js?v=02283a82b7",
-      "./js/load.js": "./js/load.js?v=b29ca97e3c",
+      "./js/layouts.js": "./js/layouts.js?v=1afd4ebd08",
+      "./js/load.js": "./js/load.js?v=92349850e2",
       "./js/order.js": "./js/order.js?v=01ea81535d",
-      "./js/orders.js": "./js/orders.js?v=476e6b1cad",
+      "./js/orders.js": "./js/orders.js?v=da3cf7a7de",
       "./js/pricing.js": "./js/pricing.js?v=8d98cefcd9",
-      "./js/state.js": "./js/state.js?v=bae9cf03f1",
+      "./js/state.js": "./js/state.js?v=dda8fcddce",
       "./js/submit.js": "./js/submit.js?v=520cc5e408",
       "./js/tech-dialog.js": "./js/tech-dialog.js?v=ee7111a06a",
-      "./js/tech-page.js": "./js/tech-page.js?v=8b18d29c56",
+      "./js/tech-page.js": "./js/tech-page.js?v=70b510d519",
       "./js/tech-table.js": "./js/tech-table.js?v=910ee0e5e5",
       "./js/toast.js": "./js/toast.js?v=61ea1dc139",
       "./js/version.js": "./js/version.js?v=050adb82fa"
@@ -57,17 +58,18 @@
       <img src="assets/logo-full.svg" alt="FB-print" width="120" height="95">
     </a>
     <nav class="view-tabs" aria-label="Разделы">
-      <a href="#calc" data-view="calc" aria-current="page">Расчёт</a>
-      <a href="#orders" data-view="orders">Заявки <span class="tab-count" id="orders-count" hidden></span></a>
+      <a href="#calc" data-view="calc" data-permission="calc" aria-current="page">Расчёт</a>
+      <a href="#orders" data-view="orders" data-permission="orders">Заявки <span class="tab-count" id="orders-count" hidden></span></a>
       <!-- Разделы администратора собраны в одно меню, чтобы шапка не росла с каждым новым разделом. -->
       <details class="admin-menu" id="admin-menu" hidden>
         <summary>Управление</summary>
         <div class="admin-menu-list">
-          <a href="#articles" data-view="articles">Артикулы</a>
-          <a href="#categories" data-view="categories">Категории</a>
-          <a href="#customers" data-view="customers">Заказчики</a>
-          <a href="#companies" data-view="companies">Компании</a>
-          <a href="#layouts" data-view="layouts">Макеты</a>
+          <a href="#articles" data-view="articles" data-permission="articles">Артикулы</a>
+          <a href="#categories" data-view="categories" data-permission="categories">Категории</a>
+          <a href="#customers" data-view="customers" data-permission="customers">Заказчики</a>
+          <a href="#companies" data-view="companies" data-permission="customers">Компании</a>
+          <a href="#layouts" data-view="layouts" data-permission="layouts">Макеты</a>
+          <a href="#access" data-view="access" data-permission="access">Доступы</a>
         </div>
       </details>
     </nav>
@@ -418,6 +420,46 @@
     <ol class="customer-list" id="customer-list" aria-label="Заказчики"></ol>
   </main>
 
+  <!-- Раздел «Доступы»: роли и их разрешения (лист «Доступы») и пользователи — системные заказчики с листа «Заказчики». -->
+  <main class="orders-view customers-view" id="access-view" aria-labelledby="access-title" hidden>
+    <div class="orders-head articles-head">
+      <div class="articles-title-row">
+        <h1 id="access-title" tabindex="-1">Доступы</h1>
+      </div>
+      <p>Что может каждая роль. Заказчики входят с ролью «Заказчик» своим паролем из раздела «Заказчики». Сотрудники — паролем из списка пользователей ниже: на листе «Заказчики» это строки с пометкой «Системный», компаний у них нет.</p>
+    </div>
+    <p class="orders-admin-alert" id="access-error" role="alert" hidden></p>
+    <section class="access-section" aria-labelledby="access-roles-title" id="access-roles" hidden>
+      <div class="access-section-head">
+        <h2 id="access-roles-title">Роли и разрешения</h2>
+        <form class="access-add-role" id="access-add-role" novalidate>
+          <input name="role" maxlength="40" autocomplete="off" placeholder="Новая роль" aria-label="Название новой роли">
+          <button class="secondary-button" type="submit">Добавить роль</button>
+        </form>
+      </div>
+      <div class="access-table-wrap">
+        <table class="access-table" id="access-table"></table>
+      </div>
+      <div class="access-save" id="access-save" hidden>
+        <p>Есть несохранённые изменения.</p>
+        <button class="secondary-button" id="access-reset" type="button">Отменить</button>
+        <button class="primary-button primary-button--accent login-submit" id="access-submit" type="button">
+          <span class="button-spinner" aria-hidden="true"></span><span data-label>Сохранить</span>
+        </button>
+      </div>
+    </section>
+    <section class="access-section" aria-labelledby="access-users-title" id="access-users-section" hidden>
+      <div class="access-section-head">
+        <h2 id="access-users-title">Пользователи</h2>
+        <button class="primary-button add-article" id="add-user" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          Добавить пользователя
+        </button>
+      </div>
+      <ol class="company-list access-users" id="access-users" aria-label="Пользователи"></ol>
+    </section>
+  </main>
+
   <!-- Раздел «Макеты», только для администратора: лист «Макеты» — версии макетов с картинкой и исходником. -->
   <main class="orders-view articles-view" id="layouts-view" aria-labelledby="layouts-title" hidden>
     <div class="orders-head articles-head">
@@ -490,6 +532,38 @@
   </main>
 
   <!-- Добавление и изменение категории. Срочная цена и сниженный тираж считаются формулами таблицы. -->
+  <dialog id="user-dialog" class="article-dialog customer-dialog" aria-labelledby="user-form-title">
+    <form id="user-form" novalidate>
+      <button class="dialog-close" id="close-user-dialog" type="button" aria-label="Закрыть">×</button>
+      <div class="dialog-step">
+        <h2 id="user-form-title">Новый пользователь</h2>
+        <div class="article-form-grid">
+          <label class="article-field">Имя
+            <input name="name" required maxlength="100" autocomplete="off" placeholder="Анна, дизайнер">
+            <small>Не повторяет ни заказчика, ни другого пользователя: все они — строки листа «Заказчики».</small>
+          </label>
+          <label class="article-field">Роль
+            <select name="role" required></select>
+            <small>Что роль может — в таблице «Роли и разрешения».</small>
+          </label>
+          <label class="article-field article-field--wide">Пароль
+            <span class="password-field">
+              <input name="newPassword" type="password" minlength="8" maxlength="100" autocomplete="new-password" spellcheck="false">
+            </span>
+            <small id="user-password-note">Не короче 8 знаков и не такой, как у других. Сохраняется только хеш: забытый пароль не узнать, можно задать новый.</small>
+          </label>
+        </div>
+        <p class="dialog-error" id="user-form-error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button class="secondary-button" data-close="user-dialog" type="button">Отмена</button>
+          <button class="primary-button primary-button--accent login-submit" id="user-submit" type="submit">
+            <span class="button-spinner" aria-hidden="true"></span><span data-label>Сохранить</span>
+          </button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="customer-dialog" class="article-dialog customer-dialog" aria-labelledby="customer-form-title">
     <form id="customer-form" novalidate>
       <button class="dialog-close" id="close-customer-dialog" type="button" aria-label="Закрыть">×</button>
@@ -940,6 +1014,6 @@
     <button class="toast-close" id="toast-close" type="button" aria-label="Закрыть уведомление" hidden>×</button>
   </div>
   <script src="config.js?v=d8de7b46b9"></script>
-  <script type="module" src="js/main.js?v=68624aec19"></script>
+  <script type="module" src="js/main.js?v=0f22bea937"></script>
 </body>
 </html>

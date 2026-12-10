@@ -431,6 +431,19 @@ Content-Type: text/plain;charset=UTF-8
 - `{ "action": "deleteLayoutVersion", "password": "…", "company", "sku" | "name", "version": 5 }` (админ) → `{ ok, version, trashed: ["…jpg", "…ai"] }`. Только последняя версия: файл и исходник — в корзину Диска, строка — с листа. Ошибки: `LAYOUT_CHANGED` (версия не последняя), `LAYOUT_IN_USE` (стоит в «Макете» артикула), `LAYOUT_DELETE_FAILED`.
 - `{ "action": "saveLayoutInfo", "password": "…", "company", "name", "newName", "size" }` (админ) — название и размер макета без артикула во всех его строках; имена файлов не меняются. → `{ ok, name, size }`. Ошибки: `LAYOUT_INVALID` (пустое или повторное название, размер не «80х120» и не «D110»), `LAYOUT_CHANGED`.
 
+## Доступы
+
+Роль — по паролю: `ADMIN_PASSWORD` → «Админ» (все разрешения, запасной вход), пароль заказчика → «Заказчик», пароль системного заказчика (лист «Заказчики», «Системный» = да) → его «Роль», без компаний. Системные заказчики не попадают в `customers`, им нельзя дать компанию или категорию. Разрешения роли — флажки на листе «Доступы» (строка на разрешение: «Разрешение», «Код», колонка на роль). Нет листа — по умолчанию: «Админ» — всё, «Заказчик» — `calc`, `orders`, «Дизайнер» — `layouts`, `layoutDownload`, `layoutUpload`.
+
+Ответы `catalog` и `orders` несут `role` (`admin` — все компании, `client` — свои), `roleName` и `permissions` (коды). Старый сайт смотрит только на `role`.
+
+Каждое действие требует разрешения, иначе `ADMIN_REQUIRED` «Нет доступа к этому действию»: `order` — `calc`; `orders`, `orderLines` — `orders`; `setOrderStatus` — `orderStatus`; `deleteOrder` — `orderDelete`; `rebuildLayouts` — `orderLayouts`; `techData`, `markPrinted` — `techTable`; `sendCustomerEmail` — `customerEmail`; `articleLayouts` — `articles`; `layoutPreviews` — `articles` или `layouts`; `saveArticle`, `uploadLayout` — `articleEdit`; `deleteArticle` — `articleDelete`; `categoryRows` — `categories`; `saveCategory` — `categoryEdit`; `deleteCategory` — `categoryDelete`; `customers` — `customers`; `saveCustomer`, `saveCompany` — `customerEdit`; `setCustomerPassword` — `customerPasswords`; `layouts` — `layouts`; `layoutDownload` — `layoutDownload`; `layoutUploadStart`, `layoutUploadFinish` — `layoutUpload` (без `layoutAttach` версия у артикула не ставится); `deleteLayoutVersion` — `layoutDelete`; `saveLayoutInfo` — `layoutInfo`; `access`, `saveAccess`, `saveUser`, `deleteUser` — `access`. `catalog` — без проверки; роли без `calc` компаний не видят.
+
+- `{ "action": "access", "password": "…" }` → `{ ok, permissions: [{ key, group, title }], roles: [{ name, fixed, users }], grants: { роль: [коды] }, users: [{ id, name, role, hasPassword }] }` — пользователи = системные заказчики.
+- `{ "action": "saveAccess", "password": "…", "roles": [{ "name": "Дизайнер", "permissions": ["layouts"] }] }` — все роли по порядку; лист «Доступы» переписывается. «Админ» и «Заказчик» обязательны, у «Админа» всегда `access`; роль с пользователями убрать нельзя. Ответ — как у `access`. Ошибки: `ACCESS_INVALID`, `ACCESS_SAVE_FAILED`.
+- `{ "action": "saveUser", "password": "…", "id": "", "name": "Анна", "role": "Дизайнер", "newPassword": "…" }` — новый (`id` пустой, пароль обязателен; строка на «Заказчиках» со следующим номером, «Роль», «Системный» = да) или правка (`id` — номер, пустой пароль не меняется). Ошибки: `USER_INVALID` (имя повторяет строку листа, роль, «Заказчик»), `PASSWORD_INVALID`, `USER_CHANGED`.
+- `{ "action": "deleteUser", "password": "…", "id": "5" }` — строка системного заказчика; обычного не удаляет. Ответ как у `access`. Ошибки: `USER_CHANGED`.
+
 ## Статус заявки
 
 Только администратор.

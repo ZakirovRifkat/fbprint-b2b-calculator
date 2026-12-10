@@ -93,6 +93,7 @@ status: draft           # draft | reviewed | approved
 | [categories.md](pages/categories.md) | Категории | `CATS` | admin |
 | [customers.md](pages/customers.md) | Заказчики и компании | `CUST` | admin |
 | [layouts.md](pages/layouts.md) | Макеты | `LAYP` | admin |
+| [access.md](pages/access.md) | Доступы | `ACCP` | admin |
 
 ### Компоненты страниц
 

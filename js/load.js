@@ -7,7 +7,7 @@ import { renderCompanies, renderSearch, renderSelected } from './calculator.js';
 import { renderOrder, repriceOrder } from './order.js';
 import { loadOrders, renderOrders, showView } from './orders.js';
 import { forgetArticles } from './articles.js';
-import { roleOf } from './admin.js';
+import { applyAccess, can } from './admin.js';
 
 export function apiUrl() {
   return String(window.FBPRINT_CONFIG?.apiUrl ?? '').trim();
@@ -77,7 +77,7 @@ export function failureReason(error) {
 export async function loadData() {
   const url = apiUrl();
   if (!url) {
-    state.role = 'client';
+    applyAccess({ role: 'client' });
     showPageLoader(false);
     applyCatalog(normalizeCatalog(demoCatalog));
     setDataStatus('demo', 'Демо-режим');
@@ -125,10 +125,11 @@ export async function loadData() {
 
     closeLogin();
     // Роль решает пароль: админский пароль открывает удаление заявок и папки макетов.
-    state.role = roleOf(payload);
+    applyAccess(payload);
     let catalog;
     try {
-      catalog = normalizeCatalog(payload);
+      // Роли без расчёта (дизайнер) каталог не нужен: компаний у неё нет, и это не ошибка таблицы.
+      catalog = can('calc') ? normalizeCatalog(payload) : emptyCatalog;
     } catch (error) {
       // Ошибку в таблице исправляет менеджер: место ошибки названо словами листа.
       error.reason = `В таблице каталога ошибка (${error.message}). Сообщите об этом менеджеру FB-print`;

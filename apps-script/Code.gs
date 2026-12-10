@@ -128,7 +128,9 @@ function passwordHash(salt, password) {
   return bytes.map(byte => (byte < 0 ? byte + 256 : byte).toString(16).padStart(2, '0')).join('');
 }
 
-// Заказчики: [{ id, name, salt, hash, row }]. Нет листа — [].
+// Заказчики: [{ id, name, salt, hash, role, system, row }]. Нет листа — [].
+// «Системный» = да — не заказчик, а вход сотрудника (дизайнер и т. п.): компаний у него нет, в списках заказчиков его нет.
+// «Роль» — роль с листа «Доступы»; пусто — «Заказчик».
 function readCustomers() {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(CUSTOMERS_SHEET);
   if (!sheet || sheet.getLastRow() < 2) return [];
@@ -141,9 +143,17 @@ function readCustomers() {
       name: text(row[at('Название')] ?? ''),
       salt: at('Соль') < 0 ? '' : text(row[at('Соль')] ?? ''),
       hash: at('Хеш пароля') < 0 ? '' : text(row[at('Хеш пароля')] ?? ''),
+      role: at('Роль') < 0 ? '' : text(row[at('Роль')] ?? ''),
+      system: at('Системный') >= 0 && (row[at('Системный')] === true || /^(да|true|1)$/i.test(text(row[at('Системный')] ?? ''))),
       row: index + 2
     }))
-    .filter(item => item.id);
+    .filter(item => item.id)
+    .map(item => Object.assign(item, { role: item.role || (item.system ? '' : 'Заказчик') }));
+}
+
+// Настоящие заказчики — без системных.
+function readClients() {
+  return readCustomers().filter(item => !item.system);
 }
 
 // Заказчик, чей пароль совпал, или null.
@@ -176,7 +186,8 @@ const LEGACY_CUSTOMER = '1';
 // Пароль сравнивается с ADMIN_PASSWORD, с паролями заказчиков (хеш на листе «Заказчики») и с ACCESS_PASSWORD.
 // Неверный пароль отвечает с задержкой — так перебор идёт медленно.
 // Роль и заказчик считаются заново на каждом запросе: сайт их не хранит и подделать не может.
-// { role: 'admin' | 'client', customer: номер заказчика (у админа ''), error }.
+// { role: 'admin' | 'client' (все компании или свои), roleName, permissions: Set, customer: номер заказчика, error }.
+// Порядок: ADMIN_PASSWORD (запасной вход, все разрешения), заказчики (системные — со своей ролью), ACCESS_PASSWORD.
 function checkPassword(request) {
   const properties = PropertiesService.getScriptProperties();
   const access = properties.getProperty('ACCESS_PASSWORD');
@@ -185,11 +196,13 @@ function checkPassword(request) {
   if (!access && !admin && !customers.some(item => item.hash)) {
     return { role: null, customer: '', error: { code: 'ACCESS_NOT_CONFIGURED', message: 'Доступ к калькулятору ещё не настроен' } };
   }
-  if (passwordRole(request.password, access, admin) === 'admin') return { role: 'admin', customer: '', error: null };
+  if (passwordRole(request.password, access, admin) === 'admin') return withPermissions({ roleName: ADMIN_ROLE, rescue: true, customer: '', error: null });
   const own = customerByPassword(request.password, customers);
-  if (own) return { role: 'client', customer: own.id, error: null };
+  // Системный заказчик — вход сотрудника с его ролью, без компаний.
+  if (own && own.system) return withPermissions({ roleName: own.role, customer: '', error: null });
+  if (own) return withPermissions({ roleName: CUSTOMER_ROLE, customer: own.id, error: null });
   if (passwordRole(request.password, access, null) === 'client') {
-    return { role: 'client', customer: properties.getProperty('LEGACY_CUSTOMER') || LEGACY_CUSTOMER, error: null };
+    return withPermissions({ roleName: CUSTOMER_ROLE, customer: properties.getProperty('LEGACY_CUSTOMER') || LEGACY_CUSTOMER, error: null });
   }
   Utilities.sleep(1500);
   return { role: null, customer: '', error: { code: 'ACCESS_DENIED', message: 'Неверный пароль' } };
@@ -260,11 +273,15 @@ function doPost(e) {
     return json({ error: { code: 'ACCESS_CHECK_FAILED', message: `Не удалось проверить пароль: ${error.message}` } });
   }
   if (access.error) return json({ error: access.error });
-  const role = access.role;
+  // Разрешение на действие — по листу «Доступы». Дальше обработчики видят роль 'admin': проверка уже прошла.
+  const needed = ACTION_PERMISSIONS[order.action];
+  if (needed && !needed.some(key => can(access, key))) return json({ error: FORBIDDEN });
+  const role = needed ? 'admin' : access.role;
+  if (order.action === 'layoutUploadFinish' && !can(access, 'layoutAttach')) order.attach = false;
 
   if (order.action === 'catalog') {
     try {
-      return json(Object.assign({ role }, readCatalog(access)));
+      return json(Object.assign(accessFields(access), readCatalog(access)));
     } catch (error) {
       console.error(error);
       return json({ error: { code: 'CATALOG_READ_FAILED', message: `Не удалось прочитать таблицу: ${error.message}` } });
@@ -272,9 +289,9 @@ function doPost(e) {
   }
   if (order.action === 'orders') {
     try {
-      const reply = { role };
-      if (role === 'admin') reply.layoutsAlert = PropertiesService.getScriptProperties().getProperty('LAYOUT_ALERT') || '';
-      reply.orders = ownOrders(readOrders(role), access);
+      const reply = accessFields(access);
+      if (can(access, 'orderLayouts')) reply.layoutsAlert = PropertiesService.getScriptProperties().getProperty('LAYOUT_ALERT') || '';
+      reply.orders = ownOrders(readOrders(can(access, 'orderLayouts') ? 'admin' : 'client'), access);
       return json(reply);
     } catch (error) {
       console.error(error);
@@ -313,6 +330,10 @@ function doPost(e) {
   if (order.action === 'saveCustomer') return json(saveCustomerReply(order, role));
   if (order.action === 'setCustomerPassword') return json(setCustomerPasswordReply(order, role));
   if (order.action === 'saveCompany') return json(saveCompanyReply(order, role));
+  if (order.action === 'access') return json(accessReply());
+  if (order.action === 'saveAccess') return json(saveAccessReply(order));
+  if (order.action === 'saveUser') return json(saveUserReply(order));
+  if (order.action === 'deleteUser') return json(deleteUserReply(order));
   try {
     if (order.action !== 'order') {
       return json({ error: { code: 'UNKNOWN_ACTION', message: 'Неизвестное действие' } });
@@ -2340,7 +2361,7 @@ const PREFIX_PATTERN = /^[A-Za-zА-Яа-яЁё0-9]{1,6}$/;
 
 // [{ id, name }] — для списков «Заказчик» на сайте.
 function customerList() {
-  return readCustomers().map(({ id, name }) => ({ id, name }));
+  return readClients().map(({ id, name }) => ({ id, name }));
 }
 
 function customersSheet() {
@@ -2387,13 +2408,14 @@ function customersReply(role) {
   if (role !== 'admin') return { error: ADMIN_REQUIRED };
   try {
     const companies = readCompanies();
-    const customers = readCustomers().map(item => ({
+    const customers = readClients().map(item => ({
       id: item.id,
       name: item.name,
       hasPassword: Boolean(item.salt && item.hash),
       companies: companies.filter(company => company.customer === item.id).map(({ id, name }) => ({ id, name }))
     }));
-    const nextId = Math.max(0, ...customers.map(item => Number(item.id)).filter(Number.isFinite)) + 1;
+    // Номер — следующий после всех строк, системных тоже.
+    const nextId = Math.max(0, ...readCustomers().map(item => Number(item.id)).filter(Number.isFinite)) + 1;
     // Компании без заказчика или с заказчиком, которого нет на листе, — чтобы их не потерять.
     const known = new Set(customers.map(item => item.id));
     const orphans = companies.filter(company => !known.has(company.customer)).map(({ id, name, customer }) => ({ id, name, customer }));
@@ -2426,7 +2448,7 @@ function saveCustomerReply(request, role) {
     const nameColumn = headerColumn(sheet, 'Название');
     let saved = id;
     if (id) {
-      const own = customers.find(item => item.id === id);
+      const own = customers.find(item => item.id === id && !item.system);
       if (!own) return articleError('CUSTOMER_CHANGED', 'Заказчика уже нет на листе. Обновите страницу');
       sheet.getRange(own.row, nameColumn).setValue(name);
     } else {
@@ -2485,7 +2507,7 @@ function setCustomerPasswordReply(request, role) {
   }
   return withScriptLock('PASSWORD_SAVE_FAILED', () => {
     const customers = readCustomers();
-    const own = customers.find(item => item.id === id);
+    const own = customers.find(item => item.id === id && !item.system);
     if (!own) return articleError('CUSTOMER_CHANGED', 'Заказчика уже нет на листе. Обновите страницу');
     const taken = customerByPassword(password, customers.filter(item => item.id !== id));
     if (taken) return articleError('PASSWORD_INVALID', 'Этот пароль уже занят. Придумайте другой');
@@ -2509,7 +2531,7 @@ function saveCompanyReply(request, role) {
   if (!PREFIX_PATTERN.test(prefix)) return articleError('COMPANY_INVALID', 'Префикс — от 1 до 6 букв или цифр, без пробелов и «_»: им называются артикулы и макеты');
   if (!editing && !name) return articleError('COMPANY_INVALID', 'Укажите название компании');
   return withScriptLock('COMPANY_SAVE_FAILED', () => {
-    if (!readCustomers().some(item => item.id === customer)) return articleError('COMPANY_INVALID', 'Выберите заказчика');
+    if (!readClients().some(item => item.id === customer)) return articleError('COMPANY_INVALID', 'Выберите заказчика');
     const sheet = companiesSheet();
     const companies = readCompanies();
     const own = companies.find(item => layoutKey(item.prefix) === layoutKey(prefix));
@@ -2762,7 +2784,7 @@ function saveCategoryReply(request, role) {
   // У каждого заказчика свои категории: заказчик обязателен и должен быть на листе «Заказчики».
   if (extra.customer >= 0) {
     if (!parsed.data.customer) return articleError('CATEGORY_INVALID', 'Укажите заказчика');
-    if (!readCustomers().some(item => item.id === parsed.data.customer)) {
+    if (!readClients().some(item => item.id === parsed.data.customer)) {
       return articleError('CATEGORY_INVALID', `Заказчика ${parsed.data.customer} нет на листе «${CUSTOMERS_SHEET}»`);
     }
   }
@@ -3738,6 +3760,257 @@ function saveLayoutInfoReply(request, role) {
       if (size) sheet.getRange(item.row, header.indexOf('Размер') + 1).setNumberFormat('@').setValue(size);
     });
     return { ok: true, name: newName, size: size || layout.rows[0].size };
+  });
+}
+
+// ───── Доступы: роли и разрешения ─────
+// Лист «Доступы»: строка на разрешение — «Разрешение» (название), «Код», дальше колонка на роль с флажками.
+// Роли «Админ» и «Заказчик» есть всегда: заказчики с листа «Заказчики» входят с ролью «Заказчик».
+// Остальные (например «Дизайнер») — системные заказчики: строка на «Заказчиках» с «Системный» = да и своей ролью.
+// Пароль ADMIN_PASSWORD из свойств скрипта — запасной вход: у него все разрешения, что бы ни стояло на листе.
+// У «Админа» нельзя выключить «Управлять доступами»: иначе никто не сможет вернуть доступы.
+const ACCESS_SHEET = 'Доступы';
+const ADMIN_ROLE = 'Админ';
+const CUSTOMER_ROLE = 'Заказчик';
+const FIXED_ROLES = [ADMIN_ROLE, CUSTOMER_ROLE];
+const PERMISSIONS = [
+  { key: 'calc', group: 'Расчёт и заявки', title: 'Считать и отправлять заявки' },
+  { key: 'orders', group: 'Расчёт и заявки', title: 'Видеть заявки' },
+  { key: 'allCompanies', group: 'Расчёт и заявки', title: 'Все компании (без него — только свои)' },
+  { key: 'orderStatus', group: 'Расчёт и заявки', title: 'Менять статус заявки' },
+  { key: 'orderDelete', group: 'Расчёт и заявки', title: 'Удалять заявки' },
+  { key: 'orderLayouts', group: 'Расчёт и заявки', title: 'Пересобирать папку макетов заявки' },
+  { key: 'techTable', group: 'Расчёт и заявки', title: 'Скачивать техтаблицу' },
+  { key: 'customerEmail', group: 'Расчёт и заявки', title: 'Писать письмо заказчику' },
+  { key: 'articles', group: 'Артикулы', title: 'Видеть артикулы' },
+  { key: 'articleEdit', group: 'Артикулы', title: 'Добавлять и менять артикулы' },
+  { key: 'articleDelete', group: 'Артикулы', title: 'Удалять артикулы' },
+  { key: 'categories', group: 'Категории', title: 'Видеть категории' },
+  { key: 'categoryEdit', group: 'Категории', title: 'Добавлять и менять категории' },
+  { key: 'categoryDelete', group: 'Категории', title: 'Удалять категории' },
+  { key: 'customers', group: 'Заказчики и компании', title: 'Видеть заказчиков и компании' },
+  { key: 'customerEdit', group: 'Заказчики и компании', title: 'Менять заказчиков и компании' },
+  { key: 'customerPasswords', group: 'Заказчики и компании', title: 'Задавать пароли заказчикам' },
+  { key: 'layouts', group: 'Макеты', title: 'Видеть макеты' },
+  { key: 'layoutDownload', group: 'Макеты', title: 'Скачивать макеты и исходники' },
+  { key: 'layoutUpload', group: 'Макеты', title: 'Загружать новые версии и исходники' },
+  { key: 'layoutAttach', group: 'Макеты', title: 'Ставить версию у артикула' },
+  { key: 'layoutInfo', group: 'Макеты', title: 'Менять название и размер макета без артикула' },
+  { key: 'layoutDelete', group: 'Макеты', title: 'Удалять версии макетов' },
+  { key: 'access', group: 'Доступы', title: 'Управлять ролями, доступами и пользователями' }
+];
+const PERMISSION_KEYS = PERMISSIONS.map(item => item.key);
+// Что стоит, пока листа «Доступы» нет, и для разрешений, которых на листе ещё нет.
+const DEFAULT_GRANTS = {
+  [ADMIN_ROLE]: PERMISSION_KEYS,
+  [CUSTOMER_ROLE]: ['calc', 'orders'],
+  'Дизайнер': ['layouts', 'layoutDownload', 'layoutUpload']
+};
+// Какое разрешение нужно действию (любое из списка). Нет в списке — проверки нет (catalog: его просит каждый вход).
+const ACTION_PERMISSIONS = {
+  order: ['calc'],
+  orders: ['orders'],
+  orderLines: ['orders'],
+  setOrderStatus: ['orderStatus'],
+  deleteOrder: ['orderDelete'],
+  rebuildLayouts: ['orderLayouts'],
+  techData: ['techTable'],
+  markPrinted: ['techTable'],
+  sendCustomerEmail: ['customerEmail'],
+  articleLayouts: ['articles'],
+  layoutPreviews: ['articles', 'layouts'],
+  saveArticle: ['articleEdit'],
+  uploadLayout: ['articleEdit'],
+  deleteArticle: ['articleDelete'],
+  categoryRows: ['categories'],
+  saveCategory: ['categoryEdit'],
+  deleteCategory: ['categoryDelete'],
+  customers: ['customers'],
+  saveCustomer: ['customerEdit'],
+  saveCompany: ['customerEdit'],
+  setCustomerPassword: ['customerPasswords'],
+  layouts: ['layouts'],
+  layoutDownload: ['layoutDownload'],
+  layoutUploadStart: ['layoutUpload'],
+  layoutUploadFinish: ['layoutUpload'],
+  deleteLayoutVersion: ['layoutDelete'],
+  saveLayoutInfo: ['layoutInfo'],
+  access: ['access'],
+  saveAccess: ['access'],
+  saveUser: ['access'],
+  deleteUser: ['access']
+};
+const FORBIDDEN = { code: 'ADMIN_REQUIRED', message: 'Нет доступа к этому действию' };
+
+const roleKey = name => text(name).toLocaleLowerCase('ru-RU').replace(/ё/g, 'е');
+
+// Роли и их разрешения: { roles: ['Админ', 'Заказчик', …], grants: { роль: Set(коды) } }.
+// Нет листа — роли и разрешения по умолчанию. Разрешения, которых нет на листе, — по умолчанию.
+function readAccess() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ACCESS_SHEET);
+  const grants = {};
+  let roles = Object.keys(DEFAULT_GRANTS);
+  if (sheet && sheet.getLastRow() >= 1) {
+    const header = sheetHeader(sheet);
+    const codeAt = header.indexOf('Код');
+    roles = header.slice(codeAt + 1).map(text).filter(Boolean);
+    const values = sheet.getLastRow() > 1 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, header.length).getValues() : [];
+    const onSheet = new Set(values.map(row => text(row[codeAt])));
+    roles.forEach((role, index) => {
+      const column = codeAt + 1 + index;
+      const set = new Set(values.filter(row => row[column] === true || /^(true|да|1)$/i.test(text(row[column]))).map(row => text(row[codeAt])));
+      // Разрешение появилось в коде после того, как лист заполнили, — по умолчанию.
+      PERMISSION_KEYS.filter(key => !onSheet.has(key) && (DEFAULT_GRANTS[role] || []).includes(key)).forEach(key => set.add(key));
+      grants[role] = set;
+    });
+  } else {
+    roles.forEach(role => { grants[role] = new Set(DEFAULT_GRANTS[role]); });
+  }
+  FIXED_ROLES.filter(role => !roles.includes(role)).forEach(role => {
+    roles.unshift(role);
+    grants[role] = new Set(DEFAULT_GRANTS[role]);
+  });
+  grants[ADMIN_ROLE].add('access');
+  roles = FIXED_ROLES.concat(roles.filter(role => !FIXED_ROLES.includes(role)));
+  return { roles, grants };
+}
+
+// Пользователи — системные заказчики с листа «Заказчики».
+function readUsers() {
+  return readCustomers().filter(item => item.system);
+}
+
+// Пароль уже у кого-то есть: у админа (свойства) или у заказчика, системного тоже (кроме номера skip).
+function passwordTaken(password, skip = '') {
+  const properties = PropertiesService.getScriptProperties();
+  if ([properties.getProperty('ADMIN_PASSWORD'), properties.getProperty('ACCESS_PASSWORD')].includes(password)) return true;
+  return Boolean(customerByPassword(password, readCustomers().filter(item => item.id !== skip)));
+}
+
+// Разрешения входа: роль из пароля и флажки этой роли на листе «Доступы».
+// access.role — по-старому, для отбора компаний: 'admin' — все компании, 'client' — только свои.
+function withPermissions(access) {
+  if (access.error) return access;
+  if (access.rescue) {
+    access.permissions = new Set(PERMISSION_KEYS);
+  } else {
+    const grants = readAccess().grants;
+    access.permissions = new Set(grants[access.roleName] || []);
+  }
+  access.role = access.permissions.has('allCompanies') ? 'admin' : 'client';
+  return access;
+}
+
+const can = (access, key) => Boolean(access && access.permissions && access.permissions.has(key));
+
+// Ответ на вход: роль и разрешения для сайта.
+function accessFields(access) {
+  return { role: access.role, roleName: access.roleName, permissions: PERMISSION_KEYS.filter(key => can(access, key)) };
+}
+
+// access: { permissions, roles: [{ name, fixed, users }], grants: { роль: [коды] }, users: [{ id, name, role, hasPassword }] }.
+function accessReply() {
+  const { roles, grants } = readAccess();
+  const users = readUsers();
+  return {
+    ok: true,
+    permissions: PERMISSIONS,
+    roles: roles.map(name => ({
+      name,
+      fixed: FIXED_ROLES.includes(name),
+      users: name === CUSTOMER_ROLE ? readClients().length : users.filter(user => roleKey(user.role) === roleKey(name)).length
+    })),
+    grants: Object.fromEntries(roles.map(name => [name, PERMISSION_KEYS.filter(key => grants[name].has(key))])),
+    users: users.map(user => ({ id: user.id, name: user.name, role: user.role, hasPassword: Boolean(user.hash) }))
+  };
+}
+
+// saveAccess: { roles: [{ name, permissions: [коды] }] } — все роли по порядку. Лист «Доступы» переписывается целиком.
+// «Админ» и «Заказчик» убрать нельзя; роль, у которой есть пользователи, — тоже.
+function saveAccessReply(request) {
+  const list = Array.isArray(request.roles) ? request.roles : [];
+  const roles = list.map(item => ({
+    name: field(item && item.name, 40),
+    permissions: new Set((Array.isArray(item && item.permissions) ? item.permissions : []).filter(key => PERMISSION_KEYS.includes(key)))
+  }));
+  if (roles.some(role => !role.name)) return articleError('ACCESS_INVALID', 'У роли должно быть название');
+  const keys = roles.map(role => roleKey(role.name));
+  if (new Set(keys).size !== keys.length) return articleError('ACCESS_INVALID', 'Названия ролей не должны повторяться');
+  const missing = FIXED_ROLES.find(name => !keys.includes(roleKey(name)));
+  if (missing) return articleError('ACCESS_INVALID', `Роль «${missing}» убрать нельзя`);
+  roles.forEach(role => {
+    const fixed = FIXED_ROLES.find(name => roleKey(name) === roleKey(role.name));
+    if (fixed) role.name = fixed;
+  });
+  roles.find(role => role.name === ADMIN_ROLE).permissions.add('access');
+  if (roles.length > 20) return articleError('ACCESS_INVALID', 'Ролей не больше 20');
+  return withScriptLock('ACCESS_SAVE_FAILED', () => {
+    const users = readUsers();
+    const orphan = users.find(user => !keys.includes(roleKey(user.role)));
+    if (orphan) return articleError('ACCESS_INVALID', `Роль «${orphan.role || 'без роли'}» есть у пользователя ${orphan.name}. Сначала смените ему роль`);
+    const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = spreadsheet.getSheetByName(ACCESS_SHEET) || spreadsheet.insertSheet(ACCESS_SHEET);
+    sheet.clear();
+    sheet.getDataRange().clearDataValidations();
+    const header = ['Разрешение', 'Код'].concat(roles.map(role => role.name));
+    const rows = PERMISSIONS.map(item => [item.title, item.key].concat(roles.map(role => role.permissions.has(item.key))));
+    sheet.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold');
+    sheet.getRange(2, 1, rows.length, header.length).setValues(rows);
+    sheet.getRange(2, 3, rows.length, roles.length).insertCheckboxes();
+    sheet.setFrozenRows(1);
+    return Object.assign(accessReply(), { ok: true });
+  });
+}
+
+// saveUser: { id (номер; пусто — новый), name, role, newPassword }. Пользователь — системный заказчик на листе
+// «Заказчики»: следующий номер, «Системный» = да, своя роль. Пароль нового — обязателен; пустой при правке — не меняется.
+function saveUserReply(request) {
+  const id = field(request.id, 20);
+  const name = field(request.name, 100);
+  const role = field(request.role, 40);
+  const password = typeof request.newPassword === 'string' ? request.newPassword : '';
+  if (!name) return articleError('USER_INVALID', 'Укажите имя');
+  const { roles } = readAccess();
+  const roleName = roles.find(item => roleKey(item) === roleKey(role));
+  if (!roleName) return articleError('USER_INVALID', 'Выберите роль');
+  if (roleName === CUSTOMER_ROLE) return articleError('USER_INVALID', 'Заказчиков заводят в разделе «Заказчики»: у них свои компании');
+  if (!id && !password) return articleError('USER_INVALID', 'Задайте пароль');
+  if (password) {
+    if (password.length < PASSWORD_MIN) return articleError('PASSWORD_INVALID', `Пароль — не короче ${PASSWORD_MIN} знаков`);
+    if (password.length > 100) return articleError('PASSWORD_INVALID', 'Пароль — не длиннее 100 знаков');
+    if (password !== password.trim()) return articleError('PASSWORD_INVALID', 'Уберите пробелы в начале и в конце пароля');
+    if (passwordTaken(password, id)) return articleError('PASSWORD_INVALID', 'Этот пароль уже занят. Придумайте другой');
+  }
+  return withScriptLock('USER_SAVE_FAILED', () => {
+    const customers = readCustomers();
+    const own = id ? customers.find(item => item.id === id && item.system) : null;
+    if (id && !own) return articleError('USER_CHANGED', 'Пользователя уже нет на листе. Обновите страницу');
+    // Имена не повторяются среди всех строк листа: и заказчиков, и пользователей.
+    if (customers.some(item => item !== own && layoutKey(item.name) === layoutKey(name))) return articleError('USER_INVALID', `«${name}» уже есть на листе «${CUSTOMERS_SHEET}»`);
+    const sheet = customersSheet();
+    const saved = own ? own.id : String(Math.max(0, ...customers.map(item => Number(item.id)).filter(Number.isFinite)) + 1);
+    const row = own ? own.row : Math.max(sheet.getLastRow(), 1) + 1;
+    sheet.getRange(row, headerColumn(sheet, 'Заказчик')).setNumberFormat('@').setValue(saved);
+    sheet.getRange(row, headerColumn(sheet, 'Название')).setValue(name);
+    sheet.getRange(row, headerColumn(sheet, 'Роль')).setNumberFormat('@').setValue(roleName);
+    sheet.getRange(row, headerColumn(sheet, 'Системный')).setNumberFormat('@').setValue('да');
+    if (password) {
+      const salt = Utilities.getUuid();
+      sheet.getRange(row, headerColumn(sheet, 'Соль')).setNumberFormat('@').setValue(salt);
+      sheet.getRange(row, headerColumn(sheet, 'Хеш пароля')).setNumberFormat('@').setValue(passwordHash(salt, password));
+    }
+    return Object.assign(accessReply(), { ok: true, id: saved });
+  });
+}
+
+// deleteUser: { id } — строка системного заказчика с листа «Заказчики». Обычного заказчика так не удалить.
+function deleteUserReply(request) {
+  const id = field(request.id, 20);
+  return withScriptLock('USER_SAVE_FAILED', () => {
+    const own = readUsers().find(user => user.id === id);
+    if (!own) return articleError('USER_CHANGED', 'Пользователя уже нет на листе. Обновите страницу');
+    customersSheet().deleteRow(own.row);
+    return Object.assign(accessReply(), { ok: true });
   });
 }
 

@@ -3,7 +3,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { state } from '../js/state.js';
 import {
-  LAYOUTS_REFRESH_MS, adminBar, adminErrorText, deleteOrderButton, deleteOrderRequest, deleteOutcome, hasPendingLayouts, isAdmin,
+  LAYOUTS_REFRESH_MS, adminBar, adminErrorText, deleteOrderButton, deleteOrderRequest, deleteOutcome, hasPendingLayouts, isAdmin, applyAccess, can, isStaff, PERMISSION_KEYS,
   layoutsView, needsLayoutsRefresh, postAction, problemsText, rebuildLabel, rebuildLayoutsRequest, roleOf, statusSelect
 } from '../js/admin.js';
 import { forgetPassword } from '../js/auth.js';
@@ -39,14 +39,25 @@ test('roleOf: admin только при явном role: admin', () => {
   assert.equal(roleOf(undefined), 'client');
 });
 
-test('isAdmin читает state.role; forgetPassword сбрасывает роль', () => {
-  state.role = 'admin';
+test('applyAccess: разрешения из ответа; старый скрипт без них — по роли; forgetPassword сбрасывает', () => {
+  applyAccess({ role: 'client', roleName: 'Дизайнер', permissions: ['layouts', 'layoutUpload', 'чужое'] });
+  assert.deepEqual([...state.permissions], ['layouts', 'layoutUpload']);
+  assert.equal(state.roleName, 'Дизайнер');
+  assert.equal(can('layouts'), true);
+  assert.equal(can('calc'), false);
+  assert.equal(isStaff(), true);
+  applyAccess({ role: 'client' });
+  assert.deepEqual([...state.permissions], ['calc', 'orders']);
+  assert.equal(isStaff(), false);
+  applyAccess({ role: 'admin' });
+  assert.equal(state.permissions.size, PERMISSION_KEYS.length);
   assert.equal(isAdmin(), true);
   state.ordersAlert = 'x';
   forgetPassword();
   assert.equal(state.role, 'client');
   assert.equal(state.ordersAlert, '');
   assert.equal(isAdmin(), false);
+  assert.equal(state.permissions.size, 0);
 });
 
 test('problemsText: первые пять и «и ещё N», мусор отбрасывается', () => {
@@ -117,14 +128,15 @@ test('postAction: тело с action, паролем и полями; ответ
   assert.deepEqual(requests[0].body, { action: 'rebuildLayouts', password: 'admin-test-pass', number: 'FB-0002' });
 });
 
-test('postAction: ADMIN_REQUIRED делает роль клиентской и бросает ошибку с code и reason', async () => {
+test('postAction: ADMIN_REQUIRED (нет разрешения) роль не меняет и бросает ошибку с code и reason', async () => {
+  state.role = 'admin';
   stubFetch({ error: { code: 'ADMIN_REQUIRED', message: 'Это действие доступно только администратору' } });
   await assert.rejects(postAction('deleteOrder', { number: 'FB-0001' }), error => {
     assert.equal(error.code, 'ADMIN_REQUIRED');
     assert.equal(error.reason, 'Это действие доступно только администратору');
     return true;
   });
-  assert.equal(state.role, 'client');
+  assert.equal(state.role, 'admin');
 });
 
 test('postAction: другая ошибка роль не меняет; ответ без ok — NO_ANSWER', async () => {

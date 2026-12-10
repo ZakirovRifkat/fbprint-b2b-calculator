@@ -3,7 +3,7 @@
 // Превью скачивает Apps Script с токеном и отдаёт картинкой: файлы на Диске не публикуются.
 import { state } from './state.js';
 import { $, plural } from './format.js';
-import { TRASH_ICON, adminErrorText, isAdmin, postAction } from './admin.js';
+import { TRASH_ICON, adminErrorText, can, postAction } from './admin.js';
 import { confirmAction } from './confirm.js';
 import { toast } from './toast.js';
 import { layoutVersion } from './tech-table.js';
@@ -134,7 +134,7 @@ const view = {
 
 // Загружает список, если вкладка открыта у администратора. force — заново, даже если уже загружен.
 export async function loadArticles({ force = false } = {}) {
-  if (!isAdmin() || location.hash !== '#articles') return;
+  if (!can('articles') || location.hash !== '#articles') return;
   if (view.loading) return view.loading;
   if (view.loaded && !force) {
     renderArticles();
@@ -206,6 +206,7 @@ function syncText() {
 }
 
 export function renderArticles() {
+  $('#add-article').hidden = !can('articleEdit');
   const root = $('#article-cards');
   if (!root) return;
   $('#articles-sync').textContent = syncText();
@@ -304,8 +305,9 @@ function articleCard(article) {
   remove.addEventListener('click', () => deleteArticleWithConfirm(article, remove));
   // Макет загружают в окне «Изменить»: отдельной кнопки на карточке нет.
   const links = node('div', 'article-action-links');
-  links.append(editButton);
-  actions.append(links, remove);
+  if (can('articleEdit')) links.append(editButton);
+  actions.append(links);
+  if (can('articleDelete')) actions.append(remove);
   body.append(actions);
   card.append(body);
   return card;

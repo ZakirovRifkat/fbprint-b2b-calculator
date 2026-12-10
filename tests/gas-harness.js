@@ -111,6 +111,8 @@ export function makeSheet(name, rows = []) {
       setBackground: () => r,
       copyTo: () => r,
       setDataValidation: () => r,
+      insertCheckboxes: () => r,
+      clearDataValidations: () => r,
       createFilter: () => ({ remove() {} })
     };
     return r;
@@ -158,6 +160,12 @@ export function makeSheet(name, rows = []) {
       data.splice(row - 1, count);
     },
     setFrozenRows() {},
+    clear() {
+      data.length = 0;
+      formulas.clear();
+      ops.push({ op: 'clear' });
+      return sheet;
+    },
     setColumnWidth() {},
     getFilter: () => null,
     getConditionalFormatRules: () => [],

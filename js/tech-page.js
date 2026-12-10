@@ -8,7 +8,7 @@ import { $, cell, integer, skeletonLine } from './format.js';
 import { toast } from './toast.js';
 import { orderLinesFor } from './orders.js';
 import { saveWorkbook } from './excel.js';
-import { postAction, isAdmin } from './admin.js';
+import { postAction, can } from './admin.js';
 import {
   blockTitle, buildTechWorkbook, filterTechModel, setTechMachine, setTechRotation, techBlockers, techFileName, techIssues,
   techMachineCounts, techMachineOptions,
@@ -370,7 +370,7 @@ async function load(numbers) {
 // Открыта страница техтаблицы: те же заявки, что уже на странице, — ничего не загружаем заново.
 // Новые заявки или прошлая ошибка — загружаем. Вызывается при смене адреса и после входа.
 export function loadTechPage({ retry = false } = {}) {
-  if (!isTechHash() || !isAdmin()) return;
+  if (!isTechHash() || !can('techTable')) return;
   const numbers = techHashOrders();
   if (!numbers.length) {
     page = null;

@@ -14,7 +14,8 @@ import { forgetArticles, loadArticles } from './articles.js';
 import { forgetCategories, loadCategories } from './categories.js';
 import { forgetCustomers, loadCustomers } from './customers.js';
 import { forgetLayouts, loadLayouts } from './layouts.js';
-import { LAYOUTS_REFRESH_MS, adminBar, adminErrorText, deleteOrderButton, deleteOrderRequest, setOrderStatusRequest, statusSelect, deleteOutcome, isAdmin, needsLayoutsRefresh, rebuildLayoutsRequest, roleOf } from './admin.js';
+import { LAYOUTS_REFRESH_MS, adminBar, adminErrorText, deleteOrderButton, deleteOrderRequest, setOrderStatusRequest, statusSelect, deleteOutcome, applyAccess, can, isStaff, needsLayoutsRefresh, rebuildLayoutsRequest } from './admin.js';
+import { forgetAccess, loadAccess } from './access.js';
 
 // Вкладка «Заявки»: все заявки с листа «Заявки» в таблице, новые сверху.
 // Пароль один на всех, поэтому список общий для всех клиентов.
@@ -29,7 +30,7 @@ export function orderStatus(entry) {
 
 export function renderOrders(list = state.ordersList) {
   const root = $('#sent-orders-list');
-  const admin = isAdmin();
+  const admin = can('orderStatus') || can('orderDelete');
   // У администратора список перерисовывается сам, пока собираются папки.
   // Фокус возвращаем на ту же кнопку той же заявки, чтобы он не улетал в начало страницы.
   const focused = root.contains(document.activeElement) ? document.activeElement : null;
@@ -56,7 +57,7 @@ export function renderOrders(list = state.ordersList) {
       cell('strong', entry.number),
       cell('span', [Number.isNaN(sentAt.getTime()) ? '' : dateTime.format(sentAt), entry.company].filter(Boolean).join(' · ')),
       // У администратора статус — выпадающий список рядом с заголовком, метка в заголовке не нужна.
-      ...(admin ? [] : [cell('em', statusLabels[orderStatus(entry)], orderStatus(entry))]),
+      ...(can('orderStatus') ? [] : [cell('em', statusLabels[orderStatus(entry)], orderStatus(entry))]),
       cell('b', money.format(entry.total))
     );
     head.insertAdjacentHTML('beforeend', '<svg class="sent-order-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>');
@@ -84,7 +85,9 @@ export function renderOrders(list = state.ordersList) {
       const statusCell = document.createElement('div');
       statusCell.className = 'sent-order-status-cell';
       statusCell.append(statusSelect(entry, { onChange: changeStatus, busy }));
-      top.append(statusCell, downloadButton(entry), deleteOrderButton(entry, { onDelete: deleteOrderWithConfirm, busy }));
+      if (can('orderStatus')) top.append(statusCell);
+      top.append(downloadButton(entry));
+      if (can('orderDelete')) top.append(deleteOrderButton(entry, { onDelete: deleteOrderWithConfirm, busy }));
     } else {
       top.append(downloadButton(entry));
     }
@@ -92,7 +95,7 @@ export function renderOrders(list = state.ordersList) {
     item.dataset.number = entry.number;
     head.dataset.focusKey = 'head';
     // Полоса администратора — отдельно от кнопки заголовка: в кнопке не может быть ссылок и кнопок.
-    if (admin) {
+    if (can('orderLayouts')) {
       const bar = adminBar(entry, { onRebuild: rebuildLayouts, busy: busyOrders.get(entry.number) ?? '' });
       if (bar) item.append(bar);
     }
@@ -122,28 +125,40 @@ export function renderOrders(list = state.ordersList) {
 
 // Метка в шапке и предупреждение о Диске видны только администратору.
 function renderAdminChrome() {
-  const admin = isAdmin();
-  $('#admin-badge').hidden = !admin;
-  $('#customer-email').hidden = !admin;
-  if (!admin && $('#customer-email-dialog').open) $('#customer-email-dialog').close();
-  $('#tech-table').hidden = !admin;
-  if (!admin && $('#tech-table-dialog').open) $('#tech-table-dialog').close();
+  const admin = can('orderLayouts');
+  $('#admin-badge').hidden = !isStaff();
+  $('#admin-badge').textContent = state.roleName === 'Админ' ? 'Администратор' : state.roleName;
+  $('#customer-email').hidden = !can('customerEmail');
+  if (!can('customerEmail') && $('#customer-email-dialog').open) $('#customer-email-dialog').close();
+  $('#tech-table').hidden = !can('techTable');
+  if (!can('techTable') && $('#tech-table-dialog').open) $('#tech-table-dialog').close();
+  // Вкладки «Расчёт» и «Заявки» и пункты «Управления» — по разрешениям.
+  // Пока разрешения не пришли (до входа), «Расчёт» и «Заявки» видны, как раньше.
+  const known = state.permissions.size > 0;
+  document.querySelectorAll('[data-permission]').forEach(element => {
+    const key = element.dataset.permission;
+    element.hidden = known ? !can(key) : !['calc', 'orders'].includes(key);
+  });
+  const menuShown = [...$('#admin-menu').querySelectorAll('a[data-permission]')].some(link => !link.hidden);
   // Вкладка «Артикулы» — только у администратора. Открыта, а роль клиентская — показываем расчёт.
-  $('#admin-menu').hidden = !admin;
-  if (!admin) $('#admin-menu').open = false;
-  if (!admin) {
-    forgetArticles();
-    forgetCategories();
-    forgetCustomers();
-    forgetLayouts();
-    forgetTechPage();
-  }
-  if (location.hash === '#articles' || location.hash === '#categories' || location.hash === '#customers' || location.hash === '#companies' || location.hash === '#layouts') {
+  $('#admin-menu').hidden = !menuShown;
+  if (!menuShown) $('#admin-menu').open = false;
+  if (!can('articles')) forgetArticles();
+  if (!can('categories')) forgetCategories();
+  if (!can('customers')) forgetCustomers();
+  if (!can('layouts')) forgetLayouts();
+  if (!can('techTable')) forgetTechPage();
+  if (!can('access')) forgetAccess();
+  // Роль без расчёта (дизайнер): с главной сразу в первый разрешённый раздел.
+  const view = currentView();
+  if (known && !can('calc') && view !== 'calc' && view !== 'tech' && location.hash !== `#${view}`) history.replaceState(null, '', `#${view}`);
+  if (['#articles', '#categories', '#customers', '#companies', '#layouts', '#access'].includes(location.hash)) {
     showView();
     loadArticles();
     loadCategories();
     loadCustomers();
     loadLayouts();
+    loadAccess();
   }
   // Страница техтаблицы открыта по ссылке или после входа: роль стала известна — показываем и загружаем.
   if (isTechHash()) {
@@ -261,7 +276,7 @@ async function rebuildLayouts(entry) {
 function scheduleLayoutsRefresh() {
   clearTimeout(state.layoutsTimer);
   state.layoutsTimer = null;
-  if (!needsLayoutsRefresh(state.role, state.ordersList, location.hash)) return;
+  if (!needsLayoutsRefresh(can('orderLayouts') ? 'admin' : 'client', state.ordersList, location.hash)) return;
   state.layoutsTimer = setTimeout(() => {
     state.layoutsTimer = null;
     if (location.hash === '#orders') loadOrders({ quiet: true });
@@ -439,7 +454,7 @@ function linesTable(lines) {
 // Пока список обновляется, видна старая строка «Обновлено в …»; при первой загрузке — заготовки.
 export async function loadOrders({ quiet = false } = {}) {
   if (!apiUrl()) {
-    state.role = 'client';
+    applyAccess({ role: 'client' });
     state.ordersAlert = '';
     state.ordersLoaded = true;
     renderOrders();
@@ -448,6 +463,11 @@ export async function loadOrders({ quiet = false } = {}) {
   }
   const password = accessPassword();
   if (!password) return;
+  // Роль без заявок (дизайнер) их не запрашивает: скрипт всё равно откажет.
+  if (state.permissions.size && !can('orders')) {
+    renderOrders();
+    return;
+  }
   state.ordersController?.abort();
   const controller = new AbortController();
   state.ordersController = controller;
@@ -463,8 +483,8 @@ export async function loadOrders({ quiet = false } = {}) {
     });
     const payload = await response.json();
     if (!Array.isArray(payload?.orders)) throw new Error(payload?.error?.message ?? 'нет ответа');
-    state.role = roleOf(payload);
-    state.ordersAlert = state.role === 'admin' ? String(payload.layoutsAlert ?? '') : '';
+    applyAccess(payload);
+    state.ordersAlert = can('orderLayouts') ? String(payload.layoutsAlert ?? '') : '';
     state.ordersList = payload.orders;
     state.ordersLoaded = true;
     renderOrders();
@@ -498,18 +518,18 @@ function skeletonOrders(count = 4) {
   });
 }
 
+// Раздел по адресу, если роль его видит. Иначе — расчёт, а без расчёта — первый разрешённый раздел.
+const VIEW_PERMISSIONS = { orders: 'orders', articles: 'articles', categories: 'categories', customers: 'customers', companies: 'customers', layouts: 'layouts', access: 'access' };
+
 export function currentView() {
-  if (location.hash === '#orders') return 'orders';
-  if (location.hash === '#articles' && isAdmin()) return 'articles';
-  if (location.hash === '#categories' && isAdmin()) return 'categories';
-  if (location.hash === '#customers' && isAdmin()) return 'customers';
-  if (location.hash === '#companies' && isAdmin()) return 'companies';
-  if (location.hash === '#layouts' && isAdmin()) return 'layouts';
-  if (isTechHash() && isAdmin()) return 'tech';
-  return 'calc';
+  const hashView = location.hash.slice(1);
+  if (VIEW_PERMISSIONS[hashView] && can(VIEW_PERMISSIONS[hashView])) return hashView;
+  if (isTechHash() && can('techTable')) return 'tech';
+  if (can('calc') || !state.permissions.size) return 'calc';
+  return Object.keys(VIEW_PERMISSIONS).find(view => can(VIEW_PERMISSIONS[view])) ?? 'calc';
 }
 
-const VIEW_TITLES = { calc: 'FB-print — Расчёт стоимости', orders: 'FB-print — Заявки', articles: 'FB-print — Артикулы', categories: 'FB-print — Категории', customers: 'FB-print — Заказчики', companies: 'FB-print — Компании', layouts: 'FB-print — Макеты', tech: 'FB-print — Техтаблица' };
+const VIEW_TITLES = { calc: 'FB-print — Расчёт стоимости', orders: 'FB-print — Заявки', articles: 'FB-print — Артикулы', categories: 'FB-print — Категории', customers: 'FB-print — Заказчики', companies: 'FB-print — Компании', layouts: 'FB-print — Макеты', access: 'FB-print — Доступы', tech: 'FB-print — Техтаблица' };
 
 export function showView() {
   const view = currentView();
@@ -520,6 +540,7 @@ export function showView() {
   $('#customers-view').hidden = view !== 'customers';
   $('#companies-view').hidden = view !== 'companies';
   $('#layouts-view').hidden = view !== 'layouts';
+  $('#access-view').hidden = view !== 'access';
   $('#tech-view').hidden = view !== 'tech';
   // Техтаблица открывается из «Заявок», поэтому в шапке отмечена эта вкладка.
   const tabView = view === 'tech' ? 'orders' : view;

@@ -2,7 +2,7 @@
 // Сайт меняет только то, что на листе вводится руками, и H/O (кратность, сниженный тираж «от»).
 // Срочная цена, «до» и цена сниженного тиража остаются формулами таблицы: здесь они только показаны.
 import { $, money, skeletonLine } from './format.js';
-import { adminErrorText, isAdmin, postAction, TRASH_ICON } from './admin.js';
+import { adminErrorText, can, postAction, TRASH_ICON } from './admin.js';
 import { confirmAction } from './confirm.js';
 import { toast } from './toast.js';
 
@@ -206,7 +206,7 @@ const count = value => (value === null || value === undefined || value === '' ? 
 const price = value => (value === null || value === undefined || value === '' ? '—' : money.format(Number(value)));
 
 export async function loadCategories({ force = false } = {}) {
-  if (!isAdmin() || location.hash !== '#categories') return;
+  if (!can('categories') || location.hash !== '#categories') return;
   if (view.loading) return view.loading;
   if (view.loaded && !force) {
     renderCategories();
@@ -237,6 +237,7 @@ export async function loadCategories({ force = false } = {}) {
 }
 
 export function renderCategories() {
+  $('#add-category').hidden = !can('categoryEdit');
   const body = $('#category-rows');
   if (!body) return;
   $('#categories-view').ariaBusy = String(Boolean(view.loading));
@@ -300,7 +301,8 @@ function categoryRow(category) {
   remove.setAttribute('aria-label', `Удалить категорию ${category.id}`);
   remove.innerHTML = TRASH_ICON;
   remove.addEventListener('click', () => deleteCategoryWithConfirm(category, remove));
-  actions.append(editButton, remove);
+  if (can('categoryEdit')) actions.append(editButton);
+  if (can('categoryDelete')) actions.append(remove);
 
   row.append(
     id,

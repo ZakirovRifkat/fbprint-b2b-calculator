@@ -3,7 +3,7 @@
 // удалить (в корзину Диска) и заменить новой в окне «Изменить». Сам Диск сайт не показывает: скачивание — по
 // временной ссылке Яндекса, загрузка — по адресу, который выдаёт скрипт.
 import { $ } from './format.js';
-import { TRASH_ICON, adminErrorText, isAdmin, postAction } from './admin.js';
+import { TRASH_ICON, adminErrorText, can, postAction } from './admin.js';
 import { layoutPreviewsRequest } from './articles.js';
 import { composeSize, parseSize } from './categories.js';
 import { confirmAction } from './confirm.js';
@@ -66,7 +66,7 @@ function node(tag, className, text) {
 }
 
 export async function loadLayouts({ force = false } = {}) {
-  if (!isAdmin() || location.hash !== '#layouts') return;
+  if (!can('layouts') || location.hash !== '#layouts') return;
   if (view.loading) return view.loading;
   if (view.loaded && !force) {
     renderLayouts();
@@ -153,14 +153,16 @@ function layoutCard(layout) {
   if (latest?.date) body.append(node('small', 'article-row', `Загружен ${latest.date}`));
 
   const actions = node('div', 'article-actions');
-  const edit = node('button', 'text-button', 'Изменить');
+  // Без права что-то менять окно только показывает макет и файлы.
+  const editable = can('layoutUpload') || can('layoutInfo');
+  const edit = node('button', 'text-button', editable ? 'Изменить' : 'Открыть');
   edit.type = 'button';
-  edit.setAttribute('aria-label', `Изменить макет ${layoutTitle(layout)}`);
+  edit.setAttribute('aria-label', `${editable ? 'Изменить' : 'Открыть'} макет ${layoutTitle(layout)}`);
   edit.addEventListener('click', () => openLayoutForm(layout));
   const links = node('div', 'article-action-links');
   links.append(edit);
   actions.append(links);
-  if (latest) {
+  if (latest && can('layoutDelete')) {
     const remove = node('button', 'article-delete');
     remove.type = 'button';
     remove.title = `Удалить версию ${latest.version}`;
@@ -180,6 +182,7 @@ function fileLink(file, path, missing) {
     const text = node('p', 'article-problem', `${file} — файла нет на Диске`);
     return text;
   }
+  if (!can('layoutDownload')) return node('span', 'article-file-name', file);
   const link = node('button', 'article-file', file);
   link.type = 'button';
   link.title = `Скачать ${file}`;
@@ -274,9 +277,11 @@ function chooseFile(kind, file) {
 function syncFileFields() {
   const latest = latestVersion(form.layout);
   const next = (latest?.version ?? 0) + 1;
+  const upload = can('layoutUpload');
   [['layout', 'file'], ['source', 'source']].forEach(([kind, id]) => {
     const file = form.files[kind];
-    $(`#layout-${id}-drop`).hidden = Boolean(file);
+    $(`#layout-${id}-drop`).hidden = Boolean(file) || !upload;
+    $(`#layout-${id}-hint`).hidden = !upload;
     $(`#layout-${id}-chosen`).hidden = !file;
     $(`#layout-${id}-chosen-name`).textContent = file?.name ?? '';
   });
@@ -288,7 +293,11 @@ function syncFileFields() {
   $('#layout-source-hint').textContent = form.files.layout || !latest
     ? 'Illustrator или другой: ai, eps, pdf, psd, cdr, svg, tif, indd, zip.'
     : `Исходник версии ${latest.version}.${latest.source ? ' Прежний останется на Яндекс Диске.' : ''}`;
-  $('#layout-attach-row').hidden = !(form.layout.sku && form.files.layout);
+  $('#layout-attach-row').hidden = !(form.layout.sku && form.files.layout && can('layoutAttach'));
+  // Только смотреть: вместо «Отмена» и «Сохранить» — одна кнопка «Закрыть».
+  const editable = upload || (can('layoutInfo') && !form.layout.sku);
+  $('#layout-submit').hidden = !editable;
+  $('#layout-cancel').textContent = editable ? 'Отмена' : 'Закрыть';
 }
 
 function syncLayoutSize() {
@@ -308,7 +317,7 @@ function openLayoutForm(layout) {
   $('#layout-file-current').replaceChildren(latest ? fileLink(latest.file, latest.path, latest.missing) : node('span', 'layout-form-empty', 'Макета ещё нет'));
   $('#layout-source-current').replaceChildren(latest?.source ? fileLink(latest.source, latest.sourcePath, !latest.sourcePath) : node('span', 'layout-form-empty', 'Исходника нет'));
   showLayoutVisual($('#layout-visual'), latest && !latest.missing ? { path: latest.path, file: latest.file, small: previews.get(latest.path) } : {});
-  const free = !layout.sku;
+  const free = !layout.sku && can('layoutInfo');
   document.querySelectorAll('[data-layout-info]').forEach(field => { field.hidden = !free; });
   if (free) {
     $('#layout-form').elements.name.value = layout.name;
@@ -359,7 +368,7 @@ async function submitLayoutForm(event) {
   const error = $('#layout-form-error');
   error.hidden = true;
   const fields = $('#layout-form').elements;
-  const free = !layout.sku;
+  const free = !layout.sku && can('layoutInfo');
   let name = layout.name;
   let size = layout.size;
   if (free) {

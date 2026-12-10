@@ -438,6 +438,7 @@ button.article-preview:hover{background:var(--tint)}
 .customer-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-4)}
 .customer-dialog .password-field{display:block}
 /* Раздел «Макеты»: карточка как у артикула, снизу — список версий со скачиванием. */
+.article-file-name{color:var(--ink);font-size:var(--text-sm);font-weight:var(--weight-bold);overflow-wrap:anywhere}
 button.article-file{padding:0;border:0;background:none;text-align:left;text-decoration:underline;cursor:pointer}
 button.article-file:disabled{cursor:progress;opacity:.6}
 .layout-card .article-preview{cursor:pointer}
@@ -787,3 +788,28 @@ body:has(#admin-badge:not([hidden])) .site-header{padding-top:var(--space-8)}
 @keyframes spin{to{transform:rotate(360deg)}}
 }
 @media(pointer:coarse){.drop-hint{display:none}}
+
+/* Раздел «Доступы»: таблица ролей и разрешений, пользователи. */
+.access-section{display:grid;gap:var(--space-4);margin-top:var(--space-6)}
+.access-section-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-3) var(--space-5)}
+.access-section-head h2{margin:0;font-family:var(--font-display);font-size:var(--text-lg)}
+.access-add-role{display:flex;gap:var(--space-2)}
+.access-add-role input{min-width:0;width:16ch}
+.access-add-role .secondary-button{width:auto;white-space:nowrap}
+.access-table-wrap{overflow-x:auto;background:var(--white);border:var(--border);border-radius:var(--radius-lg)}
+.access-table{width:100%;border-collapse:collapse;font-size:var(--text-sm)}
+.access-table th,.access-table td{padding:var(--space-2) var(--space-4);border-bottom:var(--border-soft);text-align:left}
+.access-table tbody tr:last-child>*{border-bottom:0}
+.access-role-head{min-width:12ch;text-align:center!important;vertical-align:top}
+.access-role-name{display:block;font-weight:var(--weight-bold)}
+.access-role-head small{display:block;color:var(--muted);font-weight:var(--weight-regular);font-size:var(--text-xs)}
+.access-role-delete{margin:var(--space-1) auto 0;width:32px;height:32px}
+.access-group th{padding-top:var(--space-4);background:var(--paper-soft);color:var(--muted);font-size:var(--text-xs);font-weight:var(--weight-bold);text-transform:none}
+.access-permission{font-weight:var(--weight-regular)}
+.access-cell{text-align:center!important}
+.access-cell input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--ink)}
+.access-save{position:sticky;bottom:var(--space-3);display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--space-3);padding:var(--space-3) var(--space-4);background:var(--white);border:var(--border);border-radius:var(--radius-lg);box-shadow:var(--shadow-popover)}
+.access-save p{margin:0 auto 0 0;color:var(--muted);font-size:var(--text-sm)}
+.access-save .secondary-button,.access-save .primary-button{width:auto}
+.access-user{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto}
+.access-user-actions{display:flex;align-items:center;gap:var(--space-2)}

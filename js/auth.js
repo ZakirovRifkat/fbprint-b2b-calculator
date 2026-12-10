@@ -40,6 +40,8 @@ export function rememberPassword(value, persist) {
 export function forgetPassword() {
   state.sessionPassword = '';
   state.role = 'client';
+  state.roleName = '';
+  state.permissions = new Set();
   state.ordersAlert = '';
   writeStorage(localStorage, '');
   writeStorage(sessionStorage, '');
