@@ -235,6 +235,13 @@ function renderUsers() {
   }));
 }
 
+// Глазок у пароля: показать или скрыть набранное. Окно открывается со скрытым паролем.
+function showUserPassword(shown) {
+  $('#user-password').type = shown ? 'text' : 'password';
+  $('#toggle-user-password').setAttribute('aria-pressed', String(shown));
+  $('#toggle-user-password').setAttribute('aria-label', shown ? 'Скрыть пароль' : 'Показать пароль');
+}
+
 function openUserForm(user = null) {
   editingUser = user;
   const form = $('#user-form');
@@ -247,6 +254,7 @@ function openUserForm(user = null) {
   form.elements.newPassword.required = !user;
   form.elements.newPassword.placeholder = user ? 'Оставьте пустым — пароль не изменится' : '';
   $('#user-form-error').hidden = true;
+  showUserPassword(false);
   setBusy('#user-submit', false);
   $('#user-dialog').showModal();
   form.elements.name.focus();
@@ -306,6 +314,10 @@ export function initAccess() {
   $('#add-user').addEventListener('click', () => openUserForm());
   $('#user-form').addEventListener('submit', submitUser);
   $('#close-user-dialog').addEventListener('click', () => $('#user-dialog').close());
+  $('#toggle-user-password').addEventListener('click', () => {
+    showUserPassword($('#user-password').type === 'password');
+    $('#user-password').focus();
+  });
 }
 
 export function forgetAccess() {

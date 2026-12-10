@@ -8,13 +8,13 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <!-- Версии файлов: node tools/stamp-version.mjs. Не правьте руками. -->
-  <meta name="app-version" content="eaafa6279d">
+  <meta name="app-version" content="65c3e8e594">
   <link rel="stylesheet" href="tokens.css?v=deb5f92ab7">
   <link rel="stylesheet" href="style.css?v=821b0ac509">
   <script type="importmap">
   {
     "imports": {
-      "./js/access.js": "./js/access.js?v=966844cc4b",
+      "./js/access.js": "./js/access.js?v=37516ff485",
       "./js/admin.js": "./js/admin.js?v=6dae7ce35d",
       "./js/articles.js": "./js/articles.js?v=09d1a500eb",
       "./js/auth.js": "./js/auth.js?v=eb2b750a59",
@@ -548,7 +548,11 @@
           </label>
           <label class="article-field article-field--wide">Пароль
             <span class="password-field">
-              <input name="newPassword" type="password" minlength="8" maxlength="100" autocomplete="new-password" spellcheck="false">
+              <input name="newPassword" id="user-password" type="password" minlength="8" maxlength="100" autocomplete="new-password" spellcheck="false">
+              <button class="password-toggle" id="toggle-user-password" type="button" aria-label="Показать пароль" aria-controls="user-password" aria-pressed="false">
+                <svg class="eye-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg class="eye-closed" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.8 9.8 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+              </button>
             </span>
             <small id="user-password-note">Не короче 8 знаков и не такой, как у других. Сохраняется только хеш: забытый пароль не узнать, можно задать новый.</small>
           </label>
