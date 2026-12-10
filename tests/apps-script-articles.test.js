@@ -308,7 +308,7 @@ test('uploadLayout: новый файл без токена в PUT, имя в «
   assert.deepEqual(h.disk.filesUnder(DISK_ROOT).filter(n => n.includes('10165')).sort(), ['ГФ_10165_3_80x120.jpg', 'ГФ_10165_4_80x120.jpg']);
   // Новая версия записана на лист «Макеты».
   const layouts = h.sheets['Макеты'].data;
-  assert.deepEqual(plain(layouts[0]), ['Компания', 'Артикул', 'Размер', 'Версия', 'Файл', 'Исходник', 'Загрузил', 'Дата', 'PDF', 'Напечатан']);
+  assert.deepEqual(plain(layouts[0]), ['Компания', 'Артикул', 'Размер', 'Версия', 'Файл', 'Исходник', 'Загрузил', 'Дата', 'PDF', 'Напечатан', 'Дата печати']);
   assert.deepEqual(plain(layouts[1].slice(0, 7)), ['ГФ', '10165', '80 х 120', '4', 'ГФ_10165_4_80x120.jpg', '', 'админ']);
 });
 

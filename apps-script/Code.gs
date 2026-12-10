@@ -3263,9 +3263,10 @@ function techLayouts(articles) {
 }
 
 // ───── Напечатанные макеты ─────
-// Отметка о печати — в колонке «Напечатан» строки макета на «Макеты» (с 10.12.2026; раньше — лист «Напечатано»):
-// «FB-0041, FB-0042 · 10.12.2026» — заявки первой техтаблицы с этой версией и дата, или «История технолога · …».
-// Та же отметка — в пользовательском свойстве JPEG на Диске (LAYOUT_PRINTED_PROPERTY): версия, вернувшаяся
+// Отметка о печати — две колонки строки макета на «Макеты» (с 10.12.2026; раньше — лист «Напечатано»):
+// «Напечатан» — заявки первой техтаблицы с этой версией («FB-0041, FB-0042») или «История технолога»; «Дата печати».
+// Та же отметка — в пользовательском свойстве JPEG на Диске (LAYOUT_PRINTED_PROPERTY) одной строкой
+// «FB-0041, FB-0042 · 10.12.2026» (splitPrintedMark делит её на две колонки): версия, вернувшаяся
 // из «Архива», получает её обратно. Отметка есть — макет «Повтор», нет — «Новый»; новая версия — новая строка без неё.
 const PRINTED_SHEET = 'Напечатано';
 const PRINTED_HISTORY = 'История технолога';
@@ -3275,6 +3276,13 @@ const LAYOUT_PRINTED_PROPERTY = 'fbprint_printed';
 function printedOrders(mark) {
   const orders = text(mark).split(' · ')[0];
   return !orders || orders === PRINTED_HISTORY ? [] : orders.split(',').map(text).filter(Boolean);
+}
+
+// Свойство файла «FB-0041, FB-0042 · 10.12.2026» → { printed: 'FB-0041, FB-0042', printedDate: '10.12.2026' }.
+function splitPrintedMark(mark) {
+  const value = text(mark);
+  const at = value.lastIndexOf(' · ');
+  return at < 0 ? { printed: value, printedDate: '' } : { printed: value.slice(0, at), printedDate: value.slice(at + 3) };
 }
 
 // [{ layout, orders }] — напечатанные версии: строки «Макетов» с отметкой и старый лист «Напечатано», пока он есть.
@@ -3319,12 +3327,18 @@ function markPrintedReply(request, role) {
   const layouts = new Set((Array.isArray(request.items) ? request.items : []).slice(0, MAX_LINES)
     .map(item => layoutKey(field(item && item.layout, 200))).filter(Boolean));
   if (!orders.length || !layouts.size) return articleError('PRINTED_INVALID', 'Нет заявок или макетов, которые нужно отметить');
-  const mark = `${orders.join(', ')} · ${Utilities.formatDate(new Date(), TIME_ZONE, 'dd.MM.yyyy')}`;
+  const printed = orders.join(', ');
+  const date = Utilities.formatDate(new Date(), TIME_ZONE, 'dd.MM.yyyy');
+  const mark = `${printed} · ${date}`;
   const marked = withScriptLock('PRINTED_SAVE_FAILED', () => {
     const sheet = layoutsSheet(true);
     const column = headerColumn(sheet, 'Напечатан');
+    const dateColumn = headerColumn(sheet, 'Дата печати');
     const rows = readLayoutRows().filter(item => !item.printed && layouts.has(layoutKey(item.file)));
-    rows.forEach(item => sheet.getRange(item.row, column).setNumberFormat('@').setValue(mark));
+    rows.forEach(item => {
+      sheet.getRange(item.row, column).setNumberFormat('@').setValue(printed);
+      sheet.getRange(item.row, dateColumn).setNumberFormat('@').setValue(date);
+    });
     return rows.map(item => item.file);
   });
   if (!Array.isArray(marked)) return marked;
@@ -3503,7 +3517,7 @@ function uploadLayoutReply(request, role) {
 // Версии не удаляются: старый файл остаётся на Диске. Какая версия стоит у артикула — колонка «Макет» на «Артикулах».
 const LAYOUTS_SHEET = 'Макеты';
 // Макет — компания и артикул: у каждой этикетки есть артикул, макетов без артикула нет (решение от 10.12.2026).
-const LAYOUTS_HEADER = ['Компания', 'Артикул', 'Размер', 'Версия', 'Файл', 'Исходник', 'Загрузил', 'Дата', 'PDF', 'Напечатан'];
+const LAYOUTS_HEADER = ['Компания', 'Артикул', 'Размер', 'Версия', 'Файл', 'Исходник', 'Загрузил', 'Дата', 'PDF', 'Напечатан', 'Дата печати'];
 
 function layoutsSheet(create = false) {
   const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
@@ -3514,6 +3528,11 @@ function layoutsSheet(create = false) {
     sheet.setFrozenRows(1);
   }
   return sheet;
+}
+
+// Дата из ячейки: Date → «dd.MM.yyyy», остальное — текстом.
+function cellDate(value) {
+  return Object.prototype.toString.call(value) === '[object Date]' ? Utilities.formatDate(value, TIME_ZONE, 'dd.MM.yyyy') : text(value);
 }
 
 // Строки листа «Макеты»: [{ row, company, sku, name, size, version, file, source, by, date }]. Нет листа — [].
@@ -3536,6 +3555,7 @@ function readLayoutRows() {
         source: text(cell('Исходник')),
         pdf: text(cell('PDF')),
         printed: text(cell('Напечатан')),
+        printedDate: cellDate(cell('Дата печати')),
         by: text(cell('Загрузил')),
         date: Object.prototype.toString.call(date) === '[object Date]' ? Utilities.formatDate(date, TIME_ZONE, 'dd.MM.yyyy') : text(date)
       };
@@ -3560,7 +3580,7 @@ function appendLayoutRow(item) {
   LAYOUTS_HEADER.forEach(title => headerColumn(sheet, title));
   const header = sheetHeader(sheet);
   const values = header.map(title => {
-    const key = { 'Компания': 'company', 'Артикул': 'sku', 'Размер': 'size', 'Версия': 'version', 'Файл': 'file', 'Исходник': 'source', 'Загрузил': 'by', 'Дата': 'date', 'PDF': 'pdf', 'Напечатан': 'printed' }[title];
+    const key = { 'Компания': 'company', 'Артикул': 'sku', 'Размер': 'size', 'Версия': 'version', 'Файл': 'file', 'Исходник': 'source', 'Загрузил': 'by', 'Дата': 'date', 'PDF': 'pdf', 'Напечатан': 'printed', 'Дата печати': 'printedDate' }[title];
     return key ? (item[key] ?? '') : '';
   });
   const row = Math.max(sheet.getLastRow(), 1) + 1;
@@ -3849,7 +3869,7 @@ function deleteLayoutVersionReply(request, role) {
           appendLayoutRow({
             company: layout.company.prefix, sku: layout.sku, size: last.size,
             version: previous.version, file: previous.file, pdf: previous.pdf, source: previous.source, by: '', date: '',
-            printed: printedProperty(`${folder}/${previous.file}`)
+            ...splitPrintedMark(printedProperty(`${folder}/${previous.file}`))
           });
         }
       } catch (error) {

@@ -121,9 +121,11 @@ test('markPrinted: отметка «Напечатан» на «Макетах»
   assert.equal(mark({ orders: [], items: [{ layout: 'a.jpg' }] }).error.code, 'PRINTED_INVALID');
   const item = { company: 'Глобал Фуд', sku: '10165', layout: 'ГФ_10165_3_80x120.jpg' };
   assert.deepEqual(plain(mark({ orders: ['FB-0041', 'FB-0043'], items: [item] })), { ok: true, added: 1 });
-  const value = h.sheets['Макеты'].data[1][10];
-  assert.match(value, /^FB-0041, FB-0043 · \d\d\.\d\d\.\d{4}$/);
-  assert.equal(h.disk.props(file).fbprint_printed, value);
+  const [value, date] = h.sheets['Макеты'].data[1].slice(10, 12);
+  assert.equal(value, 'FB-0041, FB-0043');
+  assert.match(date, /^\d\d\.\d\d\.\d{4}$/);
+  assert.equal(h.sheets['Макеты'].data[0][11], 'Дата печати');
+  assert.equal(h.disk.props(file).fbprint_printed, `${value} · ${date}`);
   // Уже отмечен — не меняется.
   assert.deepEqual(plain(mark({ orders: ['FB-0050'], items: [item] })), { ok: true, added: 0 });
   assert.equal(h.sheets['Макеты'].data[1][10], value);
@@ -150,8 +152,10 @@ test('удаление последней версии: вернувшаяся �
   // Версия 3 печаталась: отметка есть только в свойстве файла в «Архиве».
   h.disk.handle(`https://cloud-api.yandex.net/v1/disk/resources?path=${encodeURIComponent(`${folder}/Архив/ГФ_10165_3_80x120.jpg`)}`, { method: 'patch', headers: { Authorization: `OAuth ${h.disk.validToken}` }, payload: JSON.stringify({ custom_properties: { fbprint_printed: 'FB-0030 · 01.12.2026' } }) });
   assert.equal(admin({ action: 'deleteLayoutVersion', company: 'ГФ', sku: '10165', version: 4 }).current, 'ГФ_10165_3_80x120.jpg');
-  const row = h.sheets['Макеты'].data.find(r => r[1] === '10165');
-  assert.equal(row[10], 'FB-0030 · 01.12.2026');
+  const sheet = h.sheets['Макеты'].data;
+  const row = sheet.find(r => r[1] === '10165');
+  assert.equal(row[sheet[0].indexOf('Напечатан')], 'FB-0030');
+  assert.equal(row[sheet[0].indexOf('Дата печати')], '01.12.2026');
 });
 
 test('techData: столбцы ищутся по заголовкам, необязательные столбцы «Машин» можно убрать', () => {
