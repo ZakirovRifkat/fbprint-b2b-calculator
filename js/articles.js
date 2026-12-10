@@ -7,7 +7,7 @@ import { TRASH_ICON, adminErrorText, can, postAction } from './admin.js';
 import { confirmAction } from './confirm.js';
 import { toast } from './toast.js';
 import { layoutVersion } from './tech-table.js';
-import { forgetLayoutVisuals, showLayoutVisual } from './layout-visual.js';
+import { downloadLayoutFile, forgetLayoutVisuals, showLayoutVisual } from './layout-visual.js';
 
 // Превью за один запрос к Apps Script и сколько таких запросов идёт одновременно.
 export const PREVIEW_BATCH = 12;
@@ -283,12 +283,16 @@ function articleCard(article) {
     body.append(machine);
   }
   if (ok) {
-    const link = node('a', 'article-file', article.layout);
-    link.href = article.url;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    link.append(node('span', 'visually-hidden', ' (откроется в новой вкладке)'));
-    body.append(link);
+    // Имя файла — скачивание по временной ссылке Яндекса, как на странице «Макеты». Без разрешения — просто текст.
+    if (can('layoutDownload')) {
+      const link = node('button', 'article-file', article.layout);
+      link.type = 'button';
+      link.title = `Скачать ${article.layout}`;
+      link.addEventListener('click', () => downloadLayoutFile(link, article.path, article.layout));
+      body.append(link);
+    } else {
+      body.append(node('span', 'article-file-name', article.layout));
+    }
   } else {
     body.append(node('p', 'article-problem', problemText(article)));
   }

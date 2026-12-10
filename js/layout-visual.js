@@ -1,6 +1,36 @@
+// Общее для макетов на страницах «Артикулы» и «Макеты»: крупный макет в окне и скачивание файла.
 // Крупный макет слева в окне артикула и в окне макета. Сразу — превью карточки, потом крупное (XL).
 // Крупное превью каждого файла запрашивается один раз за сессию страницы, вместе с неудачей.
-import { postAction } from './admin.js';
+import { adminErrorText, postAction } from './admin.js';
+import { toast } from './toast.js';
+
+export const layoutDownloadRequest = path => postAction('layoutDownload', { path }, 30000);
+
+// Переход по ссылке без Referer: со страницей сайта в Referer Яндекс отвечает 403,
+// и Chrome пишет ERR_INVALID_RESPONSE (проверено 10.12.2026).
+export function openWithoutReferrer(href) {
+  const link = document.createElement('a');
+  link.href = href;
+  link.rel = 'noreferrer noopener';
+  link.referrerPolicy = 'no-referrer';
+  document.body.append(link);
+  link.click();
+  link.remove();
+}
+
+// Скачивание файла макета: скрипт даёт временную ссылку Яндекса, браузер сразу скачивает файл.
+// Сам Диск закрыт, его адрес на сайте не показывается.
+export async function downloadLayoutFile(button, path, file) {
+  button.disabled = true;
+  try {
+    const reply = await layoutDownloadRequest(path);
+    openWithoutReferrer(reply.href);
+  } catch (error) {
+    toast(adminErrorText(error, `Файл ${file} не скачался`), { persist: true });
+  } finally {
+    button.disabled = false;
+  }
+}
 
 const large = new Map(); // path → 'data:image/…' | ''
 

@@ -7,11 +7,11 @@ import { TRASH_ICON, adminErrorText, can, postAction } from './admin.js';
 import { layoutPreviewsRequest } from './articles.js';
 import { composeSize, parseSize } from './categories.js';
 import { confirmAction } from './confirm.js';
-import { showLayoutVisual } from './layout-visual.js';
+import { downloadLayoutFile, showLayoutVisual } from './layout-visual.js';
+export { layoutDownloadRequest } from './layout-visual.js';
 import { toast } from './toast.js';
 
 export const layoutsRequest = () => postAction('layouts', {}, 60000);
-export const layoutDownloadRequest = path => postAction('layoutDownload', { path }, 30000);
 export const layoutUploadStartRequest = fields => postAction('layoutUploadStart', fields, 60000);
 export const layoutUploadFinishRequest = fields => postAction('layoutUploadFinish', fields, 60000);
 export const deleteLayoutVersionRequest = fields => postAction('deleteLayoutVersion', fields, 60000);
@@ -189,7 +189,7 @@ function fileLink(file, path, missing) {
   const link = node('button', 'article-file', file);
   link.type = 'button';
   link.title = `Скачать ${file}`;
-  link.addEventListener('click', () => download(link, path, file));
+  link.addEventListener('click', () => downloadLayoutFile(link, path, file));
   return link;
 }
 
@@ -210,19 +210,6 @@ async function deleteLatest(layout, latest, button) {
     await loadLayouts({ force: true });
   } catch (error) {
     toast(adminErrorText(error, 'Версия не удалена'), { persist: true });
-    button.disabled = false;
-  }
-}
-
-async function download(button, path, file) {
-  button.disabled = true;
-  try {
-    const reply = await layoutDownloadRequest(path);
-    // Ссылка Яндекса временная: открываем сразу, браузер скачает файл.
-    window.location.assign(reply.href);
-  } catch (error) {
-    toast(adminErrorText(error, `Файл ${file} не скачался`), { persist: true });
-  } finally {
     button.disabled = false;
   }
 }
