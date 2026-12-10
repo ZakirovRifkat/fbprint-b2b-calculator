@@ -1,6 +1,6 @@
 ---
 tags: [component]
-aliases: [Окно входа, Вход в калькулятор]
+aliases: [Окно входа, Вход на платформу FB-print]
 prefix: LOGINDLG
 roles: [client, admin]
 source: [index.html (#login-dialog), js/auth.js (showPassword, setLoginBusy, askPassword, closeLogin), js/main.js (login-form submit, toggle-password, cancel), style.css (#login-dialog, .password-field, .password-toggle, .remember-field, .login-submit, .button-spinner)]
@@ -24,7 +24,7 @@ status: draft
 
 Сверху вниз, внутри [модального окна](ui-dialog.md):
 
-1. Заголовок «Вход в калькулятор».
+1. Заголовок «Вход на платформу FB-print».
 2. Пояснение «Введите пароль, который выдал менеджер FB-print.».
 3. Поле «Пароль» с кнопкой-глазом «Показать пароль» справа внутри поля.
 4. Галочка «Сохранить пароль на этом устройстве».
@@ -79,7 +79,7 @@ status: draft
 
 | Где | Текст |
 | --- | --- |
-| Заголовок | «Вход в калькулятор» |
+| Заголовок | «Вход на платформу FB-print» |
 | Пояснение | «Введите пароль, который выдал менеджер FB-print.» |
 | Подпись поля | «Пароль» |
 | Глаз, пароль скрыт | «Показать пароль» |
