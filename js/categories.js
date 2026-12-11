@@ -2,7 +2,7 @@
 // Сайт меняет только то, что на листе вводится руками, и H/O (кратность, сниженный тираж «от»).
 // Срочная цена, «до» и цена сниженного тиража остаются формулами таблицы: здесь они только показаны.
 import { $, money, skeletonLine } from './format.js';
-import { adminErrorText, can, postAction, TRASH_ICON } from './admin.js';
+import { adminErrorText, can, postAction, setFormReadOnly, TRASH_ICON } from './admin.js';
 import { confirmAction } from './confirm.js';
 import { toast } from './toast.js';
 
@@ -192,6 +192,7 @@ function fillCustomerSelect(form, category) {
   select.value = current || (view.customers.length === 1 ? view.customers[0].id : '');
 }
 let editing = null;
+let readOnly = false; // окно открыто только посмотреть: нет права «Добавлять и менять категории»
 let refreshCatalog = null;
 
 function node(tag, className, text) {
@@ -291,9 +292,11 @@ function categoryRow(category) {
   if (category.multipleFormula) multiple.title = 'Считается в таблице: в роле × ручьёв';
 
   const actions = node('div', 'category-actions');
-  const editButton = node('button', 'text-button', 'Изменить');
+  // Без права менять — то же окно, только посмотреть.
+  const editable = can('categoryEdit');
+  const editButton = node('button', 'text-button', editable ? 'Изменить' : 'Открыть');
   editButton.type = 'button';
-  editButton.setAttribute('aria-label', `Изменить категорию ${category.id}`);
+  editButton.setAttribute('aria-label', `${editable ? 'Изменить' : 'Открыть'} категорию ${category.id}`);
   editButton.addEventListener('click', () => openCategoryForm(category));
   const remove = node('button', 'article-delete');
   remove.type = 'button';
@@ -301,7 +304,7 @@ function categoryRow(category) {
   remove.setAttribute('aria-label', `Удалить категорию ${category.id}`);
   remove.innerHTML = TRASH_ICON;
   remove.addEventListener('click', () => deleteCategoryWithConfirm(category, remove));
-  if (can('categoryEdit')) actions.append(editButton);
+  actions.append(editButton);
   if (can('categoryDelete')) actions.append(remove);
 
   row.append(
@@ -366,7 +369,9 @@ function renderPreview(event) {
 
 export function openCategoryForm(category = null) {
   editing = category;
+  readOnly = Boolean(category) && !can('categoryEdit');
   const form = $('#category-form');
+  setFormReadOnly(form, false, {});
   form.reset();
   $('#category-form-title').textContent = category ? `Категория ${category.id}` : `Новая категория ${view.nextId}`;
   $('#category-form-error').hidden = true;
@@ -395,8 +400,9 @@ export function openCategoryForm(category = null) {
   AUTO_FIELDS.forEach(key => { form.elements[key].dataset.auto = !category || category[`${key}Formula`] ? '1' : ''; });
   renderPreview();
   setBusy(false);
+  setFormReadOnly(form, readOnly, { submit: $('#category-submit'), cancel: $('#category-cancel') });
   $('#category-dialog').showModal();
-  $('#category-size-a').focus();
+  $(readOnly ? '#category-cancel' : '#category-size-a').focus();
 }
 
 function setBusy(busy) {
@@ -407,6 +413,7 @@ function setBusy(busy) {
 
 async function submitCategoryForm(event) {
   event.preventDefault();
+  if (readOnly) return;
   const fields = formFields();
   if (!fields.size) {
     $('#category-form-error').textContent = $('#category-size-round').checked

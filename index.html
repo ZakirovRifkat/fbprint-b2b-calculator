@@ -8,19 +8,19 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <!-- Версии файлов: node tools/stamp-version.mjs. Не правьте руками. -->
-  <meta name="app-version" content="556f663e69">
+  <meta name="app-version" content="b94dcb5b17">
   <link rel="stylesheet" href="tokens.css?v=deb5f92ab7">
   <link rel="stylesheet" href="style.css?v=765c16cbc7">
   <script type="importmap">
   {
     "imports": {
       "./js/access.js": "./js/access.js?v=37516ff485",
-      "./js/admin.js": "./js/admin.js?v=6064e651a5",
-      "./js/articles.js": "./js/articles.js?v=74fd40d184",
+      "./js/admin.js": "./js/admin.js?v=8bf356bf86",
+      "./js/articles.js": "./js/articles.js?v=0503e1cf7f",
       "./js/auth.js": "./js/auth.js?v=eb2b750a59",
       "./js/calculator.js": "./js/calculator.js?v=07f5331c34",
       "./js/catalog.js": "./js/catalog.js?v=5230ddbd5c",
-      "./js/categories.js": "./js/categories.js?v=b24b184685",
+      "./js/categories.js": "./js/categories.js?v=0ac4386d3d",
       "./js/confirm.js": "./js/confirm.js?v=eae6c4b86c",
       "./js/customer-email.js": "./js/customer-email.js?v=23868d8689",
       "./js/customers.js": "./js/customers.js?v=d176bca60e",
@@ -869,7 +869,7 @@
               <small id="article-print-hint">Краски выбранной машины.</small>
             </label>
             <!-- Макет: файл с любым именем; скрипт сам назовёт его по артикулу и версии и запишет в «Макет». -->
-            <div class="article-field article-field--wide">
+            <div class="article-field article-field--wide" id="article-layout-field">
               <span id="article-layout-label">Макет</span>
               <label class="layout-drop" id="article-layout-drop">
                 <input type="file" id="article-layout-file" accept=".jpg,.jpeg,image/jpeg" aria-labelledby="article-layout-label" aria-describedby="article-layout-hint">

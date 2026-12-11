@@ -31,6 +31,24 @@ export function applyAccess(payload) {
 }
 
 export const can = key => state.permissions.has(key);
+
+// Окно «только смотреть» (нет права менять): поля недоступны, «Сохранить» скрыта, «Отмена» → «Закрыть».
+// Поля, выключенные самим окном, не трогает: включает обратно только выключенные здесь.
+export function setFormReadOnly(form, readOnly, { submit, cancel, hide = [] }) {
+  form.classList.toggle('is-read-only', readOnly);
+  form.querySelectorAll('input, select, textarea').forEach(field => {
+    if (readOnly && !field.disabled) {
+      field.disabled = true;
+      field.dataset.readOnly = '1';
+    } else if (!readOnly && field.dataset.readOnly) {
+      field.disabled = false;
+      delete field.dataset.readOnly;
+    }
+  });
+  if (submit) submit.hidden = readOnly;
+  if (cancel) cancel.textContent = readOnly ? 'Закрыть' : 'Отмена';
+  hide.filter(Boolean).forEach(element => { element.hidden = readOnly; });
+}
 // Есть хоть одно разрешение из «Управления» или служебное — в шапке видна метка роли.
 export const isStaff = () => [...state.permissions].some(key => !['calc', 'orders'].includes(key));
 export const isAdmin = () => can('allCompanies');

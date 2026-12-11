@@ -3,7 +3,7 @@
 // Превью скачивает Apps Script с токеном и отдаёт картинкой: файлы на Диске не публикуются.
 import { state } from './state.js';
 import { $, plural } from './format.js';
-import { TRASH_ICON, adminErrorText, can, postAction } from './admin.js';
+import { TRASH_ICON, adminErrorText, can, postAction, setFormReadOnly } from './admin.js';
 import { confirmAction } from './confirm.js';
 import { toast } from './toast.js';
 import { layoutVersion } from './tech-table.js';
@@ -298,9 +298,11 @@ function articleCard(article) {
   }
 
   const actions = node('div', 'article-actions');
-  const editButton = node('button', 'text-button', 'Изменить');
+  // Без права менять — то же окно, только посмотреть.
+  const editable = can('articleEdit');
+  const editButton = node('button', 'text-button', editable ? 'Изменить' : 'Открыть');
   editButton.type = 'button';
-  editButton.setAttribute('aria-label', `Изменить артикул ${article.sku}`);
+  editButton.setAttribute('aria-label', `${editable ? 'Изменить' : 'Открыть'} артикул ${article.sku}`);
   editButton.addEventListener('click', () => openArticleForm(article));
   const remove = node('button', 'article-delete');
   remove.type = 'button';
@@ -310,7 +312,7 @@ function articleCard(article) {
   remove.addEventListener('click', () => deleteArticleWithConfirm(article, remove));
   // Макет загружают в окне «Изменить»: отдельной кнопки на карточке нет.
   const links = node('div', 'article-action-links');
-  if (can('articleEdit')) links.append(editButton);
+  links.append(editButton);
   actions.append(links);
   if (can('articleDelete')) actions.append(remove);
   body.append(actions);
@@ -405,6 +407,7 @@ function pump() {
 // Форма пишет строку прямо в лист компании. После записи список и каталог загружаются заново:
 // так номера строк и макеты на экране всегда совпадают с таблицей.
 let editing = null; // артикул, который правят; null — новый
+let readOnly = false; // окно открыто только посмотреть: нет права «Добавлять и менять артикулы»
 let formLayout = null; // файл макета, выбранный в окне артикула; загрузится после сохранения
 
 // Подсказка под зоной макета: что будет с файлом. Текущий макет — из колонки «Макет».
@@ -497,7 +500,9 @@ function machineFieldsShown() {
 
 export function openArticleForm(article = null) {
   editing = article;
+  readOnly = Boolean(article) && !can('articleEdit');
   const form = $('#article-form');
+  setFormReadOnly(form, false, {});
   form.reset();
   $('#article-form-title').textContent = article ? `Артикул ${article.sku}` : 'Новый артикул';
   $('#article-form-error').hidden = true;
@@ -531,8 +536,14 @@ export function openArticleForm(article = null) {
   // Слева — крупный макет артикула; макета нет (или новый артикул) — окно в одну колонку.
   showLayoutVisual($('#article-visual'), hasLayout(article ?? {}) ? { path: article.path, file: article.layout, small: previews.get(article.path) } : {});
   setFormBusy(false);
+  setFormReadOnly(form, readOnly, {
+    submit: $('#article-submit'),
+    cancel: $('#article-cancel'),
+    hide: [$('#article-layout-field')]
+  });
   $('#article-dialog').showModal();
-  form.elements[article ? 'name' : 'sku'].focus();
+  if (readOnly) $('#article-cancel').focus();
+  else form.elements[article ? 'name' : 'sku'].focus();
 }
 
 function setFormBusy(busy) {
@@ -561,6 +572,7 @@ export function articleFormProblem(values, { machinesShown = false } = {}) {
 
 async function submitArticleForm(event) {
   event.preventDefault();
+  if (readOnly) return;
   const values = formValues();
   const error = $('#article-form-error');
   const problem = articleFormProblem(values, { machinesShown: Boolean(view.machines?.length) });
