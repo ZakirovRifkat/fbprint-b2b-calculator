@@ -31,14 +31,14 @@ test('filterLayouts: по компании и по тексту — артику
   assert.deepEqual(filterLayouts(list, { company: 'ГФ', query: 'халат' }), []);
 });
 
-test('layoutChoiceProblem: макет — JPEG; PDF — .pdf; исходник — свой список; пустой файл — ошибка', () => {
+test('layoutChoiceProblem: макет — JPEG; PDF — .pdf; спуск — свой список; пустой файл — ошибка', () => {
   assert.equal(layoutChoiceProblem('layout', { name: 'a.JPG', size: 5 }), '');
   assert.match(layoutChoiceProblem('layout', { name: 'a.png', size: 5 }), /JPEG/);
   assert.equal(layoutChoiceProblem('pdf', { name: 'печать.PDF', size: 5 }), '');
   assert.match(layoutChoiceProblem('pdf', { name: 'a.jpg', size: 5 }), /PDF/);
-  assert.match(layoutChoiceProblem('source', { name: 'a.pdf', size: 5 }), /Исходник/);
+  assert.match(layoutChoiceProblem('source', { name: 'a.pdf', size: 5 }), /Спуск/);
   assert.equal(layoutChoiceProblem('source', { name: 'Салат финал.ai', size: 5 }), '');
-  assert.match(layoutChoiceProblem('source', { name: 'a.docx', size: 5 }), /Исходник/);
+  assert.match(layoutChoiceProblem('source', { name: 'a.docx', size: 5 }), /Спуск/);
   assert.equal(layoutChoiceProblem('source', { name: 'a.ai', size: 0 }), 'Файл пустой');
   assert.equal(layoutChoiceProblem('layout', null), '');
 });

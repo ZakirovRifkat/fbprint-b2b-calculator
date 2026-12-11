@@ -1,4 +1,4 @@
-// Раздел «Макеты» у администратора: лист «Макеты» — версии макетов с картинкой и исходником на Яндекс Диске.
+// Раздел «Макеты» у администратора: лист «Макеты» — версии макетов с картинкой и спуском на Яндекс Диске.
 // Макет — компания и артикул (или название, если артикула нет). На карточке — последняя версия: её можно скачать,
 // удалить (в корзину Диска) и заменить новой в окне «Изменить». Сам Диск сайт не показывает: скачивание — по
 // временной ссылке Яндекса, загрузка — по адресу, который выдаёт скрипт.
@@ -18,19 +18,19 @@ export const layoutUploadFinishRequest = fields => postAction('layoutUploadFinis
 export const deleteLayoutVersionRequest = fields => postAction('deleteLayoutVersion', fields, 60000);
 
 // Какие файлы принимает окно. Размер не ограничен: файлы идут прямо на Диск, мимо скрипта.
-// Файлы версии: картинка JPEG (её берут в заявки), PDF и исходник (решение от 10.12.2026).
+// Файлы версии: картинка JPEG (её берут в заявки), PDF и спуск (решение от 10.12.2026).
 export const LAYOUT_PICTURE_EXTS = ['jpg', 'jpeg'];
 export const LAYOUT_SOURCE_EXTS = ['ai', 'eps', 'psd', 'cdr', 'svg', 'tif', 'tiff', 'indd', 'zip', 'rar', '7z'];
 const PART_IDS = { layout: 'file', pdf: 'pdf', source: 'source' };
 const fileExt = name => (String(name || '').match(/\.([A-Za-z0-9]+)$/) || ['', ''])[1].toLowerCase();
 
-// Ошибка выбранного файла или ''. kind: 'layout' — картинка для печати, 'source' — исходник.
+// Ошибка выбранного файла или ''. kind: 'layout' — картинка для печати, 'source' — спуск.
 export function layoutChoiceProblem(kind, file) {
   if (!file) return '';
   if (!file.size) return 'Файл пустой';
   if (kind === 'layout' && !LAYOUT_PICTURE_EXTS.includes(fileExt(file.name))) return 'Макет должен быть картинкой JPEG';
   if (kind === 'pdf' && fileExt(file.name) !== 'pdf') return 'PDF должен быть файлом .pdf';
-  if (kind === 'source' && !LAYOUT_SOURCE_EXTS.includes(fileExt(file.name))) return `Исходник — файл ${LAYOUT_SOURCE_EXTS.join(', ')}`;
+  if (kind === 'source' && !LAYOUT_SOURCE_EXTS.includes(fileExt(file.name))) return `Спуск — файл ${LAYOUT_SOURCE_EXTS.join(', ')}`;
   return '';
 }
 
@@ -194,7 +194,7 @@ function fileLink(file, path, missing) {
   return link;
 }
 
-// Удаление последней версии: макет и исходник — в корзину Диска, строка — с листа. Версию у артикула скрипт не даст.
+// Удаление последней версии: макет и спуск — в корзину Диска, строка — с листа. Версию у артикула скрипт не даст.
 async function deleteLatest(layout, latest, button) {
   const previous = [...layout.versions].sort((x, y) => y.version - x.version).find(version => version.version !== latest.version);
   // Актуальная версия всегда стоит у артикула: после удаления у него встаёт предыдущая (нет её — «Макет» пустой).
@@ -203,7 +203,7 @@ async function deleteLatest(layout, latest, button) {
     : `Других версий нет: макет пропадёт со страницы${layout.sku ? ', у артикула не останется макета' : ''}.`;
   const ok = await confirmAction({
     title: `Удалить версию ${latest.version} макета ${layoutTitle(layout)}?`,
-    message: `Файл макета${latest.pdf ? ', PDF' : ''}${latest.source ? ' и исходник' : ''} уйдут в корзину Яндекс Диска, оттуда их можно восстановить. ${after}`,
+    message: `Файл макета${latest.pdf ? ', PDF' : ''}${latest.source ? ' и спуск' : ''} уйдут в корзину Яндекс Диска, оттуда их можно восстановить. ${after}`,
     confirmLabel: 'Удалить'
   });
   if (!ok) return;
@@ -290,7 +290,7 @@ function syncFileFields() {
     : 'Картинка JPEG, имя файла любое. Её берут в заявки. Новый файл станет следующей версией.';
   $('#layout-source-hint').textContent = form.files.layout || !latest
     ? 'Illustrator или другой: ai, eps, psd, cdr, svg, tif, indd, zip.'
-    : `Исходник версии ${latest.version}.${latest.source ? ' Файл того же типа у неё уже есть — его можно добавить только к новой версии.' : ''}`;
+    : `Спуск версии ${latest.version}.${latest.source ? ' Файл того же типа у неё уже есть — его можно добавить только к новой версии.' : ''}`;
   // Только смотреть: вместо «Отмена» и «Сохранить» — одна кнопка «Закрыть».
   const editable = upload;
   $('#layout-submit').hidden = !editable;
@@ -382,7 +382,7 @@ function openLayoutForm(layout) {
   $('#layout-form-current').textContent = [companyName(layout.company), layout.size, latest && `версия ${latest.version}`, latest?.date && `загружен ${latest.date}`].filter(Boolean).join(' · ');
   $('#layout-file-current').replaceChildren(latest ? fileLink(latest.file, latest.path, latest.missing) : node('span', 'layout-form-empty', 'Макета ещё нет'));
   $('#layout-pdf-current').replaceChildren(latest?.pdf ? fileLink(latest.pdf, latest.pdfPath, !latest.pdfPath) : node('span', 'layout-form-empty', 'PDF нет'));
-  $('#layout-source-current').replaceChildren(latest?.source ? fileLink(latest.source, latest.sourcePath, !latest.sourcePath) : node('span', 'layout-form-empty', 'Исходника нет'));
+  $('#layout-source-current').replaceChildren(latest?.source ? fileLink(latest.source, latest.sourcePath, !latest.sourcePath) : node('span', 'layout-form-empty', 'Спуска нет'));
   showLayoutVisual($('#layout-visual'), latest && !latest.missing ? { path: latest.path, file: latest.file, small: previews.get(latest.path) } : {});
   // Размер у макета — из категории артикула: в окне его меняют только у нового макета.
   $('#layout-size-field').hidden = true;
@@ -439,7 +439,7 @@ async function submitNewLayout() {
     const ref = { company, sku };
     const start = await layoutUploadStartRequest({ ...ref, size, version, layoutFile: picture.name, pdfFile: pdf?.name ?? '', sourceFile: source?.name ?? '' });
     for (const upload of start.uploads) {
-      const label = { layout: 'Макет', pdf: 'PDF', source: 'Исходник' }[upload.kind];
+      const label = { layout: 'Макет', pdf: 'PDF', source: 'Спуск' }[upload.kind];
       await putFile(upload.href, form.files[upload.kind], percent => progress(`${label}: ${percent}%`)).catch(reason => {
         const text = `${label} не загрузился на Яндекс Диск: ${reason.message}. Попробуйте ещё раз`;
         throw Object.assign(new Error(text), { code: 'LAYOUT_UPLOAD_FAILED', reason: text });
@@ -486,7 +486,7 @@ async function submitLayoutForm(event) {
       const start = await layoutUploadStartRequest({ ...ref, size, layoutFile: picture?.name ?? '', pdfFile: pdf?.name ?? '', sourceFile: source?.name ?? '' });
       for (const upload of start.uploads) {
         const file = form.files[upload.kind];
-        const label = { layout: 'Макет', pdf: 'PDF', source: 'Исходник' }[upload.kind];
+        const label = { layout: 'Макет', pdf: 'PDF', source: 'Спуск' }[upload.kind];
         await putFile(upload.href, file, percent => progress(`${label}: ${percent}%`)).catch(reason => {
           const text = `${label} не загрузился на Яндекс Диск: ${reason.message}. Попробуйте ещё раз`;
           throw Object.assign(new Error(text), { code: 'LAYOUT_UPLOAD_FAILED', reason: text });

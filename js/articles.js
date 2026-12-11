@@ -60,7 +60,7 @@ export const saveArticleRequest = fields => postAction('saveArticle', fields, 30
 export const uploadLayoutRequest = fields => postAction('uploadLayout', fields, 180000);
 
 export const LAYOUT_MAX_BYTES = 20 * 1024 * 1024;
-// Картинка макета — только JPEG: её кладут в заявки (решение от 10.12.2026). PDF и исходник — в разделе «Макеты».
+// Картинка макета — только JPEG: её кладут в заявки (решение от 10.12.2026). PDF и спуск — в разделе «Макеты».
 const LAYOUT_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg' };
 
 // Тип файла макета по MIME или расширению. '' — такой файл не принимаем.

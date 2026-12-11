@@ -1044,7 +1044,7 @@ function test() {
 // Папка одна на заявку, без разделения по компаниям: макеты уходят на согласование одним письмом.
 
 // Макеты лежат по папкам: <корень>/<префикс компании>/<префикс>_<артикул>/ — в папке макета все версии:
-// картинка JPEG (её берут в заявки), PDF и исходник с тем же именем (решение от 10.12.2026).
+// картинка JPEG (её берут в заявки), PDF и спуск с тем же именем (решение от 10.12.2026).
 const LAYOUTS_DEFAULTS = {
   root: 'disk:/ФБ-ПРИНТ/Макеты',
   ordersRoot: 'disk:/ФБ-ПРИНТ/Макеты_по_заявкам'
@@ -3513,11 +3513,11 @@ function uploadLayoutReply(request, role) {
 
 // ───── Макеты ─────
 // Лист «Макеты»: строка на версию макета. Макет — компания (префикс) и артикул или, если артикула нет, название.
-// Файл — картинка для просмотра и печати (имя по правилу layoutFileName), исходник — файл дизайнера (может не быть).
+// Файл — картинка для просмотра и печати (имя по правилу layoutFileName), спуск — файл дизайнера (может не быть).
 // Версии не удаляются: старый файл остаётся на Диске. Какая версия стоит у артикула — колонка «Макет» на «Артикулах».
 const LAYOUTS_SHEET = 'Макеты';
 // Макет — компания и артикул: у каждой этикетки есть артикул, макетов без артикула нет (решение от 10.12.2026).
-const LAYOUTS_HEADER = ['Компания', 'Артикул', 'Размер', 'Версия', 'Файл', 'Исходник', 'Загрузил', 'Дата', 'PDF', 'Напечатан', 'Дата печати'];
+const LAYOUTS_HEADER = ['Компания', 'Артикул', 'Размер', 'Версия', 'Файл', 'Спуск', 'Загрузил', 'Дата', 'PDF', 'Напечатан', 'Дата печати'];
 
 function layoutsSheet(create = false) {
   const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
@@ -3552,7 +3552,7 @@ function readLayoutRows() {
         size: text(cell('Размер')),
         version: Number(cell('Версия')) || layoutFileVersion(text(cell('Файл'))),
         file: text(cell('Файл')),
-        source: text(cell('Исходник')),
+        source: text(cell('Спуск') || cell('Исходник')),
         pdf: text(cell('PDF')),
         printed: text(cell('Напечатан')),
         printedDate: cellDate(cell('Дата печати')),
@@ -3580,7 +3580,7 @@ function appendLayoutRow(item) {
   LAYOUTS_HEADER.forEach(title => headerColumn(sheet, title));
   const header = sheetHeader(sheet);
   const values = header.map(title => {
-    const key = { 'Компания': 'company', 'Артикул': 'sku', 'Размер': 'size', 'Версия': 'version', 'Файл': 'file', 'Исходник': 'source', 'Загрузил': 'by', 'Дата': 'date', 'PDF': 'pdf', 'Напечатан': 'printed', 'Дата печати': 'printedDate' }[title];
+    const key = { 'Компания': 'company', 'Артикул': 'sku', 'Размер': 'size', 'Версия': 'version', 'Файл': 'file', 'Спуск': 'source', 'Загрузил': 'by', 'Дата': 'date', 'PDF': 'pdf', 'Напечатан': 'printed', 'Дата печати': 'printedDate' }[title];
     return key ? (item[key] ?? '') : '';
   });
   const row = Math.max(sheet.getLastRow(), 1) + 1;
@@ -3677,16 +3677,16 @@ function layoutDownloadReply(request, role) {
 }
 
 // ───── Макеты: загрузка, удаление, правка ─────
-// Файлы идут из браузера прямо на Яндекс Диск: исходники Illustrator бывают по сотне мегабайт, через скрипт
+// Файлы идут из браузера прямо на Яндекс Диск: спуски Illustrator бывают по сотне мегабайт, через скрипт
 // их не передать. Скрипт выдаёт адреса загрузки (layoutUploadStart), браузер кладёт файлы, скрипт проверяет,
-// что они на месте, и пишет версию (layoutUploadFinish). Исходники лежат в подпапке «Исходники» папки макетов.
+// что они на месте, и пишет версию (layoutUploadFinish). Спуски лежат в подпапке «Спуски» папки макетов.
 const LAYOUT_PICTURE_EXTS = ['jpg', 'jpeg'];
 const LAYOUT_SOURCE_EXTS = ['ai', 'eps', 'psd', 'cdr', 'svg', 'tif', 'tiff', 'indd', 'zip', 'rar', '7z'];
-// Файлы версии: картинка JPEG (обязательна у новой версии), PDF и исходник. Имя у всех одно, расширения разные.
+// Файлы версии: картинка JPEG (обязательна у новой версии), PDF и спуск. Имя у всех одно, расширения разные.
 const LAYOUT_PARTS = [
   { kind: 'layout', field: 'layoutFile', column: 'Файл', title: 'Макет', exts: LAYOUT_PICTURE_EXTS, error: 'Макет должен быть картинкой JPEG' },
   { kind: 'pdf', field: 'pdfFile', column: 'PDF', title: 'PDF', exts: ['pdf'], error: 'PDF должен быть файлом .pdf' },
-  { kind: 'source', field: 'sourceFile', column: 'Исходник', title: 'Исходник', exts: LAYOUT_SOURCE_EXTS, error: `Исходник — файл ${LAYOUT_SOURCE_EXTS.join(', ')}` }
+  { kind: 'source', field: 'sourceFile', column: 'Спуск', title: 'Спуск', exts: LAYOUT_SOURCE_EXTS, error: `Спуск — файл ${LAYOUT_SOURCE_EXTS.join(', ')}` }
 ];
 
 // Макет из запроса: компания (известная) и артикул. Ошибка — { error }.
@@ -3713,7 +3713,7 @@ function uploadHref(path) {
 
 // layoutUploadStart: { company, sku?, name?, size?, layoutFile?, pdfFile?, sourceFile? }. Файлы ложатся в папку макета.
 // layoutFile — новая версия: номер = старшая версия макета (по листу и по файлам) + 1; pdfFile и sourceFile — к ней.
-// Без layoutFile — PDF и исходник к последней версии. Ответ: { version, size, file, pdf, source, uploads: [{ kind, path, href }] }.
+// Без layoutFile — PDF и спуск к последней версии. Ответ: { version, size, file, pdf, source, uploads: [{ kind, path, href }] }.
 function layoutUploadStartReply(request, role) {
   if (role !== 'admin') return { error: ADMIN_REQUIRED };
   const config = layoutsConfig();
@@ -3727,7 +3727,7 @@ function layoutUploadStartReply(request, role) {
   const chosen = LAYOUT_PARTS.filter(part => request[part.field]);
   const wrong = chosen.find(part => !part.exts.includes(fileExt(request[part.field])));
   if (wrong) return { error: { code: 'LAYOUT_INVALID', message: wrong.error } };
-  if (!chosen.length) return { error: { code: 'LAYOUT_INVALID', message: 'Выберите макет, PDF или исходник' } };
+  if (!chosen.length) return { error: { code: 'LAYOUT_INVALID', message: 'Выберите макет, PDF или спуск' } };
   try {
     const files = listLayoutFiles(config.root, config.ordersRoot);
     const taken = new Set(files.map(file => layoutKey(file.name)));
@@ -3780,7 +3780,7 @@ function layoutUploadStartReply(request, role) {
 
 // layoutUploadFinish: { company, sku?, name?, size, version, file?, pdf?, source? } — после того как браузер положил файлы.
 // Файлы проверяются в папке макета. file — новая версия строкой на «Макеты»; у макета с артикулом она сразу встаёт
-// в «Макет» артикула: актуальная версия макета всегда стоит у артикула (решение от 10.12.2026). Без file — PDF и исходник к последней версии.
+// в «Макет» артикула: актуальная версия макета всегда стоит у артикула (решение от 10.12.2026). Без file — PDF и спуск к последней версии.
 function layoutUploadFinishReply(request, role) {
   if (role !== 'admin') return { error: ADMIN_REQUIRED };
   const config = layoutsConfig();
@@ -3834,7 +3834,7 @@ function layoutUploadFinishReply(request, role) {
   }
 }
 
-// deleteLayoutVersion: { company, sku?, name?, version } — последняя версия в корзину Диска (макет, PDF и исходник)
+// deleteLayoutVersion: { company, sku?, name?, version } — последняя версия в корзину Диска (макет, PDF и спуск)
 // и её строка с листа. Версия стоит в «Макете» артикула — не удаляется.
 function deleteLayoutVersionReply(request, role) {
   if (role !== 'admin') return { error: ADMIN_REQUIRED };
@@ -3921,8 +3921,8 @@ const PERMISSIONS = [
   { key: 'customerEdit', group: 'Заказчики и компании', title: 'Менять заказчиков и компании' },
   { key: 'customerPasswords', group: 'Заказчики и компании', title: 'Задавать пароли заказчикам' },
   { key: 'layouts', group: 'Макеты', title: 'Видеть макеты' },
-  { key: 'layoutDownload', group: 'Макеты', title: 'Скачивать макеты и исходники' },
-  { key: 'layoutUpload', group: 'Макеты', title: 'Загружать новые версии и исходники' },
+  { key: 'layoutDownload', group: 'Макеты', title: 'Скачивать макеты и спуски' },
+  { key: 'layoutUpload', group: 'Макеты', title: 'Загружать новые версии и спуски' },
   { key: 'layoutDelete', group: 'Макеты', title: 'Удалять версии макетов' },
   { key: 'access', group: 'Доступы', title: 'Управлять ролями, доступами и пользователями' }
 ];

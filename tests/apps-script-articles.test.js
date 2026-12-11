@@ -308,7 +308,7 @@ test('uploadLayout: новый файл без токена в PUT, имя в «
   assert.deepEqual(h.disk.filesUnder(DISK_ROOT).filter(n => n.includes('10165')).sort(), ['ГФ_10165_3_80x120.jpg', 'ГФ_10165_4_80x120.jpg']);
   // Новая версия записана на лист «Макеты».
   const layouts = h.sheets['Макеты'].data;
-  assert.deepEqual(plain(layouts[0]), ['Компания', 'Артикул', 'Размер', 'Версия', 'Файл', 'Исходник', 'Загрузил', 'Дата', 'PDF', 'Напечатан', 'Дата печати']);
+  assert.deepEqual(plain(layouts[0]), ['Компания', 'Артикул', 'Размер', 'Версия', 'Файл', 'Спуск', 'Загрузил', 'Дата', 'PDF', 'Напечатан', 'Дата печати']);
   assert.deepEqual(plain(layouts[1].slice(0, 7)), ['ГФ', '10165', '80 х 120', '4', 'ГФ_10165_4_80x120.jpg', '', 'админ']);
 });
 
@@ -497,7 +497,7 @@ test('столбец «Версия»: articleLayouts пишет версию н
 test('layouts: макеты с листа «Макеты» — версии новые сверху, текущая из «Макета» артикула; только админу', () => {
   const h = loadCodeGs({ layouts: [...LAYOUTS, 'ГФ_10165_4_80x120.jpg'], sheetOptions: { layoutColumn: true, gfLayouts: { 10165: 'ГФ_10165_4_80x120.jpg' } } });
   h.sheets['Макеты'] = makeSheet('Макеты', [
-    ['Компания', 'Артикул', 'Название', 'Размер', 'Версия', 'Файл', 'Исходник', 'Загрузил', 'Дата'],
+    ['Компания', 'Артикул', 'Название', 'Размер', 'Версия', 'Файл', 'Спуск', 'Загрузил', 'Дата'],
     ['ГФ', '10165', '', '80х120', '3', 'ГФ_10165_3_80x120.jpg', '', 'перенос', ''],
     ['ГФ', '10165', '', '80х120', '4', 'ГФ_10165_4_80x120.jpg', '', 'админ', '08.12.2026'],
     ['ГФ', '10338', '', 'D80', '1', 'ГФ_пропал.jpg', '', 'дизайнер', '']
@@ -526,12 +526,12 @@ test('layoutDownload: ссылка Яндекса только на файл и�
 const layoutsSheetOf = h => h.sheets['Макеты'].data;
 const seedLayouts = h => {
   h.sheets['Макеты'] = makeSheet('Макеты', [
-    ['Компания', 'Артикул', 'Название', 'Размер', 'Версия', 'Файл', 'Исходник', 'Загрузил', 'Дата'],
+    ['Компания', 'Артикул', 'Название', 'Размер', 'Версия', 'Файл', 'Спуск', 'Загрузил', 'Дата'],
     ['ГФ', '10165', '', '80х120', '3', 'ГФ_10165_3_80x120.jpg', '', 'перенос', '']
   ]);
 };
 
-test('layoutUploadStart/Finish: новая версия — JPEG, PDF и исходник в папку макета, строка на «Макеты», «Макет» артикула', () => {
+test('layoutUploadStart/Finish: новая версия — JPEG, PDF и спуск в папку макета, строка на «Макеты», «Макет» артикула', () => {
   const h = loadCodeGs({ layouts: LAYOUTS, sheetOptions: { layoutColumn: true } });
   seedLayouts(h);
   const admin = body => plain(h.call({ password: ADMIN, ...body }));
@@ -539,7 +539,7 @@ test('layoutUploadStart/Finish: новая версия — JPEG, PDF и исх�
   assert.equal(h.call({ action: 'layoutUploadStart', password: CLIENT, company: 'ГФ', sku: '10165', layoutFile: 'a.jpg' }).error.code, 'ADMIN_REQUIRED');
   assert.match(admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', layoutFile: 'a.png' }).error.message, /JPEG/);
   assert.match(admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', pdfFile: 'a.jpg' }).error.message, /PDF/);
-  assert.match(admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', sourceFile: 'a.pdf' }).error.message, /Исходник/);
+  assert.match(admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', sourceFile: 'a.pdf' }).error.message, /Спуск/);
   const start = admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', layoutFile: 'Новый макет.JPEG', pdfFile: 'печать.PDF', sourceFile: 'Салат финал.ai' });
   assert.equal(start.ok, true);
   assert.deepEqual([start.version, start.file, start.pdf, start.source], [4, 'ГФ_10165_4_80x120.jpg', 'ГФ_10165_4_80x120.pdf', 'ГФ_10165_4_80x120.ai']);
@@ -554,11 +554,11 @@ test('layoutUploadStart/Finish: новая версия — JPEG, PDF и исх�
   assert.equal(layoutsSheetOf(h).filter(r => r[1] === '10165').length, 1);
   const header = layoutsSheetOf(h)[0];
   const row = layoutsSheetOf(h).find(r => r[1] === '10165');
-  assert.deepEqual(['Файл', 'PDF', 'Исходник', 'Загрузил'].map(t => row[header.indexOf(t)]), ['ГФ_10165_4_80x120.jpg', 'ГФ_10165_4_80x120.pdf', 'ГФ_10165_4_80x120.ai', 'админ']);
+  assert.deepEqual(['Файл', 'PDF', 'Спуск', 'Загрузил'].map(t => row[header.indexOf(t)]), ['ГФ_10165_4_80x120.jpg', 'ГФ_10165_4_80x120.pdf', 'ГФ_10165_4_80x120.ai', 'админ']);
   assert.equal(h.sheets[GF].data[2][7], 'ГФ_10165_4_80x120.jpg');
   // PDF у версии уже есть — второй с тем же именем не принимается.
   assert.match(admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', pdfFile: 'правка.pdf' }).error.message, /уже есть ГФ_10165_4_80x120\.pdf/);
-  // Только исходник другого типа — к последней версии.
+  // Только спуск другого типа — к последней версии.
   const only = admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', sourceFile: 'правка.eps' });
   assert.deepEqual([only.version, only.file, only.pdf, only.source], [4, '', '', 'ГФ_10165_4_80x120.eps']);
   assert.ok(only.uploads.every(u => u.path.startsWith(`${folder}/`)));
@@ -571,7 +571,7 @@ test('deleteLayoutVersion: только последняя версия; у ар
   ['ГФ_10165_4_80x120.jpg', 'ГФ_10165_4_80x120.ai'].forEach(n => h.disk.addFile(`${folder}/${n}`));
   ['ГФ_10165_3_80x120.jpg', 'ГФ_10165_3_80x120.pdf', 'ГФ_10165_2_80x120.jpg'].forEach(n => h.disk.addFile(`${folder}/Архив/${n}`));
   h.sheets['Макеты'] = makeSheet('Макеты', [
-    ['Компания', 'Артикул', 'Название', 'Размер', 'Версия', 'Файл', 'Исходник', 'Загрузил', 'Дата', 'PDF'],
+    ['Компания', 'Артикул', 'Название', 'Размер', 'Версия', 'Файл', 'Спуск', 'Загрузил', 'Дата', 'PDF'],
     ['ГФ', '10165', '', '80х120', '4', 'ГФ_10165_4_80x120.jpg', 'ГФ_10165_4_80x120.ai', 'админ', '09.12.2026', '']
   ]);
   const admin = body => plain(h.call({ password: ADMIN, ...body }));
