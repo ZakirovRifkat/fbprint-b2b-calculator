@@ -1097,6 +1097,30 @@ function layoutFolder(root, prefix, middle) {
 // Папка прошлых версий внутри папки макета (решение от 10.12.2026: в папке — только актуальная версия).
 const LAYOUT_ARCHIVE_FOLDER = 'Архив';
 
+// Спуск бывает и .pdf (решение от 11.12.2026). Чтобы не совпасть с обязательным PDF версии, такой спуск
+// называется с пометкой: «ГФ_10165_4_80x120_спуск.pdf». Спуск другого типа — как раньше: «ГФ_10165_4_80x120.ai».
+const LAYOUT_SOURCE_MARK = '_спуск';
+
+// Имя версии без расширения и без пометки спуска: по нему файлы одной версии держатся вместе.
+function versionStem(fileName) {
+  return fileStem(fileName).replace(new RegExp(`${LAYOUT_SOURCE_MARK}$`, 'i'), '');
+}
+
+// Файл — спуск: не картинка и не PDF версии (PDF с пометкой «_спуск» — спуск).
+function isSourceFile(fileName) {
+  const ext = fileExt(fileName);
+  if (['jpg', 'jpeg'].includes(ext)) return false;
+  return ext !== 'pdf' || versionStem(fileName) !== fileStem(fileName);
+}
+
+// Имя файла части версии stem: картинка — .jpg, PDF — .pdf, спуск — своё расширение, спуск-PDF — с пометкой.
+function layoutPartName(stem, kind, uploadName) {
+  if (kind === 'layout') return `${stem}.jpg`;
+  if (kind === 'pdf') return `${stem}.pdf`;
+  const ext = fileExt(uploadName);
+  return ext === 'pdf' ? `${stem}${LAYOUT_SOURCE_MARK}.pdf` : `${stem}.${ext}`;
+}
+
 // Файлы прямо в папке (без вложенных): [{ name, path }]. Нет папки — [].
 function folderFiles(folder) {
   const files = [];
@@ -1116,7 +1140,7 @@ function folderFiles(folder) {
 // Всё в папке макета, кроме файлов версии keepStem, — в её «Архив». Возвращает имена перенесённых.
 function archiveOlderVersions(folder, keepStem) {
   const keep = layoutKey(keepStem);
-  const old = folderFiles(folder).filter(file => layoutKey(fileStem(file.name)) !== keep);
+  const old = folderFiles(folder).filter(file => layoutKey(versionStem(file.name)) !== keep);
   if (!old.length) return [];
   const archive = `${folder}/${LAYOUT_ARCHIVE_FOLDER}`;
   ensureDiskFolder(archive);
@@ -1138,14 +1162,14 @@ function previousFromArchive(folder, below) {
   const pictures = files.filter(file => layoutFileVersion(file.name) === version && ['jpg', 'jpeg'].includes(fileExt(file.name)));
   if (!pictures.length) return null;
   const stem = fileStem(pictures[0].name);
-  const part = test => (files.find(file => layoutKey(fileStem(file.name)) === layoutKey(stem) && test(fileExt(file.name))) || {}).name || '';
-  return { version, stem, file: pictures[0].name, pdf: part(ext => ext === 'pdf'), source: part(ext => !['jpg', 'jpeg', 'pdf'].includes(ext)) };
+  const part = test => (files.find(file => layoutKey(versionStem(file.name)) === layoutKey(stem) && test(file.name)) || {}).name || '';
+  return { version, stem, file: pictures[0].name, pdf: part(name => fileExt(name) === 'pdf' && !isSourceFile(name)), source: part(isSourceFile) };
 }
 
 // Файлы версии stem — из «Архива» обратно в папку макета (после удаления более новой версии).
 function restoreFromArchive(folder, stem) {
   const key = layoutKey(stem);
-  folderFiles(`${folder}/${LAYOUT_ARCHIVE_FOLDER}`).filter(file => layoutKey(fileStem(file.name)) === key).forEach(file => {
+  folderFiles(`${folder}/${LAYOUT_ARCHIVE_FOLDER}`).filter(file => layoutKey(versionStem(file.name)) === key).forEach(file => {
     const reply = diskRequest('post', '/resources/move', { from: file.path, path: `${folder}/${file.name}`, overwrite: 'false' });
     if (reply.code >= 300 && reply.code !== 202) console.warn(`${file.name} не возвращён из архива: ${reply.code}`);
   });
@@ -3618,7 +3642,7 @@ function layoutImageReply(request, role) {
 // их не передать. Скрипт выдаёт адреса загрузки (layoutUploadStart), браузер кладёт файлы, скрипт проверяет,
 // что они на месте, и пишет версию (layoutUploadFinish). Спуски лежат в подпапке «Спуски» папки макетов.
 const LAYOUT_PICTURE_EXTS = ['jpg', 'jpeg'];
-const LAYOUT_SOURCE_EXTS = ['ai', 'eps', 'psd', 'cdr', 'svg', 'tif', 'tiff', 'indd', 'zip', 'rar', '7z'];
+const LAYOUT_SOURCE_EXTS = ['ai', 'eps', 'psd', 'cdr', 'svg', 'tif', 'tiff', 'indd', 'pdf', 'zip', 'rar', '7z'];
 // Файлы версии: картинка JPEG (обязательна у новой версии), PDF и спуск. Имя у всех одно, расширения разные.
 const LAYOUT_PARTS = [
   { kind: 'layout', field: 'layoutFile', column: 'Файл', title: 'Макет', exts: LAYOUT_PICTURE_EXTS, error: 'Макет должен быть картинкой JPEG' },
@@ -3686,7 +3710,7 @@ function layoutUploadStartReply(request, role) {
       version = Math.max(0, ...used) + 1;
       stem = build(version);
       // Номер занят каким-то файлом с тем же именем (любым расширением) — берём следующий.
-      const busy = candidate => chosen.some(part => taken.has(layoutKey(`${candidate}.${part.kind === 'layout' ? 'jpg' : part.kind === 'pdf' ? 'pdf' : fileExt(request[part.field])}`)));
+      const busy = candidate => chosen.some(part => taken.has(layoutKey(layoutPartName(candidate, part.kind, request[part.field]))));
       while (busy(stem)) stem = build(++version);
     } else {
       const last = layout.rows[0];
@@ -3694,14 +3718,11 @@ function layoutUploadStartReply(request, role) {
       version = last.version;
       stem = fileStem(last.file);
       // Файл с таким именем у версии уже есть — не перезаписываем: прежний не должен пропасть молча.
-      const twin = chosen.find(part => taken.has(layoutKey(`${stem}.${fileExt(request[part.field])}`)));
-      if (twin) return { error: { code: 'LAYOUT_INVALID', message: `У версии ${version} уже есть ${stem}.${fileExt(request[twin.field])}. Загрузите новую версию макета` } };
+      const twin = chosen.find(part => taken.has(layoutKey(layoutPartName(stem, part.kind, request[part.field]))));
+      if (twin) return { error: { code: 'LAYOUT_INVALID', message: `У версии ${version} уже есть ${layoutPartName(stem, twin.kind, request[twin.field])}. Загрузите новую версию макета` } };
     }
     ensureDiskFolder(folder);
-    const uploads = chosen.map(part => {
-      const ext = part.kind === 'layout' ? 'jpg' : fileExt(request[part.field]);
-      return { kind: part.kind, path: `${folder}/${stem}.${ext}` };
-    });
+    const uploads = chosen.map(part => ({ kind: part.kind, path: `${folder}/${layoutPartName(stem, part.kind, request[part.field])}` }));
     uploads.forEach(item => { item.href = uploadHref(item.path); });
     const name = kind => { const item = uploads.find(upload => upload.kind === kind); return item ? item.path.split('/').pop() : ''; };
     return { ok: true, version, size, file: name('layout'), pdf: name('pdf'), source: name('source'), uploads };

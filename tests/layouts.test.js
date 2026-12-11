@@ -36,7 +36,7 @@ test('layoutChoiceProblem: макет — JPEG; PDF — .pdf; спуск — с�
   assert.match(layoutChoiceProblem('layout', { name: 'a.png', size: 5 }), /JPEG/);
   assert.equal(layoutChoiceProblem('pdf', { name: 'печать.PDF', size: 5 }), '');
   assert.match(layoutChoiceProblem('pdf', { name: 'a.jpg', size: 5 }), /PDF/);
-  assert.match(layoutChoiceProblem('source', { name: 'a.pdf', size: 5 }), /Спуск/);
+  assert.equal(layoutChoiceProblem('source', { name: 'спуск.PDF', size: 5 }), '');
   assert.equal(layoutChoiceProblem('source', { name: 'Салат финал.ai', size: 5 }), '');
   assert.match(layoutChoiceProblem('source', { name: 'a.docx', size: 5 }), /Спуск/);
   assert.equal(layoutChoiceProblem('source', { name: 'a.ai', size: 0 }), 'Файл пустой');

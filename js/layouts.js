@@ -20,7 +20,7 @@ export const deleteLayoutVersionRequest = fields => postAction('deleteLayoutVers
 // Какие файлы принимает окно. Размер не ограничен: файлы идут прямо на Диск, мимо скрипта.
 // Файлы версии: картинка JPEG (её берут в заявки), PDF и спуск (решение от 10.12.2026).
 export const LAYOUT_PICTURE_EXTS = ['jpg', 'jpeg'];
-export const LAYOUT_SOURCE_EXTS = ['ai', 'eps', 'psd', 'cdr', 'svg', 'tif', 'tiff', 'indd', 'zip', 'rar', '7z'];
+export const LAYOUT_SOURCE_EXTS = ['ai', 'eps', 'psd', 'cdr', 'svg', 'tif', 'tiff', 'indd', 'pdf', 'zip', 'rar', '7z'];
 const PART_IDS = { layout: 'file', pdf: 'pdf', source: 'source' };
 const fileExt = name => (String(name || '').match(/\.([A-Za-z0-9]+)$/) || ['', ''])[1].toLowerCase();
 
@@ -323,7 +323,7 @@ function syncFileFields() {
     ? `Станет версией ${next}.${latest ? ' Прежние версии уйдут в папку «Архив» макета на Диске.' : ''}`
     : 'Картинка JPEG, имя файла любое. Её берут в заявки. Новый файл станет следующей версией.';
   $('#layout-source-hint').textContent = form.files.layout || !latest
-    ? 'Illustrator или другой: ai, eps, psd, cdr, svg, tif, indd, zip.'
+    ? 'Illustrator, PDF или другой: ai, eps, psd, cdr, svg, tif, indd, pdf, zip.'
     : `Спуск версии ${latest.version}.${latest.source ? ' Файл того же типа у неё уже есть — его можно добавить только к новой версии.' : ''}`;
   // Только смотреть: вместо «Отмена» и «Сохранить» — одна кнопка «Закрыть».
   const editable = upload;
