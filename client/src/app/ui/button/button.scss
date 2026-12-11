@@ -1,0 +1,147 @@
+// Требования: requirements/components/ui-button.md.
+@use 'breakpoints' as bp;
+
+:host {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-control);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease),
+    border-color var(--duration-fast) var(--ease),
+    color var(--duration-fast) var(--ease);
+}
+
+// Выключена (BTN-01). У ссылки — то же через aria-disabled.
+:host([disabled]),
+:host([aria-disabled='true']) {
+  cursor: default;
+  opacity: var(--disabled-opacity);
+  pointer-events: none;
+}
+
+// Ожидание: не бледнеет, курсор «ожидание» (BTN-24).
+:host(.fb-button--loading) {
+  cursor: wait;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+// Высота
+:host(.fb-button--size-lg) {
+  min-height: var(--control-lg);
+  padding: 0 var(--space-5);
+}
+
+:host(.fb-button--size-md) {
+  min-height: var(--tap);
+  padding: var(--space-3) var(--space-4);
+}
+
+:host(.fb-button--size-sm) {
+  padding: 0;
+}
+
+:host(.fb-button--block) {
+  display: flex;
+  width: 100%;
+}
+
+:host(.fb-button--pill) {
+  border-radius: var(--radius-pill);
+}
+
+// Виды
+:host(.fb-button--accent) {
+  background: var(--pink);
+  color: var(--white);
+
+  &:hover:not([disabled]) {
+    background: var(--pink-dark);
+  }
+}
+
+:host(.fb-button--danger) {
+  background: var(--danger);
+  color: var(--white);
+
+  &:hover:not([disabled]) {
+    background: var(--danger-dark);
+  }
+}
+
+:host(.fb-button--dark) {
+  background: var(--ink);
+  color: var(--white);
+}
+
+:host(.fb-button--light) {
+  background: var(--white);
+  color: var(--ink);
+}
+
+:host(.fb-button--secondary) {
+  border: 1px solid var(--line-strong);
+  background: var(--white);
+
+  &:hover:not([disabled]) {
+    border-color: var(--ink);
+  }
+}
+
+:host(.fb-button--outline) {
+  border: var(--border);
+  background: var(--white);
+
+  &:hover:not([disabled]) {
+    border-color: var(--ink);
+  }
+}
+
+:host(.fb-button--text),
+:host(.fb-button--text-danger) {
+  text-decoration: underline;
+  text-underline-offset: var(--space-1);
+}
+
+:host(.fb-button--text-danger) {
+  color: var(--danger);
+
+  &:hover:not([disabled]) {
+    color: var(--danger-dark);
+  }
+}
+
+// Кружок ожидания: 18 px, цвет подписи (BTN-24, ui-spinner.md).
+.fb-button__spinner {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex: 0 0 auto;
+  border: 2.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--radius-round);
+  animation: fb-button-spin var(--duration-spin) linear infinite;
+}
+
+@keyframes fb-button-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@include bp.reduced-motion {
+  .fb-button__spinner {
+    animation: none;
+  }
+}

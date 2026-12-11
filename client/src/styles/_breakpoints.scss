@@ -1,0 +1,37 @@
+// Точки перелома сайта — в одном месте (CSS-переменные в @media не работают).
+// Значения взяты из style.css текущего сайта, см. requirements/components/ui-tokens.md, TOKENS-30.
+$narrow: 420px; // узкий телефон
+$phone: 720px; // телефон
+$tablet: 900px; // таблицы превращаются в карточки
+$desktop: 1050px; // одна колонка вместо двух
+
+@mixin narrow {
+  @media (max-width: $narrow) {
+    @content;
+  }
+}
+@mixin phone {
+  @media (max-width: $phone) {
+    @content;
+  }
+}
+@mixin tablet {
+  @media (max-width: $tablet) {
+    @content;
+  }
+}
+@mixin desktop-narrow {
+  @media (max-width: $desktop) {
+    @content;
+  }
+}
+@mixin touch {
+  @media (pointer: coarse) {
+    @content;
+  }
+}
+@mixin reduced-motion {
+  @media (prefers-reduced-motion: reduce) {
+    @content;
+  }
+}

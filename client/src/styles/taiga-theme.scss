@@ -1,0 +1,101 @@
+// Переменные Taiga UI, привязанные к токенам сайта (tokens.css).
+// Подключается после taiga-ui-theme.css и переопределяет его светлую тему.
+// [tuiTheme] — потому что tui-root ставит этот атрибут на себя, и иначе
+// значения Taiga по умолчанию перекрыли бы наши на всём, что внутри него.
+
+:root,
+[tuiTheme] {
+  // Шрифты
+  --tui-typography-family-text: var(--font-body);
+  --tui-typography-family-display: var(--font-display);
+
+  // Радиусы: поле и кнопка — 12 px, карточка и окно — 24 px
+  --tui-radius-xs: var(--space-1);
+  --tui-radius-s: var(--radius-sm);
+  --tui-radius-m: var(--radius);
+  --tui-radius-l: var(--radius);
+  --tui-radius-xl: var(--radius-lg);
+
+  // Высота элементов: s 40, m 44 (цель для пальца), l 48
+  --tui-height-s: var(--control);
+  --tui-height-m: var(--tap);
+  --tui-height-l: var(--control-lg);
+
+  --tui-disabled-opacity: var(--disabled-opacity);
+  --tui-duration: 200ms; // = --duration-fast; Taiga считает от этого числа
+
+  // Фон и поверхности
+  --tui-background-base: var(--white);
+  --tui-background-base-alt: var(--paper);
+  --tui-background-neutral-1: var(--tint);
+  --tui-background-neutral-1-hover: var(--tint-strong);
+  --tui-background-neutral-1-pressed: var(--tint-strong);
+  --tui-background-neutral-2: var(--tint-strong);
+  --tui-background-neutral-2-hover: var(--line-strong);
+  --tui-background-neutral-2-pressed: var(--line-strong);
+  --tui-background-elevation-1: var(--white);
+  --tui-background-elevation-2: var(--white);
+  --tui-background-elevation-3: var(--white);
+
+  // Акцент 1 — тёмный бренд (выбранные вкладки, фильтры, флажки), акцент 2 — розовый
+  --tui-background-accent-1: var(--ink);
+  --tui-background-accent-1-hover: var(--ink-2);
+  --tui-background-accent-1-pressed: var(--ink-2);
+  --tui-background-accent-2: var(--pink);
+  --tui-background-accent-2-hover: var(--pink-dark);
+  --tui-background-accent-2-pressed: var(--pink-dark);
+  --tui-background-accent-opposite: var(--ink);
+  --tui-background-accent-opposite-hover: var(--ink-2);
+  --tui-background-accent-opposite-pressed: var(--ink-2);
+  --tui-text-primary-on-accent-1: var(--white);
+  --tui-text-primary-on-accent-2: var(--white);
+
+  // Линии
+  --tui-border-normal: var(--line);
+  --tui-border-hover: var(--field-line);
+  --tui-border-focus: var(--ink);
+
+  // Текст
+  --tui-text-primary: var(--ink);
+  --tui-text-secondary: var(--muted);
+  --tui-text-tertiary: var(--muted);
+  --tui-text-action: var(--ink);
+  --tui-text-action-hover: var(--ink-2);
+  --tui-text-positive: var(--good);
+  --tui-text-positive-hover: var(--good);
+  --tui-text-negative: var(--danger);
+  --tui-text-negative-hover: var(--danger-dark);
+
+  // Состояния
+  --tui-status-negative: var(--danger);
+  --tui-status-negative-pale: var(--danger-bg);
+  --tui-status-negative-pale-hover: var(--danger-line);
+  --tui-status-positive: var(--good);
+  --tui-status-positive-pale: var(--good-bg);
+  --tui-status-positive-pale-hover: var(--good-bg-hover);
+  --tui-status-warning: var(--warn);
+  --tui-status-warning-pale: var(--warn-bg);
+  --tui-status-warning-pale-hover: var(--warn-bg-hover);
+  --tui-status-info: var(--focus);
+  --tui-status-info-pale: var(--tint);
+  --tui-status-info-pale-hover: var(--tint-strong);
+  --tui-status-neutral: var(--muted);
+
+  // Служебное
+  --tui-service-selection-background: var(--pink-bg);
+  --tui-service-backdrop: var(--backdrop);
+
+  // Тени
+  --tui-shadow-small: var(--shadow-popover);
+  --tui-shadow-small-hover: var(--shadow-popover);
+  --tui-shadow-medium: var(--shadow-popover);
+  --tui-shadow-medium-hover: var(--shadow-popover);
+  --tui-shadow-popup: var(--shadow-dialog);
+}
+
+// tui-root по умолчанию ставит шрифт 14 px и белый фон на весь экран.
+// У сайта основной текст 16 px, фон страницы — --paper (его даёт body).
+html tui-root {
+  font: var(--weight-regular) var(--text-md) / var(--leading-body) var(--font-body);
+  border-image: none;
+}

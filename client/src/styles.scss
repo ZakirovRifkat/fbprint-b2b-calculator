@@ -1,0 +1,8 @@
+// Глобальные стили: токены, шрифты, тема Taiga UI, общие правила страницы.
+// Стили компонентов живут в их собственных файлах.
+// Шрифты Taiga (taiga-ui-fonts) не подключаем: у сайта свои Golos и Unbounded.
+@use 'styles/tokens';
+@use 'styles/fonts';
+@use '@taiga-ui/styles/taiga-ui-theme.css' as taiga;
+@use 'styles/taiga-theme';
+@use 'styles/base';

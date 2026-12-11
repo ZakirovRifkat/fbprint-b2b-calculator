@@ -1,0 +1,89 @@
+// Общие правила страницы. Перенесены из начала style.css текущего сайта.
+@use 'breakpoints' as bp;
+
+html {
+  scrollbar-gutter: stable;
+  scrollbar-color: var(--lilac) var(--paper);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  line-height: var(--leading-body);
+  caret-color: var(--pink);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+::selection {
+  background: var(--pink);
+  color: var(--white);
+}
+
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+[tabindex='-1']:focus {
+  outline: none;
+}
+
+b,
+strong {
+  font-weight: var(--weight-bold);
+}
+
+h1,
+h2,
+h3 {
+  font-weight: var(--weight-display);
+}
+
+// Скрытый текст для экранного диктора (TOKENS-36).
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@include bp.phone {
+  :root {
+    --gutter: 16px;
+    --head-top: 32px;
+    --head-bottom: 32px;
+  }
+}
+
+@include bp.reduced-motion {
+  html {
+    scroll-behavior: auto;
+  }
+}

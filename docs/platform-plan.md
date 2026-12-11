@@ -195,7 +195,7 @@ sequenceDiagram
 │  │  ├─ migrations/
 │  │  └─ queries/             # SQL для sqlc
 │  └─ Dockerfile
-├─ frontend/                  # Angular
+├─ client/                    # Angular и Storybook с UI-китом
 ├─ legacy/                    # текущий сайт и Apps Script до выключения
 └─ deploy/                    # docker-compose, Caddyfile
 ```
@@ -635,14 +635,15 @@ create table settings (                         -- порог доставки, 
 
 | Задача | Выбор |
 | --- | --- |
-| Версия | актуальная мажорная Angular на момент старта; проверить на angular.dev |
+| Версия | Angular 22, Node 24 (закреплён для `client/` через Volta) |
 | Компоненты | только standalone, без NgModule |
 | Состояние | signals; сервисы-хранилища на signals; NgRx SignalStore — только если хранилищ станет много |
 | Обнаружение изменений | zoneless |
 | Шаблоны | новый синтаксис `@if`, `@for`, `@defer` |
 | Формы | типизированные Reactive Forms |
-| Поведение UI | Angular CDK: overlay, dialog, a11y, virtual scroll, drag-and-drop |
-| Внешний вид | свои компоненты на текущих `tokens.css`; Angular Material не берём — он навяжет свой вид |
+| Поведение UI | Taiga UI (Apache 2.0): окна, выпадающие списки, подсказки, уведомления, поля, таблица (`@taiga-ui/addon-table`); Angular CDK — где Taiga нет |
+| Внешний вид | тема Taiga привязана к `tokens.css` (`client/src/styles/taiga-theme.scss`); страницы используют только свои обёртки `fb-*`. Решение 2026-12-11: готовая библиотека вместо своих компонентов на CDK. PrimeNG отклонён — с версии 22 он под коммерческой лицензией; Angular Material навязывает свой вид |
+| UI-кит | Storybook 11 (`@storybook/angular-vite`), тесты историй и проверка доступности в Vitest; список элементов — `client/UI-INVENTORY.md`, правила — `client/CONVENTIONS.md` |
 | Клиент API | генерация из `api/openapi.yaml` (`ng-openapi-gen` или `orval`) |
 | Excel | ExcelJS, как сейчас, загружается лениво |
 | Unit-тесты | Vitest |
@@ -652,10 +653,10 @@ create table settings (                         -- порог доставки, 
 ### Структура
 
 ```text
-frontend/src/app/
+client/src/app/
 ├─ core/            # api (сгенерированный), сессия и роль, interceptors, ошибки, версия сайта
+├─ ui/               # UI-кит fb-*: кнопка, поле, таблица, окно, уведомление, метка — без бизнес-логики
 ├─ shared/
-│  ├─ ui/           # кнопка, поле, таблица, диалог, тост, бейдж статуса
 │  └─ format/       # деньги, числа, склонение (из format.js)
 ├─ domain/
 │  └─ pricing/      # quote, stepQuantity (из pricing.js) + тесты на contracts/pricing-cases.json
@@ -700,7 +701,7 @@ frontend/src/app/
 | `excel.js` | клиентский Excel остаётся для «Скачать Excel»; для менеджера Excel собирает сервер |
 | `tech-table.js`, `tech-dialog.js` | `features/orders/tech-table` почти без изменений, ExcelJS загружается лениво; скрытые столбцы S–V с именами Gallus и Nilpeter заменить столбцами по машинам из справочника |
 | `version.js`, `tools/stamp-version.mjs` | не нужны: сборка Angular сама добавляет хэш к именам файлов; проверку новой версии сделать через `ngsw` или опрос `/api/v1/version` |
-| `confirm.js`, `toast.js` | `shared/ui` на CDK |
+| `confirm.js`, `toast.js` | `ui/` — сервисы подтверждения и уведомлений на Taiga |
 | `tokens.css` | переносится как есть, глобальными CSS-переменными |
 | `style.css` | разносится по стилям компонентов |
 
