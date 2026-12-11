@@ -1,0 +1,58 @@
+// Требования: data-status.md (DSTAT-11, DSTAT-12). Вид — style.css: .sync-dot, .layouts-dot,
+// @keyframes pulse.
+@use 'breakpoints' as bp;
+
+:host {
+  --fb-status-dot-color: var(--muted);
+
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fb-status-dot-gap, var(--space-3));
+  vertical-align: middle;
+}
+
+// Размер — --dot, как .sync-dot и .layouts-dot на сайте.
+.fb-status-dot__dot {
+  flex: none;
+  width: var(--dot);
+  height: var(--dot);
+  border-radius: var(--radius-round);
+  background: var(--fb-status-dot-color);
+}
+
+:host(.fb-status-dot--good) {
+  --fb-status-dot-color: var(--good);
+}
+
+:host(.fb-status-dot--info) {
+  --fb-status-dot-color: var(--cyan);
+}
+
+:host(.fb-status-dot--attention) {
+  --fb-status-dot-color: var(--yellow);
+}
+
+:host(.fb-status-dot--warn) {
+  --fb-status-dot-color: var(--warn);
+}
+
+:host(.fb-status-dot--danger) {
+  --fb-status-dot-color: var(--danger);
+}
+
+:host(.fb-status-dot--pulse) .fb-status-dot__dot {
+  animation: fb-status-dot-pulse var(--duration-pulse) var(--ease) infinite alternate;
+}
+
+@keyframes fb-status-dot-pulse {
+  to {
+    transform: scale(var(--pulse-scale));
+  }
+}
+
+// DSTAT-12: без пульса при «уменьшить движение».
+@include bp.reduced-motion {
+  :host(.fb-status-dot--pulse) .fb-status-dot__dot {
+    animation: none;
+  }
+}

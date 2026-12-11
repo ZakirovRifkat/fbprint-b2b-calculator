@@ -1,23 +1,50 @@
+import { expect } from 'storybook/test';
 import preview from '../../../../.storybook/preview';
 import { Icon } from './icon';
-import { ICON_NAMES } from './icons';
+
+/** Иконки, которые сейчас нужны сайту. fb-icon принимает и любое другое имя из набора Taiga. */
+const SITE_ICONS = [
+  'plus',
+  'x',
+  'search',
+  'trash',
+  'eye',
+  'eye-off',
+  'mail',
+  'table',
+  'download',
+  'upload',
+  'chevron-down',
+  'circle-check',
+];
 
 const meta = preview.meta({
   title: 'UI/Иконка',
   component: Icon,
   args: { name: 'search', size: 'md' },
   argTypes: {
-    name: { control: 'select', options: ICON_NAMES },
+    name: { control: 'select', options: SITE_ICONS },
     size: { control: 'inline-radio', options: ['sm', 'md', 'lg'] },
   },
 });
 
-export const Default = meta.story();
+export const Default = meta.story({
+  play: async ({ canvasElement }) => {
+    const host = canvasElement.querySelector('fb-icon') as HTMLElement;
+    await expect(host).toHaveAttribute('aria-hidden', 'true');
+    await expect(host.getBoundingClientRect().width).toBe(21);
+    const mask = getComputedStyle(
+      host.querySelector('tui-icon') as HTMLElement,
+      '::before',
+    ).maskImage;
+    await expect(mask).toContain('assets/taiga-ui/icons/search.svg');
+  },
+});
 
-/** Весь набор во всех размерах. */
+/** Иконки, которые нужны сайту, во всех размерах. */
 export const AllIcons = meta.story({
   render: () => ({
-    props: { names: ICON_NAMES },
+    props: { names: SITE_ICONS },
     template: `
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:var(--space-4)">
         @for (name of names; track name) {

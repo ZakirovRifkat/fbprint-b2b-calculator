@@ -1,0 +1,129 @@
+// Требования: view-tabs.md (TABS-08, 12, 19), admin-badge.md, sent-order-card.md (SORDER-03).
+// Вид — style.css: .tab-count, .admin-badge, .article-version, .sent-orders li em, .line-tag,
+// .import-status em, [data-cell=repeat-tag], .customer-password.
+@use 'breakpoints' as bp;
+
+// Межстрочный не задаём: наследуется от текста вокруг (на странице --leading-body), как на сайте.
+:host {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  // Сжимается в сетке и flex-ряду, чтобы длинный текст обрезался, а не распирал ряд.
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: baseline;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.fb-badge__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+// Точка цвета текста, как у [data-cell=repeat-tag]. Размер — --dot-sm.
+.fb-badge__dot {
+  flex: none;
+  align-self: center;
+  width: var(--dot-sm);
+  height: var(--dot-sm);
+  border-radius: var(--radius-round);
+  background: currentColor;
+}
+
+:host(.fb-badge--wrap) {
+  white-space: normal;
+
+  .fb-badge__text {
+    overflow: visible;
+    overflow-wrap: anywhere;
+  }
+}
+
+:host(.fb-badge--strong) {
+  font-weight: var(--weight-bold);
+}
+
+// Отступы пилюли
+:host(.fb-badge--size-sm) {
+  padding: var(--space-0-5) var(--space-2);
+}
+
+:host(.fb-badge--size-md) {
+  padding: var(--space-1) var(--space-2);
+}
+
+:host(.fb-badge--size-lg) {
+  padding: var(--space-1) var(--space-3);
+}
+
+// Тон задаёт пару «фон — текст»; оформление решает, есть ли фон.
+:host(.fb-badge--neutral) {
+  --fb-badge-bg: var(--tint);
+  --fb-badge-fg: var(--muted);
+}
+
+:host(.fb-badge--dark) {
+  --fb-badge-bg: var(--ink);
+  --fb-badge-fg: var(--white);
+}
+
+:host(.fb-badge--accent) {
+  --fb-badge-bg: var(--pink-bg);
+  --fb-badge-fg: var(--pink-dark);
+}
+
+:host(.fb-badge--good) {
+  --fb-badge-bg: var(--good-bg);
+  --fb-badge-fg: var(--good);
+}
+
+:host(.fb-badge--warn) {
+  --fb-badge-bg: var(--warn-bg);
+  --fb-badge-fg: var(--warn);
+}
+
+:host(.fb-badge--danger) {
+  --fb-badge-bg: var(--danger-bg);
+  --fb-badge-fg: var(--danger);
+}
+
+:host(.fb-badge--soft) {
+  background: var(--fb-badge-bg);
+  color: var(--fb-badge-fg);
+}
+
+// Как [data-cell=repeat-tag][data-state=unknown]: без фона, рамка внутрь, чтобы размер не менялся.
+:host(.fb-badge--outline) {
+  background: transparent;
+  color: var(--fb-badge-fg);
+  box-shadow: inset 0 0 0 1px var(--field-line);
+}
+
+:host(.fb-badge--outline.fb-badge--dark) {
+  --fb-badge-fg: var(--ink);
+}
+
+// Счётчик (TABS-08, TABS-12): --count, на телефоне --count-sm.
+:host(.fb-badge--count) {
+  justify-content: center;
+  min-width: var(--count);
+  min-height: var(--count);
+  padding: 0 var(--space-2);
+  background: var(--pink);
+  color: var(--white);
+  font-weight: var(--weight-bold);
+  line-height: var(--count);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+
+  @include bp.phone {
+    min-width: var(--count-sm);
+    min-height: var(--count-sm);
+    padding: 0 var(--space-1);
+    line-height: var(--count-sm);
+  }
+}

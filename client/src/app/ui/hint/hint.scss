@@ -1,0 +1,32 @@
+// Пузырь всплывающей подсказки (fb-hint-bubble). Требования: ui-button.md, BTN-19.
+@use 'breakpoints' as bp;
+
+:host {
+  display: block;
+  box-sizing: border-box;
+  // 20rem — разовая ширина: строка подсказки не длиннее ~40 знаков.
+  // 100% — ширина слоя оверлея: на узком экране пузырь не шире окна.
+  max-inline-size: min(20rem, 100%);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+  box-shadow: var(--shadow-popover);
+  color: var(--white);
+  font: var(--weight-regular) var(--text-sm) / var(--leading-snug) var(--font-body);
+  text-align: start;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  animation: fb-hint-in var(--duration-fast) var(--ease);
+}
+
+@keyframes fb-hint-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@include bp.reduced-motion {
+  :host {
+    animation: none;
+  }
+}

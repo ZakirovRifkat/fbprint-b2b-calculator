@@ -1,0 +1,121 @@
+// Карточка. Вид — общий у белых панелей и карточек в сетке на текущем сайте (style.css).
+@use 'breakpoints' as bp;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+  border: var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--white);
+  color: var(--ink);
+}
+
+// Большая панель: отступы как у панели под шагами на сайте.
+:host(.fb-card--padding-default) {
+  padding: var(--space-8) var(--pad-card) var(--space-9);
+}
+
+// Карточка в сетке: радиус 12 px, отступ 16 px, промежуток 8 px.
+:host(.fb-card--padding-compact) {
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-radius: var(--radius);
+}
+
+// Без отступов: превью вровень с краем, углы обрезаются по радиусу.
+:host(.fb-card--padding-none) {
+  gap: 0;
+  padding: 0;
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+@include bp.phone {
+  :host(.fb-card--padding-compact) {
+    padding: var(--space-3) var(--space-4);
+  }
+}
+
+// Кликабельная: тёмная рамка при наведении (решение UI-кита, как у рамочных кнопок).
+// Фокус — общее правило :focus-visible из base.scss.
+:host(.fb-card--interactive) {
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease);
+
+  &:hover {
+    border-color: var(--ink);
+  }
+}
+
+@include bp.reduced-motion {
+  :host(.fb-card--interactive) {
+    transition: none;
+  }
+}
+
+.fb-card__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-5);
+}
+
+.fb-card__titles {
+  min-width: 0;
+}
+
+// Заголовок панели сайта: Unbounded, --text-lg.
+.fb-card__title {
+  display: block;
+  // 1px — разовая геометрия, как на сайте: выравнивает Unbounded по верху соседней кнопки.
+  margin: 1px 0 var(--space-1);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-display);
+  letter-spacing: var(--tracking-heading);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+
+:host(.fb-card--padding-compact) .fb-card__title,
+:host(.fb-card--padding-none) .fb-card__title {
+  font-size: var(--text-md);
+}
+
+.fb-card__subtitle {
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+:host(.fb-card--padding-compact) .fb-card__subtitle,
+:host(.fb-card--padding-none) .fb-card__subtitle {
+  font-size: var(--text-sm);
+}
+
+.fb-card__body {
+  flex: 1;
+  min-width: 0;
+
+  &:empty {
+    display: none;
+  }
+}
+
+// Подвал прижат к низу; отступ над ним — промежуток карточки.
+.fb-card__footer {
+  margin-top: auto;
+}
+
+:host(.fb-card--footer-divider) .fb-card__footer {
+  padding-top: var(--space-2);
+  border-top: var(--border-soft);
+}
+
+@include bp.phone {
+  .fb-card__header {
+    gap: var(--space-3);
+  }
+}

@@ -17,12 +17,8 @@
   --fb-icon-size: var(--icon-lg);
 }
 
-svg {
+tui-icon {
   width: 100%;
   height: 100%;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: var(--icon-stroke);
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  font-size: var(--fb-icon-size);
 }

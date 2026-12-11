@@ -1,0 +1,31 @@
+@if (image()) {
+  <!-- EMPTY-14: рисунок скрыт от диктора. -->
+  <div class="fb-empty-state__image" aria-hidden="true">
+    <ng-content select="[fbEmptyStateImage]" />
+  </div>
+}
+@if (heading()) {
+  @switch (headingLevel()) {
+    @case (2) {
+      <h2 class="fb-empty-state__title">{{ heading() }}</h2>
+    }
+    @case (3) {
+      <h3 class="fb-empty-state__title">{{ heading() }}</h3>
+    }
+    @case (4) {
+      <h4 class="fb-empty-state__title">{{ heading() }}</h4>
+    }
+    @default {
+      <p class="fb-empty-state__title">{{ heading() }}</p>
+    }
+  }
+}
+@if (text()) {
+  <p class="fb-empty-state__text">{{ text() }}</p>
+}
+<div class="fb-empty-state__extra"><ng-content /></div>
+@if (actions().length) {
+  <div class="fb-empty-state__actions">
+    <ng-content select="[fbEmptyStateAction]" />
+  </div>
+}

@@ -1,0 +1,186 @@
+// Требования: requirements/components/ui-button.md — BTN-01, 02, 14–17, 22, 31, 32.
+// BTN-18/20/35 — вёрстка страницы, собирается из ghost-danger lg square.
+@use 'breakpoints' as bp;
+
+:host {
+  position: relative;
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: var(--fb-icon-button-size);
+  height: var(--fb-icon-button-size);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease),
+    border-color var(--duration-fast) var(--ease),
+    color var(--duration-fast) var(--ease);
+}
+
+// Выключена (BTN-01). Наведения нет: на сайте у .icon-button и .line-remove оно срабатывало
+// и у выключенной — это записано в «Расхождениях», здесь не повторяем.
+:host([disabled]) {
+  cursor: default;
+  opacity: var(--disabled-opacity);
+  pointer-events: none;
+}
+
+// Ожидание: не бледнеет, курсор «ожидание» (BTN-24).
+:host(.fb-icon-button--loading) {
+  cursor: wait;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+// Размер
+:host(.fb-icon-button--size-sm) {
+  // --control-sm — крестик строки .line-remove.
+  --fb-icon-button-size: var(--control-sm);
+}
+
+:host(.fb-icon-button--size-md) {
+  --fb-icon-button-size: var(--control);
+}
+
+:host(.fb-icon-button--size-lg) {
+  --fb-icon-button-size: var(--tap);
+}
+
+// На телефоне маленькая кнопка растёт до цели для пальца всегда (BTN-31),
+// остальные — по флагу growOnPhone (BTN-32: «Очистить» растёт, «Сменить» остаётся 40 px).
+@include bp.phone {
+  :host(.fb-icon-button--size-sm),
+  :host(.fb-icon-button--grow.fb-icon-button--size-md) {
+    --fb-icon-button-size: var(--tap);
+  }
+}
+
+// Форма
+:host(.fb-icon-button--square) {
+  border-radius: var(--radius);
+}
+
+// Размер иконки задаёт кнопка.
+:host(.fb-icon-button--icon-sm) {
+  --fb-icon-button-icon: var(--icon-sm);
+}
+
+:host(.fb-icon-button--icon-md) {
+  --fb-icon-button-icon: var(--icon-md);
+}
+
+:host(.fb-icon-button--icon-lg) {
+  --fb-icon-button-icon: var(--icon-lg);
+}
+
+.fb-icon-button__icon {
+  display: inline-grid;
+  place-items: center;
+}
+
+// `fb-icon` и `svg` лежат в разметке вызывающего, стили кнопки до них не доходят.
+// Поэтому ::ng-deep, ограниченный своим хостом и прямыми детьми обёртки.
+:host ::ng-deep .fb-icon-button__icon > fb-icon {
+  // fb-icon берёт размер из этой переменной.
+  --fb-icon-size: var(--fb-icon-button-icon);
+}
+
+:host ::ng-deep .fb-icon-button__icon > svg {
+  width: var(--fb-icon-button-icon);
+  height: var(--fb-icon-button-icon);
+}
+
+// Виды
+:host(.fb-icon-button--outline),
+:host(.fb-icon-button--outline-danger) {
+  border: var(--border);
+  background: var(--white);
+}
+
+// BTN-14
+:host(.fb-icon-button--outline:hover:not([disabled])) {
+  border-color: var(--ink);
+}
+
+// BTN-15
+:host(.fb-icon-button--outline-danger) {
+  border-color: var(--danger-line);
+  color: var(--danger);
+}
+
+:host(.fb-icon-button--outline-danger:hover:not([disabled])) {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+
+// BTN-16, BTN-17: наведение и фокус с клавиатуры одинаковые (объединение — своё решение, см. JSDoc вида).
+:host(.fb-icon-button--ghost-danger) {
+  color: var(--danger);
+}
+
+:host(.fb-icon-button--ghost-danger:hover:not([disabled])),
+:host(.fb-icon-button--ghost-danger:focus-visible) {
+  background: var(--danger-bg);
+  color: var(--danger-dark);
+}
+
+// Как .dialog-close.
+:host(.fb-icon-button--ghost) {
+  color: var(--muted);
+}
+
+:host(.fb-icon-button--ghost:hover:not([disabled])) {
+  background: var(--tint);
+  color: var(--ink);
+}
+
+// BTN-22
+:host(.fb-icon-button--on-ink) {
+  color: var(--on-ink-soft);
+}
+
+:host(.fb-icon-button--on-ink:hover:not([disabled])) {
+  background: var(--ink-2);
+  color: var(--white);
+}
+
+// На тёмном фоне рамка фокуса белая (BTN-02). Меняем только цвет общего правила из base.scss.
+:host(.fb-icon-button--on-ink:focus-visible) {
+  outline-color: var(--white);
+}
+
+// Ожидание: иконка прячется, но держит место, поверх крутится кружок её размера (BTN-24).
+// Кружок — выбор из вопроса в ui-button.md, а не требование.
+:host(.fb-icon-button--loading) .fb-icon-button__icon {
+  visibility: hidden;
+}
+
+.fb-icon-button__spinner {
+  position: absolute;
+  inset: 0;
+  width: var(--fb-icon-button-icon);
+  height: var(--fb-icon-button-icon);
+  margin: auto;
+  border: var(--spinner-stroke-sm) solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--radius-round);
+  animation: fb-icon-button-spin var(--duration-spin) linear infinite;
+}
+
+@keyframes fb-icon-button-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@include bp.reduced-motion {
+  .fb-icon-button__spinner {
+    animation: none;
+  }
+}

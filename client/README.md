@@ -28,4 +28,6 @@ npm install
 
 ## Стек
 
-Angular 22 (standalone, без zone.js, signals), Taiga UI 5 с темой из `src/styles/tokens.css`, Storybook 11 на Vite, Vitest, ESLint, Prettier.
+Angular 22 (standalone, без zone.js, signals), Taiga UI 5 с темой из `src/styles/tokens.css`, иконки из `@taiga-ui/icons`, Storybook 11 на Vite, Vitest, ESLint, Prettier.
+
+Шрифты Golos и Unbounded лежат в `public/fonts`. Кириллица и латиница обоих шрифтов предзагружаются в `src/index.html` (и в `.storybook/preview-head.html`), чтобы текст не прыгал при загрузке.

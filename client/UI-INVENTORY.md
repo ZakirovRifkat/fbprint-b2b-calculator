@@ -13,14 +13,14 @@
 
 | Элемент | Селектор | Основа | Требования |
 | --- | --- | --- | --- |
-| Иконка | `fb-icon` | свой | контуры из `index.html`, `js/*.js` |
+| Иконка | `fb-icon` | Taiga `TuiIcon` | набор `@taiga-ui/icons`, имя — любое с https://taiga-ui.dev/icons |
 | Кнопка | `button[fbButton]`, `a[fbButton]` | свой | [ui-button.md](../requirements/components/ui-button.md) |
 
 ## Волна 1. Простые элементы
 
 | Элемент | Селектор | Основа | Варианты и состояния | Требования |
 | --- | --- | --- | --- | --- |
-| Кнопка-иконка | `button[fbIconButton]` | свой | круг с рамкой 40 px; опасная (красная рамка); без рамки 30/44 px (крестик строки); квадрат 44 px (корзина); на тёмном фоне; обязательный `aria-label`; выключена, ожидание | [ui-button.md](../requirements/components/ui-button.md) BTN-14…19, 22, 31…35 |
+| Кнопка-иконка | `button[fbIconButton]` | свой | круг с рамкой 40 px; опасная (красная рамка); без рамки 30/44 px (крестик строки); квадрат 44 px (корзина); на тёмном фоне; обязательный `aria-label`; выключена, ожидание | [ui-button.md](../requirements/components/ui-button.md) BTN-14…17, 19, 22, 28, 31, 32; полоса-корзина BTN-18, 20, 35 — вёрстка страницы |
 | Кружок загрузки | `fb-spinner` | Taiga `TuiLoader` или свой | размеры `sm` 18 / `md` 22 / `lg` 44 px; на светлом и на тёмном; при «уменьшить движение» не крутится | [ui-spinner.md](../requirements/components/ui-spinner.md) |
 | Заготовка | `fb-skeleton` | Taiga `tuiSkeleton` | строка, блок, круг; мерцание; при «уменьшить движение» без мерцания | [ui-spinner.md](../requirements/components/ui-spinner.md) |
 | Метка | `fb-badge` | Taiga `TuiBadge` | нейтральная, тёмная, розовая, хорошо, внимание, опасно; счётчик-пилюля (как на вкладке) | [view-tabs.md](../requirements/components/view-tabs.md), [admin-badge.md](../requirements/components/admin-badge.md), [sent-order-card.md](../requirements/components/sent-order-card.md) |

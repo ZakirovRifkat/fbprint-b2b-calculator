@@ -156,4 +156,19 @@
   --duration-flash:1.4s;
   --duration-spin:.8s;
   --duration-pulse:1.1s;
+  /* Добавлено в Angular-клиенте: размеры, которые на старом сайте были записаны числами в style.css
+     (requirements/components/ui-tokens.md, «Нарушения правила токенов»). */
+  --control-sm:30px;            /* маленькая кнопка-иконка (крестик строки) */
+  --count:22px;                 /* счётчик на вкладке */
+  --count-sm:18px;              /* счётчик на телефоне */
+  --dot:8px;                    /* точка статуса */
+  --dot-sm:6px;                 /* точка внутри метки */
+  --spinner-sm:var(--icon-sm);  /* кружок загрузки в кнопке, 18 px */
+  --spinner-md:22px;            /* кружок в превью */
+  --spinner-lg:44px;            /* кружок экрана загрузки */
+  --spinner-stroke-sm:2.5px;
+  --spinner-stroke-md:3px;
+  --spinner-stroke-lg:4px;
+  --pulse-scale:1.35;           /* насколько растёт пульсирующая точка */
+  --skeleton-dim:.45;           /* прозрачность заготовки в нижней точке мерцания */
 }

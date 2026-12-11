@@ -1,0 +1,66 @@
+// Требования: requirements/components/ui-spinner.md.
+// Вид — style.css: .skeleton-line, .article-preview, @keyframes skeleton.
+@use 'breakpoints' as bp;
+
+:host {
+  display: block;
+  flex: 0 0 auto;
+  max-width: 100%;
+  box-sizing: border-box;
+  background: var(--tint);
+}
+
+// Строка: 12 px обычная, 16 px крупная (.skeleton-line, .skeleton-line--short).
+:host(.fb-skeleton--line-sm) {
+  height: var(--space-3);
+}
+
+:host(.fb-skeleton--line-lg) {
+  height: var(--space-4);
+}
+
+:host(.fb-skeleton--circle) {
+  aspect-ratio: 1;
+}
+
+// Скругление
+:host(.fb-skeleton--radius-none) {
+  border-radius: 0;
+}
+
+:host(.fb-skeleton--radius-md) {
+  border-radius: var(--radius);
+}
+
+:host(.fb-skeleton--radius-pill) {
+  border-radius: var(--radius-pill);
+}
+
+:host(.fb-skeleton--radius-round) {
+  border-radius: var(--radius-round);
+}
+
+// Цвет
+:host(.fb-skeleton--paper-soft) {
+  background: var(--paper-soft);
+}
+
+// Мерцание (SPIN-09).
+:host(.fb-skeleton--pulse) {
+  animation: fb-skeleton-pulse var(--duration-pulse) var(--ease) infinite alternate;
+}
+
+// Прозрачность от 1 до 0,45 и обратно. Токена для 0,45 мерцания нет —
+// число как на сайте; совпадает с --disabled-opacity только по значению.
+@keyframes fb-skeleton-pulse {
+  to {
+    opacity: var(--skeleton-dim);
+  }
+}
+
+// SPIN-14: без мерцания.
+@include bp.reduced-motion {
+  :host(.fb-skeleton--pulse) {
+    animation: none;
+  }
+}

@@ -1,0 +1,108 @@
+// Пустое состояние. Вид — пустые блоки текущего сайта (style.css).
+
+:host {
+  display: grid;
+  gap: var(--space-2);
+  color: var(--muted);
+}
+
+:host(.fb-empty-state--align-start) {
+  justify-items: start;
+  text-align: left;
+}
+
+:host(.fb-empty-state--align-center) {
+  justify-items: center;
+  text-align: center;
+}
+
+// Просторно: «пока пусто» — большой отступ, «ничего не найдено» — строка в карточке.
+:host(.fb-empty-state--comfortable.fb-empty-state--empty) {
+  padding: var(--space-10) var(--pad-section);
+}
+
+:host(.fb-empty-state--comfortable.fb-empty-state--not-found) {
+  padding: var(--space-7) var(--space-6);
+}
+
+// Внутри панели: «пока пусто» — с рисунком и мелким текстом.
+:host(.fb-empty-state--compact.fb-empty-state--empty) {
+  gap: 0;
+  padding: var(--space-5) var(--space-3) var(--space-2);
+  font-size: var(--text-sm);
+}
+
+// Внутри таблицы: «ничего не найдено» с кнопкой сброса.
+:host(.fb-empty-state--compact.fb-empty-state--not-found) {
+  padding: var(--space-7) var(--space-4);
+}
+
+// Строка в выпадающем списке.
+:host(.fb-empty-state--inline) {
+  padding: var(--space-4);
+}
+
+:host(.fb-empty-state--framed) {
+  border: var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--white);
+}
+
+.fb-empty-state__image {
+  display: flex;
+}
+
+:host(.fb-empty-state--compact.fb-empty-state--empty) .fb-empty-state__image {
+  margin-bottom: var(--space-4);
+}
+
+.fb-empty-state__title {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  overflow-wrap: anywhere;
+}
+
+// Unbounded — только у просторного вида; на телефоне кегль тот же (EMPTY-16).
+:host(.fb-empty-state--comfortable) .fb-empty-state__title {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-display);
+  letter-spacing: var(--tracking-heading);
+  line-height: var(--leading-snug);
+}
+
+:host(.fb-empty-state--compact.fb-empty-state--empty) .fb-empty-state__title {
+  margin-bottom: var(--space-2);
+}
+
+.fb-empty-state__text {
+  // Решение UI-кита: строка не длиннее ~60 знаков.
+  max-width: 60ch;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+:host(.fb-empty-state--small) .fb-empty-state__text {
+  font-size: var(--text-sm);
+}
+
+.fb-empty-state__extra:empty {
+  display: none;
+}
+
+.fb-empty-state__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+// Кнопка под текстом просторного блока — на 24 px ниже текста, как на сайте.
+:host(.fb-empty-state--comfortable) .fb-empty-state__actions {
+  margin-top: var(--space-4);
+}
+
+:host(.fb-empty-state--align-center) .fb-empty-state__actions {
+  justify-content: center;
+}
