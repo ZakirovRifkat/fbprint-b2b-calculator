@@ -20,7 +20,7 @@ Content-Type: text/plain;charset=UTF-8
 ## Роли
 
 - `client` — заказчик: пароль заказчика (хеш на листе «Заказчики», см. «Заказчики») или общий `ACCESS_PASSWORD` — им пока входят за заказчика `LEGACY_CUSTOMER` (по умолчанию 1). Каталог, заявки и список заявок — только своего заказчика: его компании, его категории, артикулы его компаний, заявки его компаний. Заявка с позицией чужой компании — `INVALID_ORDER`.
-- `admin` — пароль `ADMIN_PASSWORD`. Видит всё. Плюс папки макетов в списке заявок, `deleteOrder`, `rebuildLayouts`, `articleLayouts`, `layoutPreviews`, `saveArticle`, `deleteArticle`, `uploadLayout`, `setOrderStatus`, `sendCustomerEmail`, `categoryRows`, `saveCategory`, `deleteCategory`, `techData`, `markPrinted`, `customers`, `saveCustomer`, `setCustomerPassword` и `saveCompany`.
+- `admin` — пароль `ADMIN_PASSWORD`. Видит всё. Плюс папки макетов в списке заявок, `deleteOrder`, `rebuildLayouts`, `articleLayouts`, `layoutPreviews`, `saveArticle`, `deleteArticle`, `setOrderStatus`, `sendCustomerEmail`, `categoryRows`, `saveCategory`, `deleteCategory`, `techData`, `markPrinted`, `customers`, `saveCustomer`, `setCustomerPassword` и `saveCompany`.
 - `ADMIN_PASSWORD`, равный `ACCESS_PASSWORD`, админом не делает: с ним входят как клиент. Не задан `ADMIN_PASSWORD` — администратора нет.
 - Ответы `catalog` и `orders` несут `"role": "client" | "admin"`. Сайт роль не хранит, хранит только пароль; скрипт определяет роль по паролю заново на каждом запросе.
 - Действие администратора с паролем клиента получает `ADMIN_REQUIRED`. Это не выход: сайт переключается в роль клиента и не спрашивает пароль снова.
@@ -167,7 +167,7 @@ Apps Script не умеет менять HTTP-статус, поэтому ош�
 | `ACCESS_NOT_CONFIGURED` | в свойствах скрипта не задан ни `ACCESS_PASSWORD`, ни `ADMIN_PASSWORD` |
 | `ADMIN_REQUIRED` | действие администратора с паролем клиента: «Это действие доступно только администратору» |
 | `INVALID_REQUEST` | тело запроса не JSON |
-| `UNKNOWN_ACTION` | `action` не равен `catalog`, `order`, `orders`, `orderLines`, `deleteOrder`, `rebuildLayouts`, `articleLayouts`, `layoutPreviews`, `saveArticle`, `deleteArticle`, `uploadLayout`, `setOrderStatus`, `sendCustomerEmail`, `categoryRows`, `saveCategory`, `deleteCategory`, `techData` или `markPrinted` |
+| `UNKNOWN_ACTION` | `action` не равен `catalog`, `order`, `orders`, `orderLines`, `deleteOrder`, `rebuildLayouts`, `articleLayouts`, `layoutPreviews`, `saveArticle`, `deleteArticle`, `setOrderStatus`, `sendCustomerEmail`, `categoryRows`, `saveCategory`, `deleteCategory`, `techData` или `markPrinted` |
 | `TECH_READ_FAILED` | `techData`: нет листа «Формы», «Машины», «Категории» или листа артикулов, или на листе нет обязательного столбца — названо в сообщении |
 | `CATALOG_READ_FAILED` | лист не найден, нет доступа или другая ошибка чтения |
 | `INVALID_ORDER_NUMBER` | `deleteOrder`, `rebuildLayouts`: номер не начинается с `FB-` и цифр |
@@ -183,8 +183,6 @@ Apps Script не умеет менять HTTP-статус, поэтому ош�
 | `CATEGORY_CHANGED` | `saveCategory`, `deleteCategory`: в строке уже другая категория или её нет |
 | `CATEGORY_IN_USE` | `deleteCategory`: в категории есть артикулы — они названы в сообщении |
 | `CATEGORIES_READ_FAILED`, `CATEGORY_SAVE_FAILED`, `CATEGORY_DELETE_FAILED` | не удалось прочитать или записать лист «Категории» |
-| `LAYOUT_UPLOAD_INVALID` | `uploadLayout`: не JPG/PNG/PDF, пустой файл или больше 20 МБ |
-| `LAYOUT_UPLOAD_FAILED` | `uploadLayout`: Яндекс Диск не принял файл |
 | `ORDER_STATUS_FAILED` | `setOrderStatus`: не удалось записать статус |
 | `EMAIL_INVALID` | `sendCustomerEmail`: нет номеров или больше 20, неверный номер, нет даты отгрузки или обращения, таблица заявки не приложилась, у заявки нет папки макетов |
 | `EMAIL_SEND_FAILED` | `sendCustomerEmail`: лимит писем на сегодня исчерпан, почта не приняла письмо или лист не прочитался |
@@ -402,19 +400,7 @@ Content-Type: text/plain;charset=UTF-8
 
 ## Загрузка макета
 
-Только администратор.
-
-```json
-{ "action": "uploadLayout", "password": "…", "company": "ГФ", "row": 145, "sku": "19747",
-  "fileName": "макет.jpg", "type": "image/jpeg", "data": "<base64>" }
-```
-
-- Типы: `image/jpeg`, `image/png`, `application/pdf`; до 20 МБ. Строка `row` должна содержать `sku`, иначе `ARTICLE_CHANGED`.
-- Имя файла — по правилу: `<ГФ|СВ>_<артикул>_<версия>_<размер>.<расширение>`, размер из колонки D без пробелов («80 х 120» → `80x120`). Версия — на один больше старшей версии файлов этого артикула с префиксом компании на Диске (третья часть имени, если это номер до двух цифр; без номера — 1); файлов нет — 1. Имя занято — номер растёт дальше.
-- Столбец «Версия» (по заголовку в строке 2) у всех строк этого артикула этой компании получает новую версию.
-- Файл кладётся в `LAYOUTS_ROOT`. Имя пишется в колонку «Макет» у всех строк этого артикула этой компании на листе «Артикулы»; тот же номер у других компаний не меняется. Прежний файл из «Макета» уходит в корзину Диска; другие файлы с тем же номером не трогаются.
-- `saveArticle` колонку «Макет» не пишет: у новой строки она пустая, у правленой остаётся как была, поле `layout` запроса игнорируется. Сайт после сохранения сам вызывает `uploadLayout`, если в окне выбран файл.
-- Прежние файлы артикула не удаляются: старая версия остаётся на Диске, `trashed` всегда пустой. Новая версия дописывается строкой на лист «Макеты».
+Действие `uploadLayout` убрано 11.12.2026: макет загружают только в разделе «Макеты» (`layoutUploadStart` и `layoutUploadFinish`, ниже). `saveArticle` колонку «Макет» не пишет: у новой строки она пустая, у правленой остаётся как была, поле `layout` запроса игнорируется.
 
 ### Макеты
 
@@ -422,11 +408,11 @@ Content-Type: text/plain;charset=UTF-8
 
 - `{ "action": "layouts", "password": "…" }` (админ) → `{ ok, role, companies: [{ id, name, customer }], layouts: [{ company, sku, name, size, current, inArticles, versions: [{ version, file, path, missing, source, sourcePath, by, date }] }] }`. Макет — компания + артикул (или название); версии новые сверху. `current` — имя файла из «Макета» артикула; `missing` — файла нет в папке макетов. Ошибки: `ADMIN_REQUIRED`, `LAYOUTS_NOT_CONFIGURED`, `LAYOUTS_READ_FAILED`.
 - `{ "action": "layoutDownload", "password": "…", "path": "disk:/…" }` (админ) → `{ ok, href }` — временная ссылка Яндекса на скачивание. Путь только внутри папки макетов. Ошибки: `ADMIN_REQUIRED`, `LAYOUTS_NOT_CONFIGURED`, `LAYOUT_DOWNLOAD_FAILED` («Этого файла нет в папке макетов», «Файла уже нет на Яндекс Диске»).
-- Успех: `{ "ok": true, "name": "ГФ_19747_2_80x120.jpg", "path": "disk:/…", "trashed": ["ГФ_19747_1_80x120.jpg"] }`.
+- `{ "action": "layoutImage", "password": "…", "path": "disk:/…/ГФ_10165_3_80x120.jpg" }` → `{ ok, name, type: "image/jpeg", data }` — сам JPEG из папки макетов в base64: сайт открывает его в новой вкладке в полном качестве. Ссылка на скачивание для этого не годится: Яндекс отдаёт файл вложением, исправленная ссылка — 403. Только JPEG внутри папки макетов, до 30 МБ. Ошибки: `LAYOUT_DOWNLOAD_FAILED` («Этого файла нет в папке макетов», «Открыть крупно можно только картинку JPEG», «Файла уже нет на Яндекс Диске», «Файл больше 30 МБ: откройте его кнопкой скачивания»).
 
 Загрузка с раздела «Макеты» идёт в три шага: файлы (спуск бывает по сотне мегабайт) браузер кладёт прямо на Диск. Макет в запросах — `company` (префикс) и `sku`.
 
-- `{ "action": "layoutUploadStart", "password": "…", "company": "ГФ", "sku": "10165", "size": "80х120", "layoutFile": "новый.jpg", "pdfFile": "печать.pdf", "sourceFile": "финал.ai" }` (админ) → `{ ok, version, size, file, pdf, source, uploads: [{ kind: "layout" | "pdf" | "source", path, href }] }`. Все файлы — в папке макета `LAYOUTS_ROOT/{префикс}/{префикс}_{артикул}/`; `layoutFile` — только JPEG, `pdfFile` — `.pdf`. Без `layoutFile` PDF и спуск добавляются к последней версии; файл с таким именем уже есть — `LAYOUT_INVALID` «У версии N уже есть …». `version` (необязательно, «Добавить макет») — номер новой версии; занятый — `LAYOUT_INVALID` «Версия N у этого макета уже есть». С `layoutFile` артикул должен быть на «Артикулах» этой компании, иначе `LAYOUT_INVALID` «Артикула … нет на листе «Артикулы»…». С `layoutFile` — новая версия: номер = старшая версия макета по листу и по файлам папки + 1, имя `ГФ_10165_{версия}_80x120.jpg`. Только `sourceFile` — спуск к последней версии, имя по её файлу. Спуски лежат в подпапке «Спуски» папки макетов. `href` — адрес Яндекса для `PUT` файла, файл с таким именем не перезаписывается. Ошибки: `ADMIN_REQUIRED`, `LAYOUTS_NOT_CONFIGURED`, `LAYOUT_INVALID` (компания, тип файла, нет версии для спуска), `LAYOUT_UPLOAD_FAILED`.
+- `{ "action": "layoutUploadStart", "password": "…", "company": "ГФ", "sku": "10165", "size": "80х120", "layoutFile": "новый.jpg", "pdfFile": "печать.pdf", "sourceFile": "финал.ai" }` (админ) → `{ ok, version, size, file, pdf, source, uploads: [{ kind: "layout" | "pdf" | "source", path, href }] }`. Все файлы — в папке макета `LAYOUTS_ROOT/{префикс}/{префикс}_{артикул}/`; `layoutFile` — только JPEG, `pdfFile` — `.pdf`. Без `layoutFile` PDF и спуск добавляются к последней версии; файл с таким именем уже есть — `LAYOUT_INVALID` «У версии N уже есть …». Номер версии всегда ставит скрипт, поле `version` в запросе не учитывается. С `layoutFile` артикул должен быть на «Артикулах» этой компании, иначе `LAYOUT_INVALID` «Артикула … нет на листе «Артикулы»…». С `layoutFile` — новая версия: номер = старшая версия макета по листу и по файлам папки + 1, имя `ГФ_10165_{версия}_80x120.jpg`. Только `sourceFile` — спуск к последней версии, имя по её файлу. Спуски лежат в подпапке «Спуски» папки макетов. `href` — адрес Яндекса для `PUT` файла, файл с таким именем не перезаписывается. Ошибки: `ADMIN_REQUIRED`, `LAYOUTS_NOT_CONFIGURED`, `LAYOUT_INVALID` (компания, тип файла, нет версии для спуска), `LAYOUT_UPLOAD_FAILED`.
 - `{ "action": "layoutUploadFinish", "password": "…", "company", "sku", "size", "version", "file", "pdf", "source" }` (админ) — после `PUT`. Скрипт проверяет, что файлы есть на Диске. `file` — строка версии на «Макеты» («Загрузил» — «админ», дата); у макета с артикулом версия всегда встаёт в «Макет» и «Версию» артикула. Без `file` — PDF и спуск пишутся в последнюю версию. После новой версии прежние файлы папки макета переезжают в её «Архив», а прежние строки этого макета на «Макетах» удаляются: на листе по строке на макет. → `{ ok, version, file, pdf, source, archived: [имена] }`. Ошибки: `LAYOUT_UPLOAD_FAILED` («Файл … не дошёл до Яндекс Диска»), `LAYOUT_CHANGED`, `LAYOUT_INVALID`.
 - `{ "action": "deleteLayoutVersion", "password": "…", "company", "sku", "version": 5 }` (админ) → `{ ok, version, trashed: ["…jpg", "…pdf", "…ai"], current }`. Только последняя версия: JPEG, PDF и спуск — в корзину Диска, строка — с листа. Предыдущая версия берётся из «Архива» папки макета по номеру в именах файлов: её файлы возвращаются в папку, на «Макетах» — её строка, у артикула — она (`current`); в «Архиве» её нет — «Макет» и «Версия» пустые. Ошибки: `LAYOUT_CHANGED` (версия не последняя), `LAYOUT_DELETE_FAILED`.
 
@@ -436,7 +422,7 @@ Content-Type: text/plain;charset=UTF-8
 
 Ответы `catalog` и `orders` несут `role` (`admin` — все компании, `client` — свои), `roleName` и `permissions` (коды). Старый сайт смотрит только на `role`.
 
-Каждое действие требует разрешения, иначе `ADMIN_REQUIRED` «Нет доступа к этому действию»: `order` — `calc`; `orders`, `orderLines` — `orders`; `setOrderStatus` — `orderStatus`; `deleteOrder` — `orderDelete`; `rebuildLayouts` — `orderLayouts`; `techData`, `markPrinted` — `techTable`; `sendCustomerEmail` — `customerEmail`; `articleLayouts` — `articles`; `layoutPreviews` — `articles` или `layouts`; `saveArticle`, `uploadLayout` — `articleEdit`; `deleteArticle` — `articleDelete`; `categoryRows` — `categories`; `saveCategory` — `categoryEdit`; `deleteCategory` — `categoryDelete`; `customers` — `customers`; `saveCustomer`, `saveCompany` — `customerEdit`; `setCustomerPassword` — `customerPasswords`; `layouts` — `layouts`; `layoutDownload` — `layoutDownload`; `layoutUploadStart`, `layoutUploadFinish` — `layoutUpload`; `deleteLayoutVersion` — `layoutDelete`; `access`, `saveAccess`, `saveUser`, `deleteUser` — `access`. `catalog` — без проверки; роли без `calc` компаний не видят.
+Каждое действие требует разрешения, иначе `ADMIN_REQUIRED` «Нет доступа к этому действию»: `order` — `calc`; `orders`, `orderLines` — `orders`; `setOrderStatus` — `orderStatus`; `deleteOrder` — `orderDelete`; `rebuildLayouts` — `orderLayouts`; `techData`, `markPrinted` — `techTable`; `sendCustomerEmail` — `customerEmail`; `articleLayouts` — `articles`; `layoutPreviews` — `articles` или `layouts`; `saveArticle` — `articleEdit`; `deleteArticle` — `articleDelete`; `categoryRows` — `categories`; `saveCategory` — `categoryEdit`; `deleteCategory` — `categoryDelete`; `customers` — `customers`; `saveCustomer`, `saveCompany` — `customerEdit`; `setCustomerPassword` — `customerPasswords`; `layouts` — `layouts`; `layoutDownload`, `layoutImage` — `layoutDownload`; `layoutUploadStart`, `layoutUploadFinish` — `layoutUpload`; `deleteLayoutVersion` — `layoutDelete`; `access`, `saveAccess`, `saveUser`, `deleteUser` — `access`. `catalog` — без проверки; роли без `calc` компаний не видят.
 
 - `{ "action": "access", "password": "…" }` → `{ ok, permissions: [{ key, group, title }], roles: [{ name, fixed, users }], grants: { роль: [коды] }, users: [{ id, name, role, hasPassword }] }` — пользователи = системные заказчики.
 - `{ "action": "saveAccess", "password": "…", "roles": [{ "name": "Дизайнер", "permissions": ["layouts"] }] }` — все роли по порядку; лист «Доступы» переписывается. «Админ» и «Заказчик» обязательны, у «Админа» всегда `access`; роль с пользователями убрать нельзя. Ответ — как у `access`. Ошибки: `ACCESS_INVALID`, `ACCESS_SAVE_FAILED`.

@@ -290,6 +290,13 @@ export function makeDisk() {
       nodes.set(path, { type: 'file' });
       return resp(201);
     },
+    // Сам файл по ссылке на скачивание: байты — путь файла. Токен не нужен — ссылка уже подписана.
+    fileReply(url) {
+      const path = decodeURIComponent(new URL(url).pathname.replace(/^\/disk\//, ''));
+      if (!nodes.has(path)) return resp(404, 'Not found');
+      const bytes = [...Buffer.from(path, 'utf8')];
+      return Object.assign(resp(200, ''), { getBlob: () => ({ getBytes: () => bytes, getContentType: () => 'image/jpeg' }) });
+    },
     // Картинка превью: байты — путь файла, чтобы в тесте было видно, чьё это превью.
     previewReply(url, options = {}) {
       const path = decodeURIComponent(new URL(url).pathname.replace(/^\/preview\//, ''));
@@ -486,6 +493,7 @@ export function loadCodeGs(options = {}) {
     if (url.startsWith('https://api.telegram.org/')) return telegramHandle(url, opts);
     if (url.startsWith('https://cloud-api.yandex.net/')) return disk.handle(url, opts);
     if (url.startsWith(`${PREVIEW_HOST}/preview/`)) return disk.previewReply(url, opts);
+    if (url.startsWith(`${PREVIEW_HOST}/disk/`)) return disk.fileReply(url);
     if (url.startsWith(`${UPLOAD_HOST}/upload/`)) return disk.uploadReply(url, opts);
     throw new Error(`no network in tests: ${url}`);
   };

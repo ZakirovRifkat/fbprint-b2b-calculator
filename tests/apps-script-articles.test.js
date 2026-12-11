@@ -259,80 +259,14 @@ test('deleteArticle: удаляет строку, только если в не�
 // ───── Загрузка макета и статус заявки ─────
 
 const JPG = Buffer.from('fake jpg bytes').toString('base64');
-const upload = (h, over = {}) => h.call({ action: 'uploadLayout', password: ADMIN, company: 'ГФ', row: 3, sku: '10165', fileName: 'макет.jpg', type: 'image/jpeg', data: JPG, ...over });
 
-test('layoutSizePart и layoutFileName: имя по правилу, занятое — со следующей версией', () => {
+test('layoutSizePart и layoutFileVersion: часть имени с размером и номер версии из имени', () => {
   const h = loadCodeGs();
   assert.equal(h.ctx.layoutSizePart('80 х 120'), '80x120');
   assert.equal(h.ctx.layoutSizePart('40,5 × 95,6'), '40,5x95,6');
   assert.equal(h.ctx.layoutSizePart(' D80 '), 'D80');
   assert.equal(h.ctx.layoutSizePart('60_70/1'), '60701');
-  // Всегда с версией: первый макет — 1, дальше — старшая версия артикула + 1; файл без номера — версия 1.
-  assert.equal(h.ctx.layoutFileName('ГФ', '19747', '80 х 120', 'jpg', []), 'ГФ_19747_1_80x120.jpg');
-  assert.equal(h.ctx.layoutFileName('ГФ', '10338', 'D80', 'jpg', ['ГФ_10338_D80.jpg']), 'ГФ_10338_2_D80.jpg');
-  // Версия считается по файлам своей компании: у СВ 15053 своя нумерация.
-  assert.equal(h.ctx.layoutFileName('СВ', '15053', 'D35', 'jpg', ['ГФ_15053_3_D35.jpg']), 'СВ_15053_1_D35.jpg');
   assert.equal(h.ctx.layoutFileVersion('ГФ_10165_12_80x120.jpg'), 12);
-  assert.equal(h.ctx.layoutFileName('СВ', '19392', '', 'png', []), 'СВ_19392_1.png');
-  assert.equal(h.ctx.layoutFileName('ГФ', '10165', '80 х 120', 'jpg', ['гф_10165_80x120.JPG', 'ГФ_10165_2_80x120.jpg']), 'ГФ_10165_3_80x120.jpg');
-  assert.equal(h.ctx.layoutFileName('ГФ', '10165', '80 х 120', 'jpg', ['ГФ_10165_3_80x120.jpg', 'ГФ_10350_7.jpg']), 'ГФ_10165_4_80x120.jpg');
-});
-
-test('uploadLayout: только администратору; тип, размер и строка проверяются до Диска', () => {
-  const h = loadCodeGs({ layouts: LAYOUTS });
-  assert.equal(upload(h, { password: CLIENT }).error.code, 'ADMIN_REQUIRED');
-  assert.equal(upload(h, { type: 'image/gif' }).error.code, 'LAYOUT_UPLOAD_INVALID');
-  // Картинка макета — только JPEG: PNG и PDF не принимаются (решение от 10.12.2026).
-  assert.equal(upload(h, { type: 'image/png' }).error.code, 'LAYOUT_UPLOAD_INVALID');
-  assert.equal(upload(h, { type: 'application/pdf' }).error.code, 'LAYOUT_UPLOAD_INVALID');
-  assert.equal(upload(h, { data: '' }).error.code, 'LAYOUT_UPLOAD_INVALID');
-  assert.equal(upload(h, { sku: '10167' }).error.code, 'ARTICLE_CHANGED');
-  assert.deepEqual(h.disk.uploads, []);
-  const noToken = loadCodeGs({ props: { YANDEX_DISK_TOKEN: null } });
-  assert.equal(upload(noToken).error.code, 'LAYOUTS_NOT_CONFIGURED');
-});
-
-test('uploadLayout: новый файл без токена в PUT, имя в «Макет» у всех строк артикула, старый остаётся, строка на «Макеты»', () => {
-  const h = loadCodeGs({ layouts: LAYOUTS, sheetOptions: { layoutColumn: true } });
-  h.sheets[GF].data[2][3] = '80 х 120';
-  const reply = upload(h);
-  assert.equal(reply.ok, true);
-  assert.equal(reply.name, 'ГФ_10165_4_80x120.jpg');
-  // Новая версия — в папке макета: Макеты/ГФ/ГФ_10165/.
-  assert.deepEqual(h.disk.uploads.map(u => [u.path, u.auth]), [[`${DISK_ROOT}/ГФ/ГФ_10165/ГФ_10165_4_80x120.jpg`, '']]);
-  assert.ok(h.disk.uploads[0].bytes > 0);
-  assert.equal(sheetRow(h, GF, 3)[7], 'ГФ_10165_4_80x120.jpg');
-  // Версии не удаляются: старый файл на месте, в корзину ничего не ушло.
-  assert.deepEqual(plain(reply.trashed), []);
-  assert.deepEqual(h.disk.trash, []);
-  assert.deepEqual(h.disk.filesUnder(DISK_ROOT).filter(n => n.includes('10165')).sort(), ['ГФ_10165_3_80x120.jpg', 'ГФ_10165_4_80x120.jpg']);
-  // Новая версия записана на лист «Макеты».
-  const layouts = h.sheets['Макеты'].data;
-  assert.deepEqual(plain(layouts[0]), ['Компания', 'Артикул', 'Размер', 'Версия', 'Файл', 'Спуск', 'Загрузил', 'Дата', 'PDF', 'Напечатан', 'Дата печати']);
-  assert.deepEqual(plain(layouts[1].slice(0, 7)), ['ГФ', '10165', '80 х 120', '4', 'ГФ_10165_4_80x120.jpg', '', 'админ']);
-});
-
-test('uploadLayout: один номер у двух компаний — меняется только строка и файл своей компании', () => {
-  const h = loadCodeGs({ layouts: [...LAYOUTS, 'СВ_15053_D35.jpg'], sheetOptions: { layoutColumn: true } });
-  const rows = h.sheets[GF].data.map((r, i) => [r[1], r[2], i + 1]).filter(([, sku]) => sku === '15053');
-  const gfRow = rows.find(([prefix]) => prefix === 'ГФ')[2];
-  const svRow = rows.find(([prefix]) => prefix === 'СВ')[2];
-  const svBefore = h.sheets[GF].data[svRow - 1][7] ?? '';
-  const reply = upload(h, { row: gfRow, sku: '15053' });
-  assert.equal(reply.name, 'ГФ_15053_2.jpg');
-  assert.equal(h.sheets[GF].data[gfRow - 1][7], 'ГФ_15053_2.jpg');
-  assert.equal(h.sheets[GF].data[svRow - 1][7] ?? '', svBefore, 'строка СВ 15053 не тронута');
-  assert.deepEqual(plain(reply.trashed), [], 'ни один файл не в корзине');
-  assert.ok(h.disk.filesIn(DISK_ROOT).includes('СВ_15053_D35.jpg'));
-});
-
-test('uploadLayout: старые файлы не трогаются — ни из «Макета», ни с тем же номером', () => {
-  const h = loadCodeGs({ layouts: LAYOUTS, sheetOptions: { layoutColumn: true, gfLayouts: { 10350: 'ГФ_10350_1.jpg' } } });
-  const row = h.sheets[GF].data.findIndex(r => r[2] === '10350') + 1;
-  const reply = upload(h, { row, sku: '10350' });
-  assert.deepEqual(plain(reply.trashed), []);
-  assert.deepEqual(h.disk.filesUnder(DISK_ROOT).filter(n => n.includes('10350')).sort(), ['ГФ_10350_1.jpg', 'ГФ_10350_2.jpg', reply.name].sort());
-  assert.equal(h.sheets[GF].data[row - 1][7], reply.name);
 });
 
 test('saveArticle: правка не трогает «Макет», даже если форма прислала другое имя', () => {
@@ -489,9 +423,6 @@ test('столбец «Версия»: articleLayouts пишет версию н
   // Файл без номера — версия 1; файла нет — пусто.
   assert.equal(at('10338'), 1);
   assert.equal(at('13470') ?? '', '');
-  h.sheets[GF].data[2][3] = '80 х 120';
-  assert.equal(h.call({ action: 'uploadLayout', password: ADMIN, company: 'ГФ', row: 3, sku: '10165', fileName: 'макет.jpg', type: 'image/jpeg', data: JPG }).name, 'ГФ_10165_4_80x120.jpg');
-  assert.equal(h.sheets[GF].data[2][8], 4);
 });
 
 test('layouts: макеты с листа «Макеты» — версии новые сверху, текущая из «Макета» артикула; только админу', () => {
@@ -511,6 +442,18 @@ test('layouts: макеты с листа «Макеты» — версии но
   assert.equal(article.versions[0].path, path('ГФ_10165_4_80x120.jpg'));
   // Файла нет на Диске — missing.
   assert.deepEqual([named.sku, named.versions[0].missing], ['10338', true]);
+});
+
+test('layoutImage: сам JPEG из папки макетов в base64; не картинка и чужой путь — ошибка', () => {
+  const h = loadCodeGs({ layouts: LAYOUTS });
+  assert.equal(h.call({ action: 'layoutImage', password: CLIENT, path: path('ГФ_10165_3_80x120.jpg') }).error.code, 'ADMIN_REQUIRED');
+  const ok = plain(h.call({ action: 'layoutImage', password: ADMIN, path: path('ГФ_10165_3_80x120.jpg') }));
+  assert.equal(ok.name, 'ГФ_10165_3_80x120.jpg');
+  assert.equal(ok.type, 'image/jpeg');
+  assert.equal(Buffer.from(ok.data, 'base64').toString('utf8'), path('ГФ_10165_3_80x120.jpg'));
+  assert.match(plain(h.call({ action: 'layoutImage', password: ADMIN, path: 'disk:/Личное/паспорт.jpg' })).error.message, /нет в папке макетов/);
+  assert.match(plain(h.call({ action: 'layoutImage', password: ADMIN, path: path('ГФ_10165_3_80x120.pdf') })).error.message, /только картинку JPEG/);
+  assert.match(plain(h.call({ action: 'layoutImage', password: ADMIN, path: path('ГФ_нет.jpg') })).error.message, /уже нет/);
 });
 
 test('layoutDownload: ссылка Яндекса только на файл из папки макетов', () => {
@@ -615,14 +558,13 @@ test('новая версия: прежние файлы макета уходя
   assert.deepEqual(h.disk.filesIn(folder).sort(), ['ГФ_10165_3_80x120.ai', 'ГФ_10165_3_80x120.jpg']);
 });
 
-test('layoutUploadStart: версию можно задать; занятая — ошибка, файл не перезаписывается', () => {
+test('layoutUploadStart: номер версии ставит скрипт, присланный номер не учитывается', () => {
   const h = loadCodeGs({ layouts: LAYOUTS });
   seedLayouts(h);
   const admin = body => plain(h.call({ password: ADMIN, ...body }));
-  assert.match(admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', version: 3, layoutFile: 'a.jpg' }).error.message, /Версия 3 у этого макета уже есть/);
-  assert.match(admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', version: 0, layoutFile: 'a.jpg' }).error.message, /целое число/);
-  const custom = admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', version: 7, layoutFile: 'a.jpg' });
-  assert.equal(custom.file, 'ГФ_10165_7_80x120.jpg');
+  // Старшая версия ГФ 10165 — 3 (строки «Макетов» и файлы на Диске): новая — 4, даже если прислали 1 или 7.
+  assert.equal(admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', version: 1, layoutFile: 'a.jpg' }).file, 'ГФ_10165_4_80x120.jpg');
+  assert.equal(admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', version: 7, layoutFile: 'a.jpg' }).file, 'ГФ_10165_4_80x120.jpg');
   // Артикула нет на «Артикулах» — новый макет не создаётся.
   assert.match(admin({ action: 'layoutUploadStart', company: 'СВ', sku: '99999', size: '50x70', version: 1, layoutFile: 'b.jpg' }).error.message, /Артикула СВ 99999 нет на листе «Артикулы»/);
 });

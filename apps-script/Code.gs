@@ -9,7 +9,7 @@
  * POST {action: 'sendCustomerEmail', password, numbers, shipDate, greeting, files} — письмо заказчику с таблицами заявок и ссылками на макеты (только администратор).
  * POST {action: 'techData', password} — листы «Формы» и «Машины», категории и артикулы для техтаблицы (только администратор).
  * Без верного пароля не отдаёт ничего. Расчёт — в js/pricing.js.
- * Колонку H «Макет» на листе «Артикулы» пишет только uploadLayout: имя файла, который сам положил на Диск.
+ * Колонку H «Макет» на листе «Артикулы» пишет загрузка в разделе «Макеты» (layoutUploadFinish): актуальная версия.
  * Заказчики, компании и артикулы — на листах «Заказчики», «Компании», «Артикулы» (раздел «Заказчики, компании»).
  *
  * После отправки заявки фоновый запуск по триггеру собирает на Яндекс Диске папку с макетами
@@ -320,9 +320,9 @@ function doPost(e) {
   if (order.action === 'layoutPreviews') return json(layoutPreviewsReply(order, role));
   if (order.action === 'saveArticle') return json(saveArticleReply(order, role));
   if (order.action === 'deleteArticle') return json(deleteArticleReply(order, role));
-  if (order.action === 'uploadLayout') return json(uploadLayoutReply(order, role));
   if (order.action === 'layouts') return json(layoutsReply(role));
   if (order.action === 'layoutDownload') return json(layoutDownloadReply(order, role));
+  if (order.action === 'layoutImage') return json(layoutImageReply(order, role));
   if (order.action === 'layoutUploadStart') return json(layoutUploadStartReply(order, role));
   if (order.action === 'layoutUploadFinish') return json(layoutUploadFinishReply(order, role));
   if (order.action === 'deleteLayoutVersion') return json(deleteLayoutVersionReply(order, role));
@@ -3372,7 +3372,6 @@ function techDataReply(role) {
 // у всех строк с этим артикулом на обоих листах: один артикул — один макет. Прежние файлы этого артикула
 // уходят в корзину Яндекс Диска (их можно восстановить оттуда), чтобы на Диске остался один актуальный.
 
-const LAYOUT_UPLOAD_MAX_BYTES = 20 * 1024 * 1024;
 // Картинка макета — только JPEG: её кладут в заявки и показывают на сайте (решение от 10.12.2026).
 const LAYOUT_UPLOAD_TYPES = { 'image/jpeg': 'jpg' };
 
@@ -3391,47 +3390,10 @@ function layoutFileVersion(fileName) {
   return /^\d{1,2}$/.test(part.trim()) ? Number(part) : 1;
 }
 
-// Имя нового макета — всегда со следующей версией: «ГФ_19747_1_80x120.jpg» у первого, дальше на один больше
-// самой старшей версии файлов этого артикула («ГФ_10165_3_…» → «ГФ_10165_4_…»; файл без номера — версия 1).
-// Имя занято — номер растёт дальше.
-function layoutFileName(prefix, sku, size, ext, takenNames) {
-  const sizePart = layoutSizePart(size);
-  const names = takenNames || [];
-  const taken = new Set(names.map(layoutKey));
-  const own = names.filter(name => {
-    const parsed = parseLayoutName(name);
-    return parsed && layoutKey(parsed.sku) === layoutKey(sku) && layoutKey(parsed.prefix) === layoutKey(prefix);
-  });
-  const build = version => [prefix, sku, String(version)].concat(sizePart ? [sizePart] : []).join('_') + `.${ext}`;
-  let version = own.length ? Math.max(...own.map(layoutFileVersion)) + 1 : 1;
-  let name = build(version);
-  while (taken.has(layoutKey(name))) {
-    version += 1;
-    name = build(version);
-  }
-  return name;
-}
-
 // Адрес загрузки Диска: токен туда не отправляется, но чужой адрес мы и файл не отдаём.
 // Яндекс отдаёт его с портом: «https://uploader1d.dst.yandex.net:443/upload-target/…».
 function isDiskUploadUrl(url) {
   return /^https:\/\/([a-z0-9-]+\.)*(yandex\.ru|yandex\.net)(:443)?\//.test(String(url || ''));
-}
-
-// Кладёт байты в path: запрос адреса загрузки, затем PUT на него. Ошибка — DiskError.
-function uploadDiskFile(path, bytes, type) {
-  const link = diskRequest('get', '/resources/upload', { path, overwrite: 'false' });
-  if (link.code >= 300) diskFail(link, 'Адрес загрузки');
-  const href = String(link.body.href || '');
-  if (!isDiskUploadUrl(href)) throw DiskError('fatal', 'Яндекс Диск вернул неожиданный адрес загрузки');
-  let response;
-  try {
-    response = UrlFetchApp.fetch(href, { method: 'put', payload: Utilities.newBlob(bytes, type), muteHttpExceptions: true });
-  } catch (error) {
-    throw DiskError('retry', `Яндекс Диск недоступен: ${error.message}`);
-  }
-  const code = response.getResponseCode();
-  if (code !== 201 && code !== 202) throw DiskError(diskErrorKind(code) || 'fatal', `Загрузка файла: Яндекс Диск ответил ${code}`);
 }
 
 // Строки артикула sku компании с префиксом prefix на листе «Артикулы»: [{ sheet, row }].
@@ -3446,74 +3408,9 @@ function articleRowsWithSku(sku, prefix) {
   return found;
 }
 
-// uploadLayout: { company, row, sku, fileName, type, data (base64) }.
-function uploadLayoutReply(request, role) {
-  if (role !== 'admin') return { error: ADMIN_REQUIRED };
-  const config = layoutsConfig();
-  if (!config.token) return { error: LAYOUTS_NOT_CONFIGURED };
-  const target = articleSheetOf(request.company);
-  if (target.error) return { error: target.error };
-  const { company, sheet } = target;
-  const row = Number(request.row);
-  const sku = field(request.sku, ARTICLE_LIMITS.sku);
-  const type = field(request.type, 60).toLowerCase();
-  const ext = LAYOUT_UPLOAD_TYPES[type];
-  if (!ext) return articleError('LAYOUT_UPLOAD_INVALID', 'Макет должен быть картинкой JPEG');
-  let bytes;
-  try {
-    bytes = Utilities.base64Decode(String(request.data || ''));
-  } catch (error) {
-    return articleError('LAYOUT_UPLOAD_INVALID', 'Файл не прочитался. Выберите его ещё раз');
-  }
-  if (!bytes.length) return articleError('LAYOUT_UPLOAD_INVALID', 'Файл пустой');
-  if (bytes.length > LAYOUT_UPLOAD_MAX_BYTES) return articleError('LAYOUT_UPLOAD_INVALID', 'Файл больше 20 МБ');
-  if (!sku || !articleRowMatches(sheet, row, sku, company.prefix)) return { error: ARTICLE_CHANGED };
-
-  try {
-    const files = listLayoutFiles(config.root, config.ordersRoot);
-    const size = sheet.getRange(row, 4).getValue();
-    const name = layoutFileName(company.layoutPrefix, sku, size, ext, files.map(file => file.name));
-    const folder = layoutFolder(config.root, company.prefix, sku);
-    ensureDiskFolder(folder);
-    const path = `${folder}/${name}`;
-    uploadDiskFile(path, bytes, type);
-    // Прежние версии — в «Архив» папки макета: в папке остаётся только новая.
-    const archived = archiveOlderVersions(folder, fileStem(name));
-
-    // Колонка «Макет» у строк этого артикула этой компании. Старый файл остаётся на Диске: версии не удаляются.
-    const lock = LockService.getScriptLock();
-    lock.waitLock(30000);
-    try {
-      articleRowsWithSku(sku, company.layoutPrefix).forEach(place => {
-        const cell = place.sheet.getRange(place.row, LAYOUT_COLUMN);
-        cell.setValue(name);
-        const version = articleExtraColumns(place.sheet).version;
-        if (version >= 0) place.sheet.getRange(place.row, version + 1).setValue(layoutFileVersion(name));
-      });
-      SpreadsheetApp.flush();
-    } finally {
-      lock.releaseLock();
-    }
-    // Новая версия — строкой на «Макеты». Не записалась — макет уже на Диске и в «Макете», это не ошибка загрузки.
-    try {
-      saveCurrentLayoutRow({
-        company: company.layoutPrefix, sku, size: text(size), version: layoutFileVersion(name), file: name,
-        by: 'админ', date: Utilities.formatDate(new Date(), TIME_ZONE, 'dd.MM.yyyy')
-      });
-    } catch (error) {
-      console.warn(`Макет ${name} не записан на лист «${LAYOUTS_SHEET}»: ${error.message}`);
-    }
-    return { ok: true, name, path, trashed: [], archived };
-  } catch (error) {
-    console.error(error);
-    const reason = error.kind === 'auth' ? LAYOUT_ALERT_TEXT : error.message;
-    return articleError('LAYOUT_UPLOAD_FAILED', `Не удалось загрузить макет: ${reason}`);
-  }
-}
-
 // ───── Макеты ─────
 // Лист «Макеты»: строка на версию макета. Макет — компания (префикс) и артикул или, если артикула нет, название.
-// Файл — картинка для просмотра и печати (имя по правилу layoutFileName), спуск — файл дизайнера (может не быть).
+// Файл — картинка для просмотра и печати (имя по правилу: префикс_артикул_версия_размер), спуск — файл дизайнера (может не быть).
 // Версии не удаляются: старый файл остаётся на Диске. Какая версия стоит у артикула — колонка «Макет» на «Артикулах».
 const LAYOUTS_SHEET = 'Макеты';
 // Макет — компания и артикул: у каждой этикетки есть артикул, макетов без артикула нет (решение от 10.12.2026).
@@ -3676,6 +3573,35 @@ function layoutDownloadReply(request, role) {
   }
 }
 
+// layoutImage: { path } → { ok, name, type, data (base64) } — сам JPEG из папки макетов: сайт открывает его
+// в новой вкладке в полном качестве. Ссылку Яндекса на скачивание браузер картинкой не покажет: она отдаёт файл
+// вложением, а исправленная ссылка — 403 (проверено 11.12.2026). Больше LAYOUT_IMAGE_MAX_BYTES — только скачать.
+const LAYOUT_IMAGE_MAX_BYTES = 30 * 1024 * 1024;
+function layoutImageReply(request, role) {
+  if (role !== 'admin') return { error: ADMIN_REQUIRED };
+  const config = layoutsConfig();
+  if (!config.token) return { error: LAYOUTS_NOT_CONFIGURED };
+  const path = field(request.path, 500);
+  const fail = message => ({ error: { code: 'LAYOUT_DOWNLOAD_FAILED', message } });
+  if (!path || !insideLayoutsRoot(path, config.root)) return fail('Этого файла нет в папке макетов');
+  if (!['jpg', 'jpeg'].includes(fileExt(path))) return fail('Открыть крупно можно только картинку JPEG');
+  try {
+    const link = diskRequest('get', '/resources/download', { path });
+    if (link.code === 404) return fail('Файла уже нет на Яндекс Диске');
+    if (link.code >= 300) diskFail(link, 'Ссылка на скачивание');
+    const href = String(link.body.href || '');
+    if (!isDiskPreviewUrl(href)) return fail('Яндекс Диск вернул неожиданную ссылку');
+    const response = UrlFetchApp.fetch(href, { muteHttpExceptions: true, followRedirects: true });
+    if (response.getResponseCode() !== 200) return fail(`Файл не получен: Яндекс Диск ответил ${response.getResponseCode()}`);
+    const bytes = response.getBlob().getBytes();
+    if (bytes.length > LAYOUT_IMAGE_MAX_BYTES) return fail('Файл больше 30 МБ: откройте его кнопкой скачивания');
+    return { ok: true, name: path.split('/').pop(), type: 'image/jpeg', data: Utilities.base64Encode(bytes) };
+  } catch (error) {
+    console.error(error);
+    return fail(`Файл не получен: ${error.kind === 'auth' ? LAYOUT_ALERT_TEXT : error.message}`);
+  }
+}
+
 // ───── Макеты: загрузка, удаление, правка ─────
 // Файлы идут из браузера прямо на Яндекс Диск: спуски Illustrator бывают по сотне мегабайт, через скрипт
 // их не передать. Скрипт выдаёт адреса загрузки (layoutUploadStart), браузер кладёт файлы, скрипт проверяет,
@@ -3743,17 +3669,12 @@ function layoutUploadStartReply(request, role) {
       };
       const used = new Set([...layout.rows.map(item => item.version), ...files.filter(ownFile).map(file => layoutFileVersion(file.name))]);
       const build = number => [layout.company.layoutPrefix, middle, String(number)].concat(layoutSizePart(size) ? [layoutSizePart(size)] : []).join('_');
-      // Версию можно задать самому («Добавить макет»): занятая — ошибка, файл не перезаписывается.
-      const wanted = request.version === undefined || request.version === '' ? null : Number(request.version);
-      if (wanted !== null) {
-        if (!Number.isInteger(wanted) || wanted < 1 || wanted > 999) return { error: { code: 'LAYOUT_INVALID', message: 'Версия — целое число от 1' } };
-        if (used.has(wanted) || taken.has(layoutKey(`${build(wanted)}.jpg`))) return { error: { code: 'LAYOUT_INVALID', message: `Версия ${wanted} у этого макета уже есть` } };
-      }
-      version = wanted !== null ? wanted : Math.max(0, ...used) + 1;
+      // Номер версии всегда ставит скрипт: самый большой из строк «Макетов» и файлов на Диске (с «Архивом») + 1.
+      version = Math.max(0, ...used) + 1;
       stem = build(version);
       // Номер занят каким-то файлом с тем же именем (любым расширением) — берём следующий.
       const busy = candidate => chosen.some(part => taken.has(layoutKey(`${candidate}.${part.kind === 'layout' ? 'jpg' : part.kind === 'pdf' ? 'pdf' : fileExt(request[part.field])}`)));
-      if (wanted === null) while (busy(stem)) stem = build(++version);
+      while (busy(stem)) stem = build(++version);
     } else {
       const last = layout.rows[0];
       if (!last) return { error: { code: 'LAYOUT_INVALID', message: 'У макета ещё нет версии: сначала загрузите макет' } };
@@ -3947,7 +3868,6 @@ const ACTION_PERMISSIONS = {
   articleLayouts: ['articles'],
   layoutPreviews: ['articles', 'layouts'],
   saveArticle: ['articleEdit'],
-  uploadLayout: ['articleEdit'],
   deleteArticle: ['articleDelete'],
   categoryRows: ['categories'],
   saveCategory: ['categoryEdit'],
@@ -3958,6 +3878,7 @@ const ACTION_PERMISSIONS = {
   setCustomerPassword: ['customerPasswords'],
   layouts: ['layouts'],
   layoutDownload: ['layoutDownload'],
+  layoutImage: ['layoutDownload'],
   layoutUploadStart: ['layoutUpload'],
   layoutUploadFinish: ['layoutUpload'],
   deleteLayoutVersion: ['layoutDelete'],

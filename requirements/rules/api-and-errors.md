@@ -36,7 +36,6 @@ status: draft
 | `deleteOrder`, `saveArticle`, `deleteArticle`, `categoryRows`, `saveCategory`, `deleteCategory` | 30 000 мс |
 | `articleLayouts`, `layoutPreviews` | 60 000 мс |
 | `order` (отправка заявки) | 60 000 мс |
-| `uploadLayout` | 180 000 мс |
 
 - **API-09.** По истечении тайм-аута запрос отменяется. Причина ошибки — «Сервер не ответил вовремя» (API-11).
 - **API-10.** Новый запрос каталога отменяет предыдущий запрос каталога. То же для списка заявок. Отменённый запрос ничего не показывает: ни ошибки, ни смены экрана загрузки.
@@ -94,7 +93,6 @@ status: draft
 | `articleLayouts` | admin | [Артикулы](../pages/articles.md) |
 | `layoutPreviews` | admin | [карточка артикула](../components/article-card.md), [крупный макет в окне](../components/layout-viewer.md) |
 | `saveArticle`, `deleteArticle` | admin | [окно артикула](../components/article-dialog.md), [карточка артикула](../components/article-card.md) |
-| `uploadLayout` | admin | [загрузка макета](../components/layout-upload.md) |
 | `categoryRows`, `saveCategory`, `deleteCategory` | admin | [Категории](../pages/categories.md), [окно категории](../components/category-dialog.md) |
 
 ## Примеры

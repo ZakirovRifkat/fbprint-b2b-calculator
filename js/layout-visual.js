@@ -1,10 +1,47 @@
 // Общее для макетов на страницах «Артикулы» и «Макеты»: крупный макет в окне и скачивание файла.
 // Крупный макет слева в окне артикула и в окне макета. Сразу — превью карточки, потом крупное (XL).
 // Крупное превью каждого файла запрашивается один раз за сессию страницы, вместе с неудачей.
-import { adminErrorText, postAction } from './admin.js';
+import { adminErrorText, can, postAction } from './admin.js';
 import { toast } from './toast.js';
 
 export const layoutDownloadRequest = path => postAction('layoutDownload', { path }, 30000);
+export const layoutImageRequest = path => postAction('layoutImage', { path }, 120000);
+
+// base64 → Blob. Отдельно, чтобы проверить в тесте.
+export function base64Blob(data, type) {
+  const binary = atob(String(data ?? ''));
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return new Blob([bytes], { type });
+}
+
+// Макет в полном качестве в новой вкладке: сам JPEG с Диска (layoutImage). Вкладку открываем сразу по нажатию —
+// иначе браузер её заблокирует; пока файл идёт, в ней «Загружаем макет…». Не дали вкладку — открываем ссылкой.
+export async function openLayoutImage(path, file) {
+  const tab = window.open('', '_blank');
+  if (tab) {
+    tab.document.title = file || 'Макет';
+    tab.document.body.textContent = 'Загружаем макет…';
+  }
+  try {
+    const reply = await layoutImageRequest(path);
+    const url = URL.createObjectURL(base64Blob(reply.data, reply.type || 'image/jpeg'));
+    if (tab && !tab.closed) tab.location.href = url;
+    else {
+      const link = document.createElement('a');
+      link.href = url;
+      link.target = '_blank';
+      document.body.append(link);
+      link.click();
+      link.remove();
+    }
+    // Вкладка уже загрузила картинку: адрес больше не нужен.
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (error) {
+    if (tab && !tab.closed) tab.close();
+    toast(adminErrorText(error, `Макет ${file || ''} не открылся`.replace('  ', ' ')), { persist: true });
+  }
+}
 
 // Переход по ссылке без Referer: со страницей сайта в Referer Яндекс отвечает 403,
 // и Chrome пишет ERR_INVALID_RESPONSE (проверено 10.12.2026).
@@ -51,7 +88,32 @@ function paint(box, small) {
 export function showLayoutVisual(box, { path = '', file = '', small = '' } = {}) {
   const dialog = box.closest('dialog');
   box.dataset.path = path;
+  box.dataset.file = file;
   box.hidden = !path;
+  // Нажатие на картинку — макет в полном качестве в новой вкладке (с правом «Скачивать макеты и спуски»).
+  const zoom = Boolean(path) && can('layoutDownload');
+  box.classList.toggle('is-zoomable', zoom);
+  if (zoom) {
+    box.tabIndex = 0;
+    box.setAttribute('role', 'button');
+    box.setAttribute('aria-label', `Открыть макет ${file} в полном качестве в новой вкладке`);
+    box.title = 'Открыть в полном качестве в новой вкладке';
+  } else {
+    box.removeAttribute('tabindex');
+    box.removeAttribute('role');
+    box.removeAttribute('aria-label');
+    box.removeAttribute('title');
+  }
+  if (!box.dataset.zoomBound) {
+    box.dataset.zoomBound = '1';
+    const open = () => { if (box.classList.contains('is-zoomable')) openLayoutImage(box.dataset.path, box.dataset.file); };
+    box.addEventListener('click', open);
+    box.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      open();
+    });
+  }
   if (path) dialog.dataset.split = '';
   else delete dialog.dataset.split;
   if (!path) return;

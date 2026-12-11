@@ -105,13 +105,3 @@ test('машина и печать: список красок машины, чу
   assert.equal(articleFormProblem({ ...values, sku: ' ' }), 'Укажите артикул');
 });
 
-test('layoutFileProblem: только JPEG до 20 МБ; тип берётся и по расширению', async () => {
-  const { layoutFileProblem, layoutFileType } = await import('../js/articles.js');
-  assert.equal(layoutFileProblem({ name: 'a.jpg', type: 'image/jpeg', size: 10 }), '');
-  assert.equal(layoutFileType({ name: 'a.jpeg', type: '' }), 'image/jpeg');
-  assert.equal(layoutFileType({ name: 'макет.PDF', type: '', size: 10 }), '');
-  assert.equal(layoutFileProblem({ name: 'a.png', type: 'image/png', size: 10 }), 'Макет должен быть картинкой JPEG');
-  assert.equal(layoutFileProblem({ name: 'a.jpg', type: 'image/jpeg', size: 0 }), 'Файл пустой');
-  assert.equal(layoutFileProblem({ name: 'a.jpg', type: 'image/jpeg', size: 21 * 1024 * 1024 }), 'Файл больше 20 МБ');
-  assert.equal(layoutFileProblem(null), 'Файл не выбран');
-});

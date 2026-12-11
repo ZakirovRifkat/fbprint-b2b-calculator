@@ -11,6 +11,7 @@ import { confirmAction } from './confirm.js';
 import { downloadLayoutFile, showLayoutVisual } from './layout-visual.js';
 export { layoutDownloadRequest } from './layout-visual.js';
 import { toast } from './toast.js';
+import { parseLayoutsLink } from './layouts-link.js';
 
 export const layoutsRequest = () => postAction('layouts', {}, 60000);
 export const layoutUploadStartRequest = fields => postAction('layoutUploadStart', fields, 60000);
@@ -37,7 +38,21 @@ export function layoutChoiceProblem(kind, file) {
 // Ключ макета для запросов: компания и артикул, у макета без артикула — название.
 export const layoutRef = layout => ({ company: layout.company, sku: layout.sku });
 
-const view = { list: [], companies: [], loaded: false, loading: null, error: '', filter: { company: '', query: '' } };
+const view = { list: [], companies: [], loaded: false, loading: null, error: '', filter: { company: '', query: '' }, pendingAdd: null };
+
+// Ссылка из окна артикула (#layouts?company=ГФ&sku=19685): фильтр по артикулу, адрес — обычный #layouts.
+// add=1 — у артикула нет макета: после загрузки списка открывается «Добавить макет» с ним.
+export function takeLayoutsLink() {
+  const link = parseLayoutsLink(location.hash);
+  if (!link) return false;
+  view.filter = { company: link.company, query: link.sku };
+  view.pendingAdd = link.add ? { company: link.company, sku: link.sku } : null;
+  history.replaceState(null, '', '#layouts');
+  // Ссылку открыли в той же вкладке (браузер не дал новую): окно артикула не должно висеть поверх «Макетов».
+  const articleDialog = document.querySelector('#article-dialog');
+  if (articleDialog?.open) articleDialog.close();
+  return true;
+}
 const previews = new Map(); // path → 'data:image/…' | ''
 const PREVIEW_BATCH = 6;
 
@@ -111,10 +126,14 @@ export function renderLayouts() {
     return;
   }
   renderCompanyFilter();
+  $('#layouts-search').value = view.filter.query;
   const shown = filterLayouts(view.list, view.filter);
   $('#layouts-shown').textContent = `Макетов: ${shown.length} из ${view.list.length}`;
   list.replaceChildren(...(shown.length ? shown.map(layoutCard) : [node('li', 'company-empty', 'Ничего не найдено.')]));
   loadPreviews(shown);
+  const add = view.pendingAdd;
+  view.pendingAdd = null;
+  if (add && can('layoutUpload') && !$('#layout-dialog').open) openNewLayoutForm(add);
 }
 
 function renderCompanyFilter() {
@@ -122,6 +141,8 @@ function renderCompanyFilter() {
   const used = new Set(view.list.map(layout => layout.company));
   const options = [new Option('Все компании', ''), ...view.companies.filter(company => used.has(company.id)).map(company => new Option(`${company.id} · ${company.name}`, company.id))];
   select.replaceChildren(...options);
+  // Компании из ссылки нет среди макетов — фильтр по ней сбрасывается, иначе список пуст при «Все компании».
+  if (view.filter.company && !used.has(view.filter.company)) view.filter.company = '';
   select.value = view.filter.company;
 }
 
@@ -309,26 +330,33 @@ export function companyArticles(articles, companyId) {
   return (articles ?? []).filter(item => item.companyId === companyId).sort((a, b) => String(a.sku).localeCompare(String(b.sku), 'ru', { numeric: true }));
 }
 
-// Ошибка новой версии/макета в «Добавить макет» или ''.
-export function newLayoutProblem({ company, sku, size, version, picture }) {
+// Ошибка нового макета в «Добавить макет» или ''. Номер версии сайт не спрашивает: его ставит скрипт.
+export function newLayoutProblem({ company, sku, size, picture }) {
   if (!company) return 'Выберите компанию';
   if (!String(sku ?? '').trim()) return 'Выберите артикул';
   if (!size) return 'Укажите размер: обе стороны в миллиметрах или диаметр';
-  if (!Number.isInteger(version) || version < 1 || version > 999) return 'Версия — целое число от 1';
   if (!picture) return 'Выберите картинку макета JPEG';
   return '';
 }
 
+// Артикулы компании, у которых ещё нет макета: «Добавить макет» — только для них (решение от 11.12.2026).
+// Макет уже есть — новую версию загружают кнопкой «Изменить» на его карточке.
+export function articlesWithoutLayout(articles, layouts, companyId) {
+  const withLayout = new Set((layouts ?? []).filter(item => item.company === companyId && item.versions?.length).map(item => String(item.sku)));
+  return companyArticles(articles, companyId).filter(item => !withLayout.has(String(item.sku)));
+}
+
 // Артикул — только из артикулов выбранной компании: своего номера вписать нельзя (решение от 10.12.2026).
-function fillNewSkus() {
+function fillNewSkus(preset = '') {
   const company = $('#layout-new-company').value;
-  const articles = companyArticles(state.data.articles, company);
+  const articles = articlesWithoutLayout(state.data.articles, view.list, company);
   const select = $('#layout-new-sku');
   select.replaceChildren(
-    new Option(articles.length ? 'Выберите артикул' : 'У компании нет артикулов', ''),
+    new Option(articles.length ? 'Выберите артикул' : 'У компании нет артикулов без макета', ''),
     ...articles.map(item => new Option(`${item.sku} — ${item.name}`.slice(0, 120), item.sku))
   );
   select.disabled = !articles.length;
+  if (preset && articles.some(item => item.sku === preset)) select.value = preset;
   syncNewArticle();
 }
 
@@ -351,21 +379,21 @@ function syncNewArticle() {
   syncFileFields();
 }
 
-function openNewLayoutForm() {
+function openNewLayoutForm(preset = null) {
   const companies = state.data.companies ?? [];
-  form.layout = { company: companies[0]?.id ?? '', sku: '', name: '', size: '', versions: [], isNew: true, known: false };
+  form.layout = { company: preset?.company || companies[0]?.id || '', sku: '', name: '', size: '', versions: [], isNew: true, known: false };
   form.files = { layout: null, pdf: null, source: null };
   $('#layout-form').reset();
   $('#layout-form-title').textContent = 'Новый макет';
-  $('#layout-form-current').textContent = 'Компания, артикул, размер, версия и файлы. Прежние версии этого артикула уйдут в «Архив».';
+  $('#layout-form-current').textContent = 'Для артикулов без макета. Номер версии сайт поставит сам.';
   ['file', 'pdf', 'source'].forEach(id => $(`#layout-${id}-current`).replaceChildren());
   showLayoutVisual($('#layout-visual'), {});
   $('#layout-size-field').hidden = false;
   document.querySelectorAll('[data-layout-new]').forEach(field => { field.hidden = false; });
   $('#layout-new-company').replaceChildren(...companies.map(company => new Option(`${company.id} · ${company.name}`, company.id)));
-  $('#layout-new-version').value = '1';
+  if (companies.some(company => company.id === form.layout.company)) $('#layout-new-company').value = form.layout.company;
   syncLayoutSize();
-  fillNewSkus();
+  fillNewSkus(preset?.sku ?? '');
   $('#layout-form-error').hidden = true;
   $('#layout-progress').hidden = true;
   $('#layout-dialog').showModal();
@@ -425,9 +453,8 @@ async function submitNewLayout() {
   const company = $('#layout-new-company').value;
   const sku = $('#layout-new-sku').value;
   const size = composeSize({ round: $('#layout-size-round').checked, a: $('#layout-size-a').value, b: $('#layout-size-b').value });
-  const version = Number($('#layout-new-version').value);
   const { layout: picture, pdf, source } = form.files;
-  const problem = newLayoutProblem({ company, sku, size, version, picture });
+  const problem = newLayoutProblem({ company, sku, size, picture });
   if (problem) {
     error.textContent = problem;
     error.hidden = false;
@@ -437,7 +464,7 @@ async function submitNewLayout() {
   try {
     progress('Готовим загрузку…');
     const ref = { company, sku };
-    const start = await layoutUploadStartRequest({ ...ref, size, version, layoutFile: picture.name, pdfFile: pdf?.name ?? '', sourceFile: source?.name ?? '' });
+    const start = await layoutUploadStartRequest({ ...ref, size, layoutFile: picture.name, pdfFile: pdf?.name ?? '', sourceFile: source?.name ?? '' });
     for (const upload of start.uploads) {
       const label = { layout: 'Макет', pdf: 'PDF', source: 'Спуск' }[upload.kind];
       await putFile(upload.href, form.files[upload.kind], percent => progress(`${label}: ${percent}%`)).catch(reason => {

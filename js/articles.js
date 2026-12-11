@@ -8,6 +8,7 @@ import { confirmAction } from './confirm.js';
 import { toast } from './toast.js';
 import { layoutVersion } from './tech-table.js';
 import { downloadLayoutFile, forgetLayoutVisuals, showLayoutVisual } from './layout-visual.js';
+import { layoutsLink } from './layouts-link.js';
 
 // Превью за один запрос к Apps Script и сколько таких запросов идёт одновременно.
 export const PREVIEW_BATCH = 12;
@@ -57,33 +58,13 @@ export function articleCounts(list, company = ALL) {
 
 export const articleLayoutsRequest = () => postAction('articleLayouts', {}, 60000);
 export const saveArticleRequest = fields => postAction('saveArticle', fields, 30000);
-export const uploadLayoutRequest = fields => postAction('uploadLayout', fields, 180000);
 
-export const LAYOUT_MAX_BYTES = 20 * 1024 * 1024;
-// Картинка макета — только JPEG: её кладут в заявки (решение от 10.12.2026). PDF и спуск — в разделе «Макеты».
-const LAYOUT_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg' };
-
-// Тип файла макета по MIME или расширению. '' — такой файл не принимаем.
-export function layoutFileType(file) {
-  const byMime = Object.values(LAYOUT_TYPES).includes(file?.type) ? file.type : '';
-  const ext = String(file?.name ?? '').split('.').pop().toLowerCase();
-  return byMime || LAYOUT_TYPES[ext] || '';
-}
-
-// Почему файл нельзя загрузить. '' — можно.
-export function layoutFileProblem(file) {
-  if (!file) return 'Файл не выбран';
-  if (!layoutFileType(file)) return 'Макет должен быть картинкой JPEG';
-  if (!file.size) return 'Файл пустой';
-  if (file.size > LAYOUT_MAX_BYTES) return 'Файл больше 20 МБ';
-  return '';
-}
 export const deleteArticleRequest = fields => postAction('deleteArticle', fields, 30000);
 
 // Поля формы артикула → тело запроса saveArticle. original — артикул, который правят (null — новый).
 export function articleSavePayload(form, original = null) {
   const article = {};
-  // «Макет» в форме не вводится: его пишет загрузка файла (uploadLayout) после сохранения.
+  // «Макет» в форме не вводится: его пишет загрузка в разделе «Макеты».
   ['category', 'sku', 'size', 'color', 'name', 'machine', 'print'].forEach(key => {
     article[key] = String(form[key] ?? '').trim();
   });
@@ -408,31 +389,26 @@ function pump() {
 // так номера строк и макеты на экране всегда совпадают с таблицей.
 let editing = null; // артикул, который правят; null — новый
 let readOnly = false; // окно открыто только посмотреть: нет права «Добавлять и менять артикулы»
-let formLayout = null; // файл макета, выбранный в окне артикула; загрузится после сохранения
 
-// Подсказка под зоной макета: что будет с файлом. Текущий макет — из колонки «Макет».
-function layoutHint() {
-  const current = editing?.layoutCell || '';
-  if (formLayout) return current ? `Станет новой версией макета. Прежняя (${current}) останется на Яндекс Диске и в разделе «Макеты».` : 'Скрипт сам назовёт файл по артикулу и версии и прикрепит его.';
-  return current ? `Сейчас: ${current}. Картинка JPEG до 20 МБ, имя файла любое.` : 'Картинка JPEG до 20 МБ, имя файла любое.';
-}
-
-// Выбор файла макета в окне: проверка, имя файла и «Убрать». null — сбросить.
-function chooseFormLayout(file) {
-  const problem = file ? layoutFileProblem(file) : '';
-  const error = $('#article-form-error');
-  if (problem) {
-    error.textContent = problem;
-    error.hidden = false;
+// Макет в окне артикула: имя актуального файла и кнопка в раздел «Макеты». Новый артикул — только подсказка:
+// макет добавляют после сохранения. Без права видеть макеты кнопки нет; без права загружать — «Открыть».
+function fillLayoutField(article) {
+  const name = $('#article-layout-name');
+  const edit = $('#article-layout-edit');
+  const hint = $('#article-layout-hint');
+  if (!article) {
+    name.textContent = 'Макет добавляют в разделе «Макеты» после сохранения артикула.';
+    edit.hidden = true;
+    hint.hidden = true;
     return;
   }
-  if (file) error.hidden = true;
-  formLayout = file;
-  $('#article-layout-file').value = '';
-  $('#article-layout-drop').hidden = Boolean(file);
-  $('#article-layout-chosen').hidden = !file;
-  $('#article-layout-chosen-name').textContent = file ? file.name : '';
-  $('#article-layout-hint').textContent = layoutHint();
+  const upload = can('layoutUpload');
+  name.textContent = article.layout || 'Макета нет';
+  edit.textContent = article.layout ? (upload ? 'Изменить' : 'Открыть') : 'Добавить';
+  // Настоящая ссылка с target="_blank": новая вкладка открывается и там, где блокируют window.open.
+  edit.href = layoutsLink(article.companyId, article.sku, { add: !article.layout });
+  edit.hidden = !can('layouts') || (!article.layout && !upload);
+  hint.hidden = edit.hidden;
 }
 
 // Размер и цветность артикула — из выбранной категории; поля только для чтения. Категории нет в каталоге —
@@ -532,14 +508,14 @@ export function openArticleForm(article = null) {
   form.elements.sku.value = article?.sku ?? '';
   form.elements.name.value = article?.name ?? '';
   fillFromCategory({ size: article?.size ?? '', color: article?.color ?? '' });
-  chooseFormLayout(null);
+  fillLayoutField(article);
   // Слева — крупный макет артикула; макета нет (или новый артикул) — окно в одну колонку.
   showLayoutVisual($('#article-visual'), hasLayout(article ?? {}) ? { path: article.path, file: article.layout, small: previews.get(article.path) } : {});
   setFormBusy(false);
   setFormReadOnly(form, readOnly, {
     submit: $('#article-submit'),
     cancel: $('#article-cancel'),
-    hide: [$('#article-layout-field')]
+    hide: []
   });
   $('#article-dialog').showModal();
   if (readOnly) $('#article-cancel').focus();
@@ -582,27 +558,13 @@ async function submitArticleForm(event) {
     return;
   }
   const payload = articleSavePayload(values, editing);
-  const file = formLayout;
   error.hidden = true;
   setFormBusy(true);
   try {
     const reply = await saveArticleRequest(payload);
     const saved = editing ? `Артикул ${reply.sku} сохранён` : `Артикул ${reply.sku} добавлен в таблицу, строка ${reply.row}`;
-    // Макет — после артикула: скрипту нужна его строка. Не загрузился — артикул уже сохранён, окно закрываем.
-    let uploaded = null;
-    let uploadError = null;
-    if (file) {
-      $('#article-submit-label').textContent = 'Загружаем макет…';
-      try {
-        const data = await readBase64(file);
-        uploaded = await uploadLayoutRequest({ company: reply.company, row: reply.row, sku: reply.sku, fileName: file.name, type: layoutFileType(file), data });
-      } catch (failure) {
-        uploadError = failure;
-      }
-    }
     $('#article-dialog').close();
-    if (uploadError) toast(`${saved}, но макет не загружен: ${adminErrorText(uploadError, 'ошибка')}. Откройте «Изменить» и выберите файл ещё раз.`, { persist: true });
-    else toast(uploaded ? `${saved}, макет ${uploaded.name} загружен.` : saved);
+    toast(saved);
     await refreshAfterChange();
   } catch (failure) {
     error.textContent = adminErrorText(failure, 'Артикул не сохранён');
@@ -642,24 +604,6 @@ function initArticleForm(onCatalogChange) {
   refreshCatalog = onCatalogChange;
   $('#add-article').addEventListener('click', () => openArticleForm());
   $('#article-form').addEventListener('submit', submitArticleForm);
-  // Зона макета: выбор файла или перетаскивание.
-  const drop = $('#article-layout-drop');
-  $('#article-layout-file').addEventListener('change', event => chooseFormLayout(event.target.files?.[0] ?? null));
-  drop.addEventListener('dragover', event => {
-    event.preventDefault();
-    drop.dataset.over = '';
-  });
-  drop.addEventListener('dragleave', () => delete drop.dataset.over);
-  drop.addEventListener('drop', event => {
-    event.preventDefault();
-    delete drop.dataset.over;
-    const file = event.dataTransfer?.files?.[0];
-    if (file) chooseFormLayout(file);
-  });
-  $('#article-layout-clear').addEventListener('click', () => {
-    chooseFormLayout(null);
-    $('#article-layout-file').focus();
-  });
   $('#article-cancel').addEventListener('click', () => $('#article-dialog').close());
   $('#close-article-dialog').addEventListener('click', () => $('#article-dialog').close());
   // Сменили категорию — размер и цветность сразу из неё.
@@ -676,18 +620,6 @@ function initArticleForm(onCatalogChange) {
   // Пока идёт сохранение, Esc окно не закрывает.
   $('#article-dialog').addEventListener('cancel', event => {
     if ($('#article-submit').disabled) event.preventDefault();
-  });
-}
-
-// ───── Загрузка макета ─────
-// Файл из окна артикула уходит в папку макетов на Яндекс Диске с именем по правилу («ГФ_19747_1_80x120.jpg»).
-// Прежний файл остаётся на Диске: версии не удаляются. Новая версия — строкой на листе «Макеты».
-function readBase64(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
-    reader.onerror = () => reject(reader.error ?? new Error('файл не прочитался'));
-    reader.readAsDataURL(file);
   });
 }
 

@@ -8,15 +8,15 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <!-- Версии файлов: node tools/stamp-version.mjs. Не правьте руками. -->
-  <meta name="app-version" content="b94dcb5b17">
+  <meta name="app-version" content="0ac5ce1444">
   <link rel="stylesheet" href="tokens.css?v=deb5f92ab7">
-  <link rel="stylesheet" href="style.css?v=765c16cbc7">
+  <link rel="stylesheet" href="style.css?v=9b0fde3e2e">
   <script type="importmap">
   {
     "imports": {
       "./js/access.js": "./js/access.js?v=37516ff485",
       "./js/admin.js": "./js/admin.js?v=8bf356bf86",
-      "./js/articles.js": "./js/articles.js?v=0503e1cf7f",
+      "./js/articles.js": "./js/articles.js?v=49f60754da",
       "./js/auth.js": "./js/auth.js?v=eb2b750a59",
       "./js/calculator.js": "./js/calculator.js?v=07f5331c34",
       "./js/catalog.js": "./js/catalog.js?v=5230ddbd5c",
@@ -27,8 +27,9 @@
       "./js/excel.js": "./js/excel.js?v=afb0565a91",
       "./js/format.js": "./js/format.js?v=1cbee78a2f",
       "./js/import.js": "./js/import.js?v=cfc2ae589f",
-      "./js/layout-visual.js": "./js/layout-visual.js?v=909c2d5f59",
-      "./js/layouts.js": "./js/layouts.js?v=7258540b10",
+      "./js/layout-visual.js": "./js/layout-visual.js?v=2c62959504",
+      "./js/layouts-link.js": "./js/layouts-link.js?v=218c9cbfd5",
+      "./js/layouts.js": "./js/layouts.js?v=4633f114b4",
       "./js/load.js": "./js/load.js?v=92349850e2",
       "./js/order.js": "./js/order.js?v=01ea81535d",
       "./js/orders.js": "./js/orders.js?v=da3cf7a7de",
@@ -652,11 +653,7 @@
             </label>
             <label class="article-field" data-layout-new hidden>Артикул
               <select id="layout-new-sku"></select>
-              <small>Только артикулы выбранной компании. Нужного нет — сначала заведите его в «Артикулах».</small>
-            </label>
-            <label class="article-field" data-layout-new hidden>Версия
-              <input id="layout-new-version" type="number" min="1" max="999" step="1" value="1" inputmode="numeric">
-              <small>Занятую версию сайт не примет.</small>
+              <small>Только артикулы компании без макета. У артикула с макетом новую версию загружают кнопкой «Изменить» на его карточке.</small>
             </label>
             <div class="article-field size-field" role="group" aria-labelledby="layout-size-label" id="layout-size-field" hidden>
               <span id="layout-size-label">Размер этикетки, мм</span>
@@ -868,18 +865,15 @@
               <select name="print" id="article-print"></select>
               <small id="article-print-hint">Краски выбранной машины.</small>
             </label>
-            <!-- Макет: файл с любым именем; скрипт сам назовёт его по артикулу и версии и запишет в «Макет». -->
+            <!-- Макет: только имя актуального файла. Загружают его в разделе «Макеты»: кнопка открывает раздел
+                 в новой вкладке на этом артикуле (решение от 11.12.2026). -->
             <div class="article-field article-field--wide" id="article-layout-field">
               <span id="article-layout-label">Макет</span>
-              <label class="layout-drop" id="article-layout-drop">
-                <input type="file" id="article-layout-file" accept=".jpg,.jpeg,image/jpeg" aria-labelledby="article-layout-label" aria-describedby="article-layout-hint">
-                <span class="layout-drop-text">Перетащите файл сюда или <span class="layout-drop-pick">выберите</span></span>
-              </label>
-              <p class="layout-drop-chosen" id="article-layout-chosen" hidden>
-                <span id="article-layout-chosen-name"></span>
-                <button class="text-button" id="article-layout-clear" type="button">Убрать</button>
+              <p class="article-layout-current">
+                <span id="article-layout-name"></span>
+                <a class="text-button" id="article-layout-edit" href="#layouts" target="_blank" rel="noopener">Изменить</a>
               </p>
-              <small id="article-layout-hint">Картинка JPEG до 20 МБ, имя файла любое.</small>
+              <small id="article-layout-hint">Макет, PDF и спуск загружают в разделе «Макеты». Кнопка откроет его в новой вкладке на этом артикуле.</small>
             </div>
           </div>
           <p class="dialog-error" id="article-form-error" role="alert" hidden></p>
@@ -1039,6 +1033,6 @@
     <button class="toast-close" id="toast-close" type="button" aria-label="Закрыть уведомление" hidden>×</button>
   </div>
   <script src="config.js?v=d8de7b46b9"></script>
-  <script type="module" src="js/main.js?v=0f22bea937"></script>
+  <script type="module" src="js/main.js?v=4b906afacf"></script>
 </body>
 </html>

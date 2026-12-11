@@ -820,3 +820,31 @@ body:has(#admin-badge:not([hidden])) .site-header{padding-top:var(--space-8)}
 .repeat-select[data-state=repeat]{background:#d9f7d4}
 .repeat-select[data-state=unknown]{background:#fde5c2}
 .repeat-select.is-changed{outline:2px solid var(--ink);outline-offset:1px}
+
+/* Макет в окне артикула: имя файла и ссылка «Изменить» в раздел «Макеты». */
+.article-layout-current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0;
+}
+
+/* Крупный макет в окне: нажатие открывает его в полном качестве в новой вкладке. */
+.dialog-visual.is-zoomable {
+  cursor: zoom-in;
+}
+
+.dialog-visual.is-zoomable::after {
+  content: "Открыть в полном качестве";
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(20, 16, 48, 0.72);
+  color: #fff;
+  font-size: 12px;
+  line-height: 16px;
+  pointer-events: none;
+}

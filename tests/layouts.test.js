@@ -57,6 +57,29 @@ test('companyArticles и newLayoutProblem: подсказки артикулов
   assert.equal(newLayoutProblem({ ...ok, company: '' }), 'Выберите компанию');
   assert.equal(newLayoutProblem({ ...ok, sku: ' ' }), 'Выберите артикул');
   assert.match(newLayoutProblem({ ...ok, size: '' }), /размер/);
-  assert.match(newLayoutProblem({ ...ok, version: 0 }), /Версия/);
   assert.match(newLayoutProblem({ ...ok, picture: null }), /JPEG/);
+});
+
+test('layoutsLink и parseLayoutsLink: адрес «Макетов» с фильтром по артикулу и обратно', async () => {
+  const { layoutsLink, parseLayoutsLink } = await import('../js/layouts-link.js');
+  const link = layoutsLink('ГФ', '19685');
+  assert.deepEqual(parseLayoutsLink(link), { company: 'ГФ', sku: '19685', add: false });
+  assert.deepEqual(parseLayoutsLink(layoutsLink('СВ', '19295', { add: true })), { company: 'СВ', sku: '19295', add: true });
+  assert.equal(parseLayoutsLink('#layouts'), null);
+  assert.equal(parseLayoutsLink('#articles?sku=1'), null);
+});
+
+test('articlesWithoutLayout: в «Добавить макет» — только артикулы компании без макета', async () => {
+  const { articlesWithoutLayout } = await import('../js/layouts.js');
+  const articles = [{ companyId: 'ГФ', sku: '1' }, { companyId: 'ГФ', sku: '2' }, { companyId: 'СВ', sku: '1' }];
+  const layouts = [{ company: 'ГФ', sku: '1', versions: [{ version: 1 }] }, { company: 'ГФ', sku: '2', versions: [] }];
+  assert.deepEqual(articlesWithoutLayout(articles, layouts, 'ГФ').map(item => item.sku), ['2']);
+  assert.deepEqual(articlesWithoutLayout(articles, layouts, 'СВ').map(item => item.sku), ['1']);
+});
+
+test('base64Blob: байты из base64 и тип картинки', async () => {
+  const { base64Blob } = await import('../js/layout-visual.js');
+  const blob = base64Blob(Buffer.from('jpg-bytes').toString('base64'), 'image/jpeg');
+  assert.equal(blob.type, 'image/jpeg');
+  assert.equal(Buffer.from(await blob.arrayBuffer()).toString(), 'jpg-bytes');
 });

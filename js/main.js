@@ -12,7 +12,7 @@ import { currentView, loadOrders, renderOrders, showView } from './orders.js';
 import { initArticles, loadArticles } from './articles.js';
 import { initCategories, loadCategories } from './categories.js';
 import { initCustomers, loadCustomers } from './customers.js';
-import { initLayouts, loadLayouts } from './layouts.js';
+import { initLayouts, loadLayouts, takeLayoutsLink } from './layouts.js';
 import { initAccess, loadAccess } from './access.js';
 import { openOrderDialog, orderSending, submitOrder } from './submit.js';
 import { downloadExcel } from './excel.js';
@@ -262,8 +262,11 @@ $('#admin-menu').addEventListener('keydown', event => {
 
 applyCatalog(state.data);
 renderOrders();
+// Ссылка «Макеты» с фильтром по артикулу (из окна артикула) — до первого показа раздела.
+takeLayoutsLink();
 showView();
 window.addEventListener('hashchange', () => {
+  takeLayoutsLink();
   showView();
   window.scrollTo(0, 0);
   const titles = { calc: '#page-title', orders: '#orders-title', articles: '#articles-title', categories: '#categories-title', customers: '#customers-title', companies: '#companies-title', layouts: '#layouts-title', access: '#access-title', tech: '#tech-title' };

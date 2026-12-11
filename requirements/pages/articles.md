@@ -79,7 +79,6 @@ status: draft
 | `layoutPreviews` | карточка с макетом подошла к экрану; окно артикула с макетом | 60 с |
 | `saveArticle` | «Сохранить» в окне артикула | 30 с |
 | `deleteArticle` | подтверждено удаление | 30 с |
-| `uploadLayout` | выбран файл макета | 180 с |
 | `catalog` | после `saveArticle` и `deleteArticle` | общий тайм-аут каталога |
 
 Ответ `articleLayouts`: `companies`, `files` (сколько файлов в папке макетов), `fileNames` (имена файлов по алфавиту — для подсказки в поле «Макет»), `articles` (у каждого `companyId`, `row`, `sku`, `name`, `size`, `category`, `color`, `layoutCell`, `layout`, `path`, `url`, `problem`, `candidates`). Ошибки: `ADMIN_REQUIRED`, `LAYOUTS_NOT_CONFIGURED`, `ARTICLES_READ_FAILED` («Не удалось прочитать артикулы и макеты: {причина}»; если Диск не принял токен — причина «Яндекс Диск не принимает токен — макеты не собираются. Замените YANDEX_DISK_TOKEN в свойствах скрипта.»).
