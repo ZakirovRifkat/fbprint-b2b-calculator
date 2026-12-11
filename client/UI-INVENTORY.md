@@ -33,15 +33,15 @@
 
 | Элемент | Селектор | Основа | Варианты и состояния | Требования |
 | --- | --- | --- | --- | --- |
-| Обёртка поля | `fb-form-field` | свой поверх Taiga `tui-textfield` | подпись над полем, отметка обязательности, подсказка под полем, ошибка с `aria-invalid` и `aria-describedby`; выключено; только чтение | [ui-form-field.md](../requirements/components/ui-form-field.md) |
-| Текстовое поле | `input[fbInput]` в `fb-form-field` | Taiga `TuiInput` | обычное, крупное 62 px, с очисткой, ошибка, выключено | [ui-form-field.md](../requirements/components/ui-form-field.md) |
+| Обёртка поля | `fb-form-field` + контракт `FB_FIELD_CONTROL` | свой (поле само сообщает своё состояние, как в Angular Material) | подпись над полем, отметка обязательности, подсказка под полем, ошибка с `aria-invalid` и `aria-describedby`; выключено; только чтение | [ui-form-field.md](../requirements/components/ui-form-field.md) |
+| Текстовое поле | `input[fbInput]` в `fb-form-field` | свой, родной input | обычное, крупное 62 px, ошибка, выключено, только чтение | [ui-form-field.md](../requirements/components/ui-form-field.md) |
 | Пароль | `input[fbPassword]` | Taiga `TuiPassword` | кнопка «показать пароль» с `aria-pressed` | [login-dialog.md](../requirements/components/login-dialog.md) |
-| Многострочное | `textarea[fbTextarea]` | Taiga `TuiTextarea` | высота по строкам, счётчик символов | [article-dialog.md](../requirements/components/article-dialog.md) |
-| Число со степпером | `fb-number-input` | Taiga `TuiInputNumber` | кнопки «−» и «+» по бокам, шаг, минимум и максимум, крупный вид 62 px, разряды через пробел | [quantity-control.md](../requirements/components/quantity-control.md), [order-table.md](../requirements/components/order-table.md) |
+| Многострочное | `textarea[fbTextarea]` | свой, родной textarea | высота по строкам, счётчик символов | [article-dialog.md](../requirements/components/article-dialog.md) |
+| Число со степпером | `fb-number-input` | свой, родной input (role=spinbutton) | кнопки «−» и «+» по бокам, шаг, минимум и максимум, крупный вид 62 px, разряды через пробел | [quantity-control.md](../requirements/components/quantity-control.md), [order-table.md](../requirements/components/order-table.md) |
 | Дата | `input[fbDate]` | Taiga `TuiInputDate` | обязательная, минимум «сегодня» | [customer-email-dialog.md](../requirements/components/customer-email-dialog.md) |
-| Поиск | `fb-search-field` | Taiga `tui-textfield` | лупа, очистка, размеры `md`/`lg`, «ничего не найдено» снаружи | [ui-search-field.md](../requirements/components/ui-search-field.md) |
-| Флажок | `input[fbCheckbox]` | Taiga `TuiCheckbox` | с подписью, неопределённое состояние, выключен | [login-dialog.md](../requirements/components/login-dialog.md), [category-dialog.md](../requirements/components/category-dialog.md) |
-| Переключатель | `input[fbSwitch]` | Taiga `TuiSwitch` | вкл/выкл, выключен; **на сайте нет** | — |
+| Поиск | `fb-search-field` | свой, родной input type=search | лупа, очистка, размеры `sm`/`md`/`lg`, «ничего не найдено» снаружи | [ui-search-field.md](../requirements/components/ui-search-field.md) |
+| Флажок | `input[fbCheckbox]` | свой, родной checkbox | с подписью, неопределённое состояние, выключен, ошибка; размеры 18 и 20 px | [login-dialog.md](../requirements/components/login-dialog.md), [category-dialog.md](../requirements/components/category-dialog.md), [access.md](../requirements/pages/access.md) |
+| Переключатель | `input[fbSwitch]` | свой, родной checkbox с role="switch" | вкл/выкл, выключен, ошибка; **на сайте нет** | — |
 | Выбор одного из пилюль | `fb-choice-group` | Taiga `TuiSegmented` или `TuiRadio` | пилюли-радио, стрелки, `role="radiogroup"`; с подписью под вариантом | [urgency-picker.md](../requirements/components/urgency-picker.md), [company-switch.md](../requirements/components/company-switch.md) |
 | Фильтр-пилюли со счётчиком | `fb-segmented-filter` | свой поверх Taiga `TuiChip`/`TuiSegmented` | режим «одна из» и «переключатель», число на кнопке, размеры `md`/`sm` | [ui-segmented-filter.md](../requirements/components/ui-segmented-filter.md) |
 | Зона файла | `fb-file-drop` | Taiga `TuiInputFiles` | перетащить или выбрать; над зоной; файл выбран; ошибка типа; без подсказки «перетащите» на сенсорном экране | [excel-import-zone.md](../requirements/components/excel-import-zone.md), [layout-upload.md](../requirements/components/layout-upload.md) |

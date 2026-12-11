@@ -1,0 +1,18 @@
+// Вид — input[type=date] в окне письма заказчику на старом сайте (.article-field input).
+// Рамку, высоту и отступы поля рисует fb-form-field.
+
+// Иконка календаря Taiga (::after у tui-textfield) — цветом подсказки, при наведении темнеет,
+// как кнопки-иконки сайта (.password-toggle).
+.fb-date-input__textfield::after {
+  color: var(--muted);
+  transition: color var(--duration-fast) var(--ease);
+}
+
+.fb-date-input__textfield:hover::after {
+  color: var(--ink);
+}
+
+// Выключено и только чтение: календарь не открывается — иконка не зовёт нажать.
+.fb-date-input__textfield:is([data-mode~='readonly'], ._disabled)::after {
+  cursor: default;
+}

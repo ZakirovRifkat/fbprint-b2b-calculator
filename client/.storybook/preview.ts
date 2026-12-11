@@ -9,10 +9,12 @@ import addonA11y from '@storybook/addon-a11y';
 import addonDocs from '@storybook/addon-docs';
 import { provideFbprintTheme } from '../src/theme/provide-fbprint-theme';
 
-/** Ширины, на которых проверяется каждый элемент: широкий экран и телефон. */
+/** Ширины для проверки: широкий экран, телефон и широкий телефон (между 421 и 720 px). */
 const viewports = {
   desktop: { name: 'Широкий экран, 1280', styles: { width: '1280px', height: '800px' } },
   phone: { name: 'Телефон, 375', styles: { width: '375px', height: '812px' } },
+  // Между 421 и 720 px: широкий телефон, раскладки, которые меняются на 420 px.
+  phoneWide: { name: 'Широкий телефон, 600', styles: { width: '600px', height: '900px' } },
 };
 
 export default definePreview({

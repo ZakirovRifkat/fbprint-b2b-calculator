@@ -1,0 +1,162 @@
+// Переключатель. На старом сайте его нет — вид придуман в стиле сайта (решение агента, 11.12.2026):
+// дорожка-пилюля, выключен — --tint-strong, включён — --ink, ползунок белый.
+@use 'breakpoints' as bp;
+
+:host {
+  // Размеры дорожки и ползунка — токены --switch-*.
+  --fb-switch-width: var(--switch-width);
+  --fb-switch-height: var(--switch-height);
+  --fb-switch-knob: var(--switch-knob);
+  --fb-switch-gap: calc((var(--fb-switch-height) - var(--fb-switch-knob)) / 2);
+  // Кольцо дорожки и ползунка. --field-line на белом ползунке — 4,01:1, на дорожке --tint-strong — 3,1:1.
+  --fb-switch-ring: var(--field-line);
+
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: var(--fb-switch-width);
+  height: var(--fb-switch-height);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--tint-strong);
+  box-shadow: inset 0 0 0 1px var(--fb-switch-ring);
+  vertical-align: middle;
+  appearance: none;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease),
+    box-shadow var(--duration-fast) var(--ease);
+
+  // Ползунок. inset-inline-start, а не transform: при письме справа налево он сам едет в другую сторону.
+  &::after {
+    content: '';
+    position: absolute;
+    top: var(--fb-switch-gap);
+    inset-inline-start: var(--fb-switch-gap);
+    width: var(--fb-switch-knob);
+    height: var(--fb-switch-knob);
+    border-radius: var(--radius-round);
+    background: var(--white);
+    box-shadow: inset 0 0 0 1px var(--fb-switch-ring);
+    transition:
+      inset-inline-start var(--duration-fast) var(--ease),
+      box-shadow var(--duration-fast) var(--ease);
+  }
+
+  // Наведение на выключенный: дорожка не темнеет (белый ползунок на ней терял бы контраст),
+  // темнеют кольца — --ink.
+  &:hover:not(:disabled) {
+    --fb-switch-ring: var(--ink);
+  }
+
+  &:checked {
+    --fb-switch-ring: var(--ink);
+
+    background: var(--ink);
+
+    &::after {
+      inset-inline-start: calc(100% - var(--fb-switch-knob) - var(--fb-switch-gap));
+      box-shadow: none;
+    }
+
+    &:hover:not(:disabled) {
+      --fb-switch-ring: var(--ink-2);
+
+      background: var(--ink-2);
+    }
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: var(--disabled-opacity);
+  }
+
+  // Ошибка — после наведения и с не меньшим весом: наведение не перекрашивает её кольцо.
+  &[aria-invalid='true'],
+  &[aria-invalid='true']:hover:not(:disabled),
+  &[aria-invalid='true']:checked:hover:not(:disabled) {
+    --fb-switch-ring: var(--danger);
+
+    box-shadow: 0 0 0 1px var(--danger);
+  }
+}
+
+// Область нажатия не меньше --tap по высоте и ширине.
+@mixin hit-area {
+  :host::before {
+    content: '';
+    position: absolute;
+    inset: calc((var(--fb-switch-height) - var(--tap)) / 2)
+      calc(min(0px, (var(--fb-switch-width) - var(--tap)) / 2));
+  }
+}
+
+// Сенсорный экран и узкий экран.
+@include bp.touch {
+  @include hit-area;
+}
+
+@include bp.phone {
+  @include hit-area;
+}
+
+@include bp.reduced-motion {
+  :host,
+  :host::after {
+    transition: none;
+  }
+}
+
+// Режим высокой контрастности: свои системные цвета вместо подменённых браузером.
+@media (forced-colors: active) {
+  :host {
+    forced-color-adjust: none;
+    border: 1px solid CanvasText;
+    background: Canvas;
+    box-shadow: none;
+
+    &::after {
+      top: calc(var(--fb-switch-gap) - 1px);
+      background: CanvasText;
+      box-shadow: none;
+    }
+  }
+
+  :host(:checked) {
+    border-color: Highlight;
+    background: Highlight;
+
+    &::after {
+      background: HighlightText;
+    }
+  }
+
+  // Прозрачность в этом режиме не нужна: выключенный показан системным GrayText.
+  :host(:disabled) {
+    border-color: GrayText;
+    opacity: 1;
+
+    &::after {
+      background: GrayText;
+    }
+  }
+
+  :host(:disabled:checked) {
+    background: GrayText;
+
+    &::after {
+      background: Canvas;
+    }
+  }
+
+  // Ошибка: рамка толще и пунктиром — цвет в этом режиме не передаёт смысл.
+  :host([aria-invalid='true']) {
+    border: 2px dashed CanvasText;
+
+    &::after {
+      top: calc(var(--fb-switch-gap) - 2px);
+    }
+  }
+}

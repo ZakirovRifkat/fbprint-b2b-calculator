@@ -1,0 +1,150 @@
+// Требования: requirements/components/ui-search-field.md — SEARCH-01, 02, 05, 14.
+// Вид — .search-field, .order-search, .articles-search в style.css старого сайта.
+@use 'breakpoints' as bp;
+
+:host {
+  // Отступ рамки по вертикали: на него кнопка очистки заходит, чтобы не растить поле.
+  --fb-search-pad-y: var(--space-3);
+
+  display: block;
+  min-width: 0;
+}
+
+.fb-search-field__frame {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  gap: var(--space-3);
+  padding: var(--fb-search-pad-y) var(--space-4);
+  border: var(--border-field-strong);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--ink);
+  font-size: var(--text-md);
+  transition:
+    border-color var(--duration-fast) var(--ease),
+    box-shadow var(--duration-fast) var(--ease);
+}
+
+// lg — .search-field: 62 px, рамка 1,5 px, радиус 12 px.
+:host(.fb-search-field--lg) .fb-search-field__frame {
+  min-height: var(--field-lg);
+}
+
+// md — .articles-search: высота по отступам 12 px (около 48 px), пилюля.
+:host(.fb-search-field--md) .fb-search-field__frame {
+  border-radius: var(--radius-pill);
+}
+
+// sm — .order-search: 40 px, рамка 1 px, лупа 18 px --muted, кегль --text-sm.
+:host(.fb-search-field--sm) {
+  --fb-search-pad-y: 0px;
+}
+
+:host(.fb-search-field--sm) .fb-search-field__frame {
+  min-height: var(--control);
+  gap: var(--space-2);
+  padding-inline: var(--space-3);
+  border: var(--border-field);
+  font-size: var(--text-sm);
+}
+
+// SEARCH-14: до 720 px — 44 px.
+@include bp.phone {
+  :host(.fb-search-field--sm) .fb-search-field__frame {
+    min-height: var(--tap);
+  }
+}
+
+// SEARCH-02: фокус — тёмная рамка и внутренняя тень, синей рамки нет.
+:host(.fb-search-field--focused) .fb-search-field__frame {
+  border-color: var(--ink);
+  box-shadow: var(--field-focus);
+}
+
+:host(.fb-search-field--invalid) .fb-search-field__frame {
+  border-color: var(--danger);
+}
+
+:host(.fb-search-field--invalid.fb-search-field--focused) .fb-search-field__frame {
+  box-shadow: var(--field-focus-danger);
+}
+
+:host(.fb-search-field--disabled) .fb-search-field__frame {
+  opacity: var(--disabled-opacity);
+  cursor: default;
+}
+
+// Внутри fb-form-field рамку, фокус, ошибку и бледность рисует обёртка.
+:host(.fb-search-field--in-field) {
+  --fb-search-pad-y: var(--fb-field-pad-y);
+
+  display: flex;
+  flex: 1 1 auto;
+}
+
+:host(.fb-search-field--in-field) .fb-search-field__frame {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  padding-inline: var(--fb-field-pad-x);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  // Цвет текста — от обёртки: «только чтение» у неё приглушает текст (--muted).
+  color: inherit;
+}
+
+// SEARCH-05: в sm лупа серая, в md и lg — цвета текста.
+.fb-search-field__icon {
+  color: currentColor;
+}
+
+:host(.fb-search-field--sm) .fb-search-field__icon {
+  color: var(--muted);
+}
+
+.fb-search-field__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  // Фокус показывает рамка (SEARCH-02); своя обводка легла бы поверх неё.
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  // Как на сайте: высота md — 2 × 12 px + 1,5 × 2 px + строка 16 × 1,45 ≈ 50 px.
+  line-height: var(--leading-body);
+  appearance: none;
+
+  &::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+
+  // Крестик браузера скрыт везде — отход от SEARCH-05 (у sm на сайте он виден):
+  // очистку даёт своя кнопка, одна во всех размерах и браузерах.
+  &::-webkit-search-decoration,
+  &::-webkit-search-cancel-button {
+    appearance: none;
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
+// Кнопка заходит на вертикальный отступ рамки и на 1 px рамки, чтобы поле не росло, когда
+// она появляется: на телефоне кнопка 44 px (BTN-31) в поле 44 px (SEARCH-14).
+.fb-search-field__frame .fb-search-field__clear {
+  margin-block: calc(-1 * var(--fb-search-pad-y) - 1px);
+}
+
+@include bp.reduced-motion {
+  .fb-search-field__frame {
+    transition: none;
+  }
+}

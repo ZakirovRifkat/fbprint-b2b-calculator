@@ -1,0 +1,96 @@
+// Вид — .quantity-control в style.css старого сайта: «−» | поле по центру | «+».
+// Рамку, фокус, ошибку и выключенное поле рисует fb-form-field (QTY-18).
+@use 'breakpoints' as bp;
+
+:host {
+  // Ширина кнопки: в обычном поле — квадрат 48 px.
+  --fb-number-step: var(--control-lg);
+  // Внутренний радиус: радиус рамки без её линии 1 px.
+  --fb-number-radius: calc(var(--radius) - 1px);
+
+  display: flex;
+  flex: 1 1 auto;
+  align-items: stretch;
+  min-width: 0;
+}
+
+// Крупное поле (обёртка size="lg"): кнопки 54 px, как на сайте.
+:host-context(.fb-form-field--lg) {
+  // 54 px — разовая геометрия .quantity-control (grid-template-columns: 54px 1fr 54px).
+  --fb-number-step: 54px;
+}
+
+.fb-number-input__step {
+  display: grid;
+  flex: 0 0 var(--fb-number-step);
+  place-items: center;
+  width: var(--fb-number-step);
+  // Не ниже цели для пальца, даже если рамка ниже.
+  min-height: var(--tap);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--tint);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease);
+
+  &:hover:not(:disabled) {
+    background: var(--tint-strong);
+  }
+
+  // Кнопка на границе (минимум или максимум): бледная, без наведения.
+  &:disabled {
+    cursor: default;
+    opacity: var(--disabled-opacity);
+  }
+}
+
+// Поле выключено или только для чтения: рамку уже бледнит или красит обёртка,
+// кнопки второй раз не бледним.
+:host(.fb-number-input--off) .fb-number-input__step:disabled {
+  opacity: 1;
+}
+
+:host(.fb-number-input--off) .fb-number-input__step {
+  background: transparent;
+  color: var(--muted);
+}
+
+.fb-number-input__step--decrease {
+  border-radius: var(--fb-number-radius) 0 0 var(--fb-number-radius);
+}
+
+.fb-number-input__step--increase {
+  border-radius: 0 var(--fb-number-radius) var(--fb-number-radius) 0;
+}
+
+.fb-number-input__textfield {
+  flex: 1 1 auto;
+  min-width: 0;
+  // Скругления у кнопок, у поля посередине — прямые углы.
+  border-radius: 0;
+}
+
+// Число по центру, цифры одной ширины (.quantity-control input).
+.fb-number-input__input {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+// Крупное поле: число крупно и жирно, подсказка — обычным начертанием.
+:host-context(.fb-form-field--lg) .fb-number-input__input {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+
+  &::placeholder {
+    font-weight: var(--weight-regular);
+  }
+}
+
+@include bp.reduced-motion {
+  .fb-number-input__step {
+    transition: none;
+  }
+}

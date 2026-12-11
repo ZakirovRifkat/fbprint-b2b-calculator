@@ -1,0 +1,21 @@
+<tui-textfield
+  class="fb-field-textfield fb-date-input__textfield"
+  [invalid]="invalid()"
+  [tuiTextfieldCleaner]="false"
+>
+  <!-- type="date": на телефоне Taiga кладёт поверх кнопки-календаря родной выбор даты,
+       на компьютере сама ставит type="text" и открывает свой календарь. -->
+  <input
+    tuiInputDate
+    type="date"
+    autocomplete="off"
+    [formControl]="innerControl"
+    [min]="minDay()"
+    [max]="maxDay()"
+    [id]="id()"
+    [readonly]="readonly()"
+    [attr.aria-describedby]="describedBy()"
+    [attr.aria-required]="ariaRequired()"
+  />
+  <tui-calendar *tuiDropdown />
+</tui-textfield>

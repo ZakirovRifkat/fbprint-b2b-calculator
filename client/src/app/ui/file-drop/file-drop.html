@@ -1,0 +1,104 @@
+<!-- Родное поле файла скрыто: окно выбора открывает кнопка (IMPZONE-01, IMPZONE-21). -->
+<input
+  #fileInput
+  class="fb-file-drop__input"
+  type="file"
+  hidden
+  aria-hidden="true"
+  tabindex="-1"
+  [accept]="accept()"
+  [multiple]="multiple()"
+  [disabled]="inactive()"
+  (change)="onInputChange()"
+/>
+
+<!--
+  Кнопка выбора одна во всех состояниях: её место в разметке не зависит от состояния,
+  поэтому фокус не теряется. Для fb-form-field кнопка — элемент ввода: id, aria-describedby
+  и aria-invalid по контракту FB_FIELD_CONTROL.
+-->
+<ng-template #pick>
+  <button
+    fbButton
+    type="button"
+    class="fb-file-drop__pick"
+    [variant]="isLarge() ? 'outline' : 'text'"
+    [id]="id()"
+    [disabled]="disabled()"
+    [loading]="loading()"
+    [attr.aria-label]="ariaLabel() || null"
+    [attr.aria-labelledby]="ariaLabelledby() || null"
+    [attr.aria-describedby]="buttonDescribedBy()"
+    [attr.aria-invalid]="invalid() ? 'true' : null"
+    (click)="open()"
+    (focus)="onPickFocus()"
+    (blur)="onPickBlur()"
+  >
+    {{ pickLabel() }}
+  </button>
+</ng-template>
+
+<ng-template #error>
+  <!-- Ключ меняется при каждом отказе: абзац создаётся заново, диктор объявляет ошибку снова. -->
+  @for (key of [errorKey()]; track key) {
+    @if (errorText()) {
+      <p class="fb-file-drop__error" role="alert" [id]="errorId">{{ errorText() }}</p>
+    }
+  }
+</ng-template>
+
+@if (isLarge()) {
+  <span class="fb-file-drop__mark" aria-hidden="true">
+    @if (loading()) {
+      <fb-spinner size="md" />
+    } @else {
+      <!-- IMPZONE-23: иконки скрыты от диктора (fb-icon ставит aria-hidden сам). -->
+      <fb-icon [name]="showChosen() ? 'circle-check' : 'upload'" size="lg" />
+    }
+  </span>
+  <div class="fb-file-drop__body">
+    <!-- IMPZONE-22: текст зоны — живая область. -->
+    <p class="fb-file-drop__text" aria-live="polite" [id]="textId">
+      @if (loading()) {
+        {{ loadingText() }}
+      } @else if (showChosen()) {
+        <strong class="fb-file-drop__chosen-label">{{ chosenLabel() }}</strong>
+        <span class="fb-file-drop__name">&ngsp;{{ chosenText() }}</span>
+      } @else if (label()) {
+        <strong class="fb-file-drop__label">{{ label() }}</strong>
+        <span class="fb-file-drop__drag-hint">: {{ dropHint() }}</span>
+      } @else {
+        <span class="fb-file-drop__drag-hint">{{ hintText() }}</span>
+      }
+    </p>
+    <ng-container [ngTemplateOutlet]="error" />
+  </div>
+  <ng-container [ngTemplateOutlet]="pick" />
+} @else {
+  @if (loading() || showChosen()) {
+    <span class="fb-file-drop__mark" aria-hidden="true">
+      @if (loading()) {
+        <fb-spinner size="sm" />
+      } @else {
+        <fb-icon name="circle-check" size="sm" />
+      }
+    </span>
+  }
+  <div class="fb-file-drop__body">
+    <p class="fb-file-drop__text" aria-live="polite" [id]="textId">
+      @if (loading()) {
+        <span>{{ loadingText() }}&ngsp;</span>
+      } @else if (showChosen()) {
+        <strong class="fb-file-drop__chosen-label">{{ chosenLabel() }}</strong>
+        <span class="fb-file-drop__name">&ngsp;{{ chosenText() }}&ngsp;</span>
+      } @else {
+        @if (label()) {
+          <span class="fb-file-drop__label">{{ label() }}:&ngsp;</span>
+        }
+        <span class="fb-file-drop__drag-hint">{{ hintText() }} {{ orText() }}&ngsp;</span>
+      }
+      <ng-container [ngTemplateOutlet]="pick" />
+    </p>
+    <ng-container [ngTemplateOutlet]="error" />
+  </div>
+}

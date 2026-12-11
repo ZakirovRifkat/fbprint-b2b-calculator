@@ -1,0 +1,45 @@
+<!-- Кнопки — обычные кнопки в порядке Tab, как на сайте (QTY-16): подпись для диктора из входа. -->
+<button
+  type="button"
+  class="fb-number-input__step fb-number-input__step--decrease"
+  [attr.aria-label]="decreaseLabel()"
+  [disabled]="decreaseDisabled()"
+  (pointerdown)="keepFocus($event, field)"
+  (click)="stepBy(-1)"
+>
+  <fb-icon name="minus" size="md" />
+</button>
+<!-- Без крестика очистки: на сайте его нет, а рядом кнопки «−» и «+». -->
+<tui-textfield
+  class="fb-field-textfield fb-number-input__textfield"
+  [tuiTextfieldCleaner]="false"
+  [invalid]="invalid()"
+>
+  <input
+    #field
+    tuiInputNumber
+    class="fb-number-input__input"
+    autocomplete="off"
+    [formControl]="innerControl"
+    [min]="min()"
+    [max]="max()"
+    [id]="id()"
+    [readonly]="readonly()"
+    [placeholder]="placeholder()"
+    [attr.aria-label]="ariaLabel()"
+    [attr.aria-describedby]="describedBy()"
+    [attr.aria-required]="ariaRequired()"
+    (keydown.arrowUp)="onArrow($event, 1)"
+    (keydown.arrowDown)="onArrow($event, -1)"
+  />
+</tui-textfield>
+<button
+  type="button"
+  class="fb-number-input__step fb-number-input__step--increase"
+  [attr.aria-label]="increaseLabel()"
+  [disabled]="increaseDisabled()"
+  (pointerdown)="keepFocus($event, field)"
+  (click)="stepBy(1)"
+>
+  <fb-icon name="plus" size="md" />
+</button>

@@ -1,0 +1,142 @@
+// Флажок. Вид — style.css старого сайта: .machine-select-list input, .size-round input,
+// .access-cell input, .email-orders input (18 px, accent-color --ink) и .remember-field input (20 px).
+// Сведено к одному виду: 18 px по умолчанию, 20 px — размер lg; выбранный — --ink.
+// Требования: login-dialog.md (LOGINDLG-04), category-dialog.md (CDLG-23a), pages/access.md (ACCP-04).
+@use 'breakpoints' as bp;
+
+// Область нажатия не меньше --tap. Отсчёт — от внутреннего края рамки, поэтому ещё минус 1 px.
+@mixin hit-area {
+  :host::after {
+    content: '';
+    position: absolute;
+    inset: calc((var(--fb-checkbox-size) - var(--tap)) / 2 - 1px);
+  }
+}
+
+:host {
+  // Сторона квадрата — токены --checkbox (18 px) и --checkbox-lg (20 px).
+  --fb-checkbox-size: var(--checkbox);
+
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: var(--fb-checkbox-size);
+  height: var(--fb-checkbox-size);
+  margin: 0;
+  padding: 0;
+  border: var(--border-field);
+  border-radius: var(--radius-xs);
+  background: var(--white);
+  color: var(--white);
+  vertical-align: middle;
+  appearance: none;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease),
+    border-color var(--duration-fast) var(--ease);
+
+  // Галочка или минус — иконки Taiga маской, цвет — currentColor.
+  // Запасной вид: без маски (нет поддержки или адреса) знак не рисуется, квадрат не заливается
+  // белым целиком — выбранный остаётся виден по фону --ink.
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: transparent;
+    mask: var(--fb-checkbox-check, linear-gradient(transparent, transparent)) center / 100%
+      no-repeat;
+    transform: scale(0);
+    transition: transform var(--duration-fast) var(--ease);
+  }
+
+  &:hover:not(:disabled) {
+    border-color: var(--ink);
+  }
+
+  &:checked,
+  &:indeterminate {
+    border-color: var(--ink);
+    background: var(--ink);
+
+    &::before {
+      transform: scale(1);
+    }
+  }
+
+  &:indeterminate::before {
+    mask-image: var(--fb-checkbox-minus, linear-gradient(transparent, transparent));
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: var(--disabled-opacity);
+  }
+
+  // Ошибка: красная рамка; кольцо снаружи, чтобы его было видно и у выбранного (фон --ink).
+  // После наведения и с не меньшим весом: наведение не перекрашивает рамку ошибки.
+  &[aria-invalid='true'],
+  &[aria-invalid='true']:hover:not(:disabled) {
+    border-color: var(--danger);
+    box-shadow: 0 0 0 1px var(--danger);
+  }
+}
+
+@supports (mask-image: none) {
+  :host::before {
+    background: currentColor;
+  }
+}
+
+:host(.fb-checkbox--lg) {
+  --fb-checkbox-size: var(--checkbox-lg);
+}
+
+// Сенсорный экран и узкий экран: область нажатия не меньше --tap, даже если подписи рядом нет.
+@include bp.touch {
+  @include hit-area;
+}
+
+@include bp.phone {
+  @include hit-area;
+}
+
+@include bp.reduced-motion {
+  :host,
+  :host::before {
+    transition: none;
+  }
+}
+
+// Режим высокой контрастности: свои системные цвета вместо подменённых браузером.
+@media (forced-colors: active) {
+  :host {
+    forced-color-adjust: none;
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+
+  :host(:checked),
+  :host(:indeterminate) {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  // Прозрачность в этом режиме не нужна: выключенный показан системным GrayText.
+  :host(:disabled) {
+    border-color: GrayText;
+    opacity: 1;
+  }
+
+  :host(:disabled:checked),
+  :host(:disabled:indeterminate) {
+    background: GrayText;
+    color: Canvas;
+  }
+
+  :host([aria-invalid='true']) {
+    border-width: 2px;
+    box-shadow: none;
+  }
+}

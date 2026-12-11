@@ -1,0 +1,45 @@
+<!-- Клик по лупе или отступу ставит фокус в поле. С клавиатуры рамка не нужна: Tab попадает в input. -->
+<!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+<div class="fb-search-field__frame" (click)="onFrameClick($event)">
+  <!-- SEARCH-01: лупа не нажимается, скрыта от диктора (fb-icon всегда aria-hidden). -->
+  <fb-icon class="fb-search-field__icon" name="search" [size]="iconSize()" />
+  <input
+    #input
+    class="fb-search-field__input"
+    type="search"
+    autocomplete="off"
+    enterkeyhint="search"
+    [id]="id()"
+    [value]="text()"
+    [placeholder]="placeholder()"
+    [disabled]="disabled()"
+    [readOnly]="readonly()"
+    [attr.aria-label]="ariaLabel() || null"
+    [attr.aria-describedby]="describedBy()"
+    [attr.aria-required]="ariaRequired()"
+    [attr.aria-invalid]="invalid() ? 'true' : null"
+    [attr.role]="isCombobox() ? 'combobox' : null"
+    [attr.aria-autocomplete]="isCombobox() ? 'list' : null"
+    [attr.aria-expanded]="isCombobox() ? ariaExpanded() : null"
+    [attr.aria-controls]="ariaControls() || null"
+    [attr.aria-activedescendant]="ariaActiveDescendant() || null"
+    [attr.aria-keyshortcuts]="escClears() ? 'Escape' : null"
+    (input)="onInput($event)"
+    (keydown)="onKeydown($event)"
+  />
+  @if (showClear()) {
+    <button
+      fbIconButton
+      class="fb-search-field__clear"
+      variant="ghost"
+      size="sm"
+      iconSize="sm"
+      tabindex="-1"
+      [ariaLabel]="clearLabel()"
+      (mousedown)="keepFocus($event)"
+      (click)="clear()"
+    >
+      <fb-icon name="x" />
+    </button>
+  }
+</div>
