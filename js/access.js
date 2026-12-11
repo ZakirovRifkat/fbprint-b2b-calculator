@@ -253,6 +253,8 @@ function openUserForm(user = null) {
   form.elements.role.value = user?.role ?? (roles.includes('Дизайнер') ? 'Дизайнер' : roles[0]);
   form.elements.newPassword.required = !user;
   form.elements.newPassword.placeholder = user ? 'Оставьте пустым — пароль не изменится' : '';
+  // Пароль обязателен только у нового пользователя.
+  $('#user-password-required').hidden = Boolean(user);
   $('#user-form-error').hidden = true;
   showUserPassword(false);
   setBusy('#user-submit', false);

@@ -52,12 +52,13 @@ test('companyArticles и newLayoutProblem: подсказки артикулов
   const { companyArticles, newLayoutProblem } = await import('../js/layouts.js');
   const articles = [{ companyId: 'ГФ', sku: '10165' }, { companyId: 'СВ', sku: '1' }, { companyId: 'ГФ', sku: '9' }];
   assert.deepEqual(companyArticles(articles, 'ГФ').map(a => a.sku), ['9', '10165']);
-  const ok = { company: 'ГФ', sku: '99999', size: '50х70', version: 1, picture: { name: 'a.jpg' } };
+  const ok = { company: 'ГФ', sku: '99999', size: '50х70', version: 1, picture: { name: 'a.jpg' }, pdf: { name: 'a.pdf' } };
   assert.equal(newLayoutProblem(ok), '');
   assert.equal(newLayoutProblem({ ...ok, company: '' }), 'Выберите компанию');
   assert.equal(newLayoutProblem({ ...ok, sku: ' ' }), 'Выберите артикул');
   assert.match(newLayoutProblem({ ...ok, size: '' }), /размер/);
   assert.match(newLayoutProblem({ ...ok, picture: null }), /JPEG/);
+  assert.match(newLayoutProblem({ ...ok, pdf: null }), /PDF/);
 });
 
 test('layoutsLink и parseLayoutsLink: адрес «Макетов» с фильтром по артикулу и обратно', async () => {

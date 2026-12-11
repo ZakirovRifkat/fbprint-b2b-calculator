@@ -483,6 +483,7 @@ export function openArticleForm(article = null) {
   $('#article-form-title').textContent = article ? `Артикул ${article.sku}` : 'Новый артикул';
   $('#article-form-error').hidden = true;
   // Компанию выбирают только у нового артикула. У сохранённого она показана текстом: сменить её нельзя.
+  $('#article-company-required').hidden = Boolean(article);
   const companies = $('#article-company');
   if (article) {
     companies.replaceChildren(node('span', 'article-company-name', companyName(article.companyId)));

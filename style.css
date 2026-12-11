@@ -848,3 +848,13 @@ body:has(#admin-badge:not([hidden])) .site-header{padding-top:var(--space-8)}
   line-height: 16px;
   pointer-events: none;
 }
+
+/* Обязательное поле: «Поле*» (решение от 11.12.2026). Звёздочка — только для глаз: обязательность у поля в разметке. */
+.required-mark {
+  margin-left: 2px;
+  color: var(--danger);
+}
+
+.required-mark[hidden] {
+  display: none;
+}

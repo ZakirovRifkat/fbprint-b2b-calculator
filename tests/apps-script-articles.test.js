@@ -543,12 +543,15 @@ test('новая версия: прежние файлы макета уходя
   ['ГФ_10165_3_80x120.jpg', 'ГФ_10165_3_80x120.ai', 'ГФ_10165_2_80x120.jpg'].forEach(name => h.disk.addFile(`${folder}/${name}`));
   seedLayouts(h);
   const admin = body => plain(h.call({ password: ADMIN, ...body }));
-  const start = admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', layoutFile: 'новый.jpg' });
+  // Новая версия без PDF не принимается: PDF обязателен, спуск — нет.
+  assert.match(admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', layoutFile: 'новый.jpg' }).error.message, /PDF/);
+  const start = admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', layoutFile: 'новый.jpg', pdfFile: 'новый.pdf' });
   assert.equal(start.version, 4);
   start.uploads.forEach(u => h.disk.addFile(u.path));
-  const done = admin({ action: 'layoutUploadFinish', company: 'ГФ', sku: '10165', size: '80х120', version: 4, file: start.file });
+  assert.match(admin({ action: 'layoutUploadFinish', company: 'ГФ', sku: '10165', size: '80х120', version: 4, file: start.file }).error.message, /PDF/);
+  const done = admin({ action: 'layoutUploadFinish', company: 'ГФ', sku: '10165', size: '80х120', version: 4, file: start.file, pdf: start.pdf });
   assert.deepEqual(done.archived.sort(), ['ГФ_10165_2_80x120.jpg', 'ГФ_10165_3_80x120.ai', 'ГФ_10165_3_80x120.jpg']);
-  assert.deepEqual(h.disk.filesIn(folder), ['ГФ_10165_4_80x120.jpg']);
+  assert.deepEqual(h.disk.filesIn(folder).sort(), ['ГФ_10165_4_80x120.jpg', 'ГФ_10165_4_80x120.pdf']);
   assert.deepEqual(h.disk.filesIn(`${folder}/Архив`).sort(), ['ГФ_10165_2_80x120.jpg', 'ГФ_10165_3_80x120.ai', 'ГФ_10165_3_80x120.jpg']);
   // На листе одна строка — актуальная версия 4.
   assert.deepEqual(admin({ action: 'layouts' }).layouts.find(l => l.sku === '10165').versions.map(v => v.version), [4]);
@@ -563,8 +566,8 @@ test('layoutUploadStart: номер версии ставит скрипт, пр
   seedLayouts(h);
   const admin = body => plain(h.call({ password: ADMIN, ...body }));
   // Старшая версия ГФ 10165 — 3 (строки «Макетов» и файлы на Диске): новая — 4, даже если прислали 1 или 7.
-  assert.equal(admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', version: 1, layoutFile: 'a.jpg' }).file, 'ГФ_10165_4_80x120.jpg');
-  assert.equal(admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', version: 7, layoutFile: 'a.jpg' }).file, 'ГФ_10165_4_80x120.jpg');
+  assert.equal(admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', version: 1, layoutFile: 'a.jpg', pdfFile: 'a.pdf' }).file, 'ГФ_10165_4_80x120.jpg');
+  assert.equal(admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', version: 7, layoutFile: 'a.jpg', pdfFile: 'a.pdf' }).file, 'ГФ_10165_4_80x120.jpg');
   // Артикула нет на «Артикулах» — новый макет не создаётся.
-  assert.match(admin({ action: 'layoutUploadStart', company: 'СВ', sku: '99999', size: '50x70', version: 1, layoutFile: 'b.jpg' }).error.message, /Артикула СВ 99999 нет на листе «Артикулы»/);
+  assert.match(admin({ action: 'layoutUploadStart', company: 'СВ', sku: '99999', size: '50x70', version: 1, layoutFile: 'b.jpg', pdfFile: 'b.pdf' }).error.message, /Артикула СВ 99999 нет на листе «Артикулы»/);
 });

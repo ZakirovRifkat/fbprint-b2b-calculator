@@ -3654,6 +3654,8 @@ function layoutUploadStartReply(request, role) {
   const wrong = chosen.find(part => !part.exts.includes(fileExt(request[part.field])));
   if (wrong) return { error: { code: 'LAYOUT_INVALID', message: wrong.error } };
   if (!chosen.length) return { error: { code: 'LAYOUT_INVALID', message: 'Выберите макет, PDF или спуск' } };
+  // У каждой новой версии есть PDF, спуск — по желанию (решение от 11.12.2026).
+  if (request.layoutFile && !request.pdfFile) return { error: { code: 'LAYOUT_INVALID', message: 'Добавьте PDF: у новой версии он обязателен' } };
   try {
     const files = listLayoutFiles(config.root, config.ordersRoot);
     const taken = new Set(files.map(file => layoutKey(file.name)));
@@ -3711,6 +3713,7 @@ function layoutUploadFinishReply(request, role) {
   const names = { layout: field(request.file, 200), pdf: field(request.pdf, 200), source: field(request.source, 200) };
   const version = Number(request.version);
   if (!Number.isInteger(version) || version < 1 || (!names.layout && !names.pdf && !names.source)) return { error: { code: 'LAYOUT_INVALID', message: 'Загрузка заполнена неверно' } };
+  if (names.layout && !names.pdf) return { error: { code: 'LAYOUT_INVALID', message: 'Добавьте PDF: у новой версии он обязателен' } };
   const folder = layoutFolder(config.root, layout.company.prefix, layout.sku);
   const exists = name => diskRequest('get', '/resources', { path: `${folder}/${name}`, fields: 'name' }).code === 200;
   try {

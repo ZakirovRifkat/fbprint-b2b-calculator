@@ -303,8 +303,11 @@ function syncFileFields() {
   $('#layout-file-drop .layout-drop-text').firstChild.textContent = latest ? 'Заменить: перетащите файл сюда или ' : 'Перетащите файл сюда или ';
   $('#layout-source-drop .layout-drop-text').firstChild.textContent = 'Добавить: перетащите файл сюда или ';
   $('#layout-pdf-drop .layout-drop-text').firstChild.textContent = 'Добавить: перетащите файл сюда или ';
+  // Звёздочки: у нового макета обязательны картинка и PDF; у новой версии (выбран JPEG) — PDF.
+  $('#layout-file-required').hidden = !form.layout.isNew;
+  $('#layout-pdf-required').hidden = !(form.layout.isNew || form.files.layout);
   $('#layout-pdf-hint').textContent = form.files.layout || !latest
-    ? 'Файл .pdf той же версии.'
+    ? 'Файл .pdf той же версии, обязателен.'
     : `PDF версии ${latest.version}.${latest.pdf ? ' У неё уже есть PDF — новый можно добавить только к новой версии.' : ''}`;
   $('#layout-file-hint').textContent = form.files.layout
     ? `Станет версией ${next}.${latest ? ' Прежние версии уйдут в папку «Архив» макета на Диске.' : ''}`
@@ -331,13 +334,17 @@ export function companyArticles(articles, companyId) {
 }
 
 // Ошибка нового макета в «Добавить макет» или ''. Номер версии сайт не спрашивает: его ставит скрипт.
-export function newLayoutProblem({ company, sku, size, picture }) {
+export function newLayoutProblem({ company, sku, size, picture, pdf }) {
   if (!company) return 'Выберите компанию';
   if (!String(sku ?? '').trim()) return 'Выберите артикул';
   if (!size) return 'Укажите размер: обе стороны в миллиметрах или диаметр';
   if (!picture) return 'Выберите картинку макета JPEG';
+  if (!pdf) return PDF_REQUIRED;
   return '';
 }
+
+// У каждой новой версии есть PDF, спуск — по желанию (решение от 11.12.2026).
+export const PDF_REQUIRED = 'Добавьте PDF: у новой версии он обязателен';
 
 // Артикулы компании, у которых ещё нет макета: «Добавить макет» — только для них (решение от 11.12.2026).
 // Макет уже есть — новую версию загружают кнопкой «Изменить» на его карточке.
@@ -454,7 +461,7 @@ async function submitNewLayout() {
   const sku = $('#layout-new-sku').value;
   const size = composeSize({ round: $('#layout-size-round').checked, a: $('#layout-size-a').value, b: $('#layout-size-b').value });
   const { layout: picture, pdf, source } = form.files;
-  const problem = newLayoutProblem({ company, sku, size, picture });
+  const problem = newLayoutProblem({ company, sku, size, picture, pdf });
   if (problem) {
     error.textContent = problem;
     error.hidden = false;
@@ -502,6 +509,11 @@ async function submitLayoutForm(event) {
   const { layout: picture, pdf, source } = form.files;
   if (!picture && !pdf && !source) {
     $('#layout-dialog').close();
+    return;
+  }
+  if (picture && !pdf) {
+    error.textContent = PDF_REQUIRED;
+    error.hidden = false;
     return;
   }
   setLayoutBusy(true);
