@@ -2612,7 +2612,7 @@ function saveCompanyReply(request, role) {
     const own = companies.find(item => layoutKey(item.prefix) === layoutKey(prefix));
     const customerColumn = headerColumn(sheet, 'Заказчик');
     // Правка: префикс — номер компании и не меняется; меняются название (если прислано) и заказчик.
-    // Название переименовывается везде сразу: на листах заявок, «Артикулы» и «Напечатано» стоит префикс.
+    // Название переименовывается везде сразу: на листах заявок, «Артикулы» и «Макеты» стоит префикс.
     if (editing) {
       if (!own) return articleError('COMPANY_CHANGED', 'Компании уже нет на листе. Обновите страницу');
       if (name) {
@@ -3251,7 +3251,7 @@ function readTechData() {
       round: answer(row.round)
     })),
     ...techLayouts(techArticles(spreadsheet)),
-    printed: readPrinted(spreadsheet)
+    printed: readPrinted()
   };
 }
 
@@ -3283,7 +3283,6 @@ function techLayouts(articles) {
 // Та же отметка — в пользовательском свойстве JPEG на Диске (LAYOUT_PRINTED_PROPERTY) одной строкой
 // «FB-0041, FB-0042 · 10.12.2026» (splitPrintedMark делит её на две колонки): версия, вернувшаяся
 // из «Архива», получает её обратно. Отметка есть — макет «Повтор», нет — «Новый»; новая версия — новая строка без неё.
-const PRINTED_SHEET = 'Напечатано';
 const PRINTED_HISTORY = 'История технолога';
 const LAYOUT_PRINTED_PROPERTY = 'fbprint_printed';
 
@@ -3300,18 +3299,9 @@ function splitPrintedMark(mark) {
   return at < 0 ? { printed: value, printedDate: '' } : { printed: value.slice(0, at), printedDate: value.slice(at + 3) };
 }
 
-// [{ layout, orders }] — напечатанные версии: строки «Макетов» с отметкой и старый лист «Напечатано», пока он есть.
-function readPrinted(spreadsheet) {
-  const printed = readLayoutRows().filter(item => item.printed).map(item => ({ layout: item.file, orders: printedOrders(item.printed) }));
-  const sheet = spreadsheet.getSheetByName(PRINTED_SHEET);
-  if (sheet && sheet.getLastRow() >= 2) {
-    sheet.getRange(2, 1, sheet.getLastRow() - 1, 4).getValues().forEach(row => {
-      const layout = text(row[0] ?? '');
-      const orders = text(row[3] ?? '');
-      if (layout) printed.push({ layout, orders: orders === PRINTED_HISTORY ? [] : orders.split(',').map(text).filter(Boolean) });
-    });
-  }
-  return printed;
+// [{ layout, orders }] — напечатанные версии: строки «Макетов» с отметкой. Старый лист «Напечатано» скрыт и не читается (11.12.2026).
+function readPrinted() {
+  return readLayoutRows().filter(item => item.printed).map(item => ({ layout: item.file, orders: printedOrders(item.printed) }));
 }
 
 // Отметка в свойстве файла на Диске. Не записалась — только предупреждение: отметка на листе уже есть.

@@ -480,7 +480,7 @@ test('techErrorText: причина сервера, старый скрипт б
   assert.equal(techErrorText(new TypeError('Failed to fetch')), 'Не удалось загрузить данные техтаблицы. Попробуйте ещё раз');
 });
 
-test('Новый/Повтор: по файлу макета и листу «Напечатано»; та же техтаблица ещё раз — снова «Новый»', async () => {
+test('Новый/Повтор: по файлу макета и отметкам о печати; та же техтаблица ещё раз — снова «Новый»', async () => {
   const { layoutsToMark, printedStatus } = await import('../js/tech-table.js');
   const printed = [
     { layout: 'ГФ_10165_3_80x120.jpg', orders: [] },
