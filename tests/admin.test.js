@@ -254,3 +254,12 @@ test('statusSelect: два значения как в таблице; смена
   assert.equal(statusSelect({ number: 'FB-0002', status: 'shipped' }).value, 'shipped');
   assert.equal(statusSelect({ number: 'FB-0002', status: 'shipped' }, { busy: 'status' }).disabled, true);
 });
+
+test('notifyForbidden: подсказка о недостающем доступе, одна и та же — не чаще раза в 30 секунд', async () => {
+  const { notifyForbidden } = await import('../js/admin.js');
+  const text = 'Не хватает доступа: «Скачивать техтаблицу». Его выдаёт администратор на странице «Доступы».';
+  assert.equal(notifyForbidden(text, 1000), true);
+  assert.equal(notifyForbidden(text, 20000), false);
+  assert.equal(notifyForbidden(text, 31001), true);
+  assert.equal(notifyForbidden('Не хватает доступа: «Видеть макеты».', 31002), true);
+});

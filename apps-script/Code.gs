@@ -284,7 +284,7 @@ function doPost(e) {
   if (access.error) return json({ error: access.error });
   // Разрешение на действие — по листу «Доступы». Дальше обработчики видят роль 'admin': проверка уже прошла.
   const needed = ACTION_PERMISSIONS[order.action];
-  if (needed && !needed.some(key => can(access, key))) return json({ error: FORBIDDEN });
+  if (needed && !needed.some(key => can(access, key))) return json({ error: forbidden(needed) });
   const role = needed ? 'admin' : access.role;
 
   if (order.action === 'catalog') {
@@ -1991,6 +1991,17 @@ function articleLayoutList(entries, files, columns = { machine: -1, print: -1 })
 }
 
 // Ответ на articleLayouts. Только администратору.
+// Категории листа «Категории» для окна артикула: [{ id, size, color, customer }].
+function articleCategories(spreadsheet) {
+  const customerAt = sheetHeader(spreadsheet.getSheetByName('Категории')).indexOf('Заказчик');
+  return rows(spreadsheet, 'Категории', 1).filter(row => text(row[0])).map(row => ({
+    id: text(row[0]),
+    size: text(row[1]),
+    color: text(row[2]),
+    customer: customerAt < 0 ? '' : text(row[customerAt] ?? '')
+  }));
+}
+
 function articleLayoutsReply(role) {
   if (role !== 'admin') return { error: ADMIN_REQUIRED };
   const config = layoutsConfig();
@@ -2022,6 +2033,9 @@ function articleLayoutsReply(role) {
       machines: readMachines(spreadsheet),
       // Варианты с листа «Пиклисты»: «Печать» — для списка печати. Нет листа — null.
       picklists: readPicklists(spreadsheet),
+      // Категории для списка «Категория» окна артикула: номер, размер, цветность, заказчик, без цен.
+      // Не из каталога: каталог сотруднику без «Все компании» категорий не отдаёт (решение от 11.12.2026).
+      categories: articleCategories(spreadsheet),
       articles
     };
   } catch (error) {
@@ -3496,11 +3510,16 @@ function layoutsReply(role) {
     const files = listLayoutFiles(config.root, config.ordersRoot);
     const byName = new Map(files.map(file => [layoutKey(file.name), file]));
     const articles = new Map();
+    // Артикулы для «Добавить макет»: компания, номер, наименование и размер (из категории, иначе из «Размера»
+    // артикула). Цен здесь нет: окно работает и у роли без расчёта (дизайнер), каталог с ценами ей не отдаётся.
+    const categorySizes = new Map(rows(spreadsheet, 'Категории', 1).filter(row => text(row[0])).map(row => [text(row[0]), text(row[1])]));
+    const articleList = [];
     articleEntries(spreadsheet).forEach(({ values, company }) => {
       const sku = text(values[2] ?? '');
       if (!sku) return;
       const key = `${layoutKey(company.prefix)}|${layoutKey(sku)}`;
       if (!articles.has(key)) articles.set(key, { name: text(values[5] ?? ''), current: text(values[LAYOUT_COLUMN - 1] ?? '') });
+      articleList.push({ companyId: company.id, sku, name: text(values[5] ?? ''), size: categorySizes.get(text(values[0] ?? '')) || text(values[3] ?? '') });
     });
     const groups = new Map();
     readLayoutRows().filter(item => item.sku).forEach(item => {
@@ -3543,6 +3562,7 @@ function layoutsReply(role) {
       ok: true,
       role,
       companies: readCompanies().map(({ id, name, customer }) => ({ id, name, customer })),
+      articles: articleList,
       layouts
     };
   } catch (error) {
@@ -3891,6 +3911,18 @@ const ACTION_PERMISSIONS = {
   deleteUser: ['access']
 };
 const FORBIDDEN = { code: 'ADMIN_REQUIRED', message: 'Нет доступа к этому действию' };
+
+// Отказ по правам с названием недостающего разрешения: «Не хватает доступа: «Скачивать техтаблицу»…».
+// needed — коды, любого из которых хватило бы. Код ошибки прежний: сайт по нему понимает, что дело в правах.
+function forbidden(needed) {
+  const titles = needed.map(key => (PERMISSIONS.find(item => item.key === key) || {}).title).filter(Boolean);
+  if (!titles.length) return FORBIDDEN;
+  return {
+    code: 'ADMIN_REQUIRED',
+    message: `Не хватает доступа: «${titles.join('» или «')}». Его выдаёт администратор на странице «Доступы».`,
+    permissions: needed
+  };
+}
 
 const roleKey = name => text(name).toLocaleLowerCase('ru-RU').replace(/ё/g, 'е');
 

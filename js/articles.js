@@ -134,6 +134,8 @@ export async function loadArticles({ force = false } = {}) {
       view.fileNames = Array.isArray(payload.fileNames) ? payload.fileNames : [];
       // Старый скрипт машин не отдаёт: тогда полей «Машина» и «Печать» в форме нет.
       view.machines = Array.isArray(payload.machines) ? payload.machines : [];
+      // Категории — из ответа «Артикулов»: каталог с ценами отдаёт их не каждой роли.
+      view.categories = Array.isArray(payload.categories) ? payload.categories : (state.data.categories ?? []);
       // Пиклист «Печать» с листа «Пиклисты». Нет — печать выбирается из красок машины.
       view.prints = Array.isArray(payload.picklists?.print) ? payload.picklists.print : null;
       view.loaded = true;
@@ -415,7 +417,7 @@ function fillLayoutField(article) {
 // остаётся то, что записано у артикула.
 function fillFromCategory(fallback = {}) {
   const form = $('#article-form');
-  const category = (state.data.categories ?? []).find(item => item.id === form.elements.category.value);
+  const category = (view.categories ?? []).find(item => item.id === form.elements.category.value);
   form.elements.size.value = category ? sheetSize(category.size) : fallback.size ?? '';
   form.elements.color.value = category ? category.color : fallback.color ?? '';
 }
@@ -433,12 +435,12 @@ const formCompany = () => editing?.companyId ?? $('#article-form').querySelector
 function fillCategorySelect(selected) {
   const select = $('#article-category');
   const options = [new Option('Выберите категорию', '')];
-  categoriesForCompany(state.data.categories, view.companies, formCompany()).forEach(category => {
+  categoriesForCompany(view.categories, view.companies, formCompany()).forEach(category => {
     options.push(new Option(`${category.id} · ${category.size} · ${category.color}`, category.id));
   });
   // Категория из таблицы, которой нет в каталоге, остаётся видна, чтобы её не потерять молча.
   if (selected && !options.some(option => option.value === selected)) {
-    const known = (state.data.categories ?? []).some(category => category.id === selected);
+    const known = (view.categories ?? []).some(category => category.id === selected);
     options.push(new Option(`${selected} · ${known ? 'категория другого заказчика' : 'нет на листе «Категории»'}`, selected));
   }
   select.replaceChildren(...options);
@@ -613,7 +615,7 @@ function initArticleForm(onCatalogChange) {
   $('#article-company').addEventListener('change', event => {
     if (event.target.name !== 'company') return;
     const current = $('#article-category').value;
-    fillCategorySelect(categoriesForCompany(state.data.categories, view.companies, formCompany()).some(item => item.id === current) ? current : '');
+    fillCategorySelect(categoriesForCompany(view.categories, view.companies, formCompany()).some(item => item.id === current) ? current : '');
     fillFromCategory();
   });
   // Сменили машину — список печати заново: только её краски; выбранная печать остаётся, если машина её печатает.

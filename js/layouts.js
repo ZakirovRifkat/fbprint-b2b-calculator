@@ -5,7 +5,6 @@
 import { $ } from './format.js';
 import { TRASH_ICON, adminErrorText, can, postAction } from './admin.js';
 import { layoutPreviewsRequest } from './articles.js';
-import { state } from './state.js';
 import { composeSize, parseSize } from './categories.js';
 import { confirmAction } from './confirm.js';
 import { downloadLayoutFile, showLayoutVisual } from './layout-visual.js';
@@ -38,7 +37,7 @@ export function layoutChoiceProblem(kind, file) {
 // Ключ макета для запросов: компания и артикул, у макета без артикула — название.
 export const layoutRef = layout => ({ company: layout.company, sku: layout.sku });
 
-const view = { list: [], companies: [], loaded: false, loading: null, error: '', filter: { company: '', query: '' }, pendingAdd: null };
+const view = { list: [], companies: [], articles: [], loaded: false, loading: null, error: '', filter: { company: '', query: '' }, pendingAdd: null };
 
 // Ссылка из окна артикула (#layouts?company=ГФ&sku=19685): фильтр по артикулу, адрес — обычный #layouts.
 // add=1 — у артикула нет макета: после загрузки списка открывается «Добавить макет» с ним.
@@ -97,6 +96,8 @@ export async function loadLayouts({ force = false } = {}) {
       const payload = await layoutsRequest();
       view.list = Array.isArray(payload.layouts) ? payload.layouts : [];
       view.companies = Array.isArray(payload.companies) ? payload.companies : [];
+      // Артикулы с размером — из ответа «Макетов», а не из каталога: роль без расчёта каталога не получает.
+      view.articles = Array.isArray(payload.articles) ? payload.articles : [];
       view.loaded = true;
     } catch (error) {
       console.warn('Макеты не загружены:', error);
@@ -365,7 +366,7 @@ export function articlesWithoutLayout(articles, layouts, companyId) {
 // Артикул — только из артикулов выбранной компании: своего номера вписать нельзя (решение от 10.12.2026).
 function fillNewSkus(preset = '') {
   const company = $('#layout-new-company').value;
-  const articles = articlesWithoutLayout(state.data.articles, view.list, company);
+  const articles = articlesWithoutLayout(view.articles, view.list, company);
   const select = $('#layout-new-sku');
   select.replaceChildren(
     new Option(articles.length ? 'Выберите артикул' : 'У компании нет артикулов без макета', ''),
@@ -380,10 +381,9 @@ function fillNewSkus(preset = '') {
 function syncNewArticle() {
   const company = $('#layout-new-company').value;
   const sku = $('#layout-new-sku').value;
-  const article = companyArticles(state.data.articles, company).find(item => item.sku === sku);
-  const category = article && (state.data.categories ?? []).find(item => item.id === article.categoryId);
-  if (category?.size) {
-    const size = parseSize(category.size);
+  const article = companyArticles(view.articles, company).find(item => item.sku === sku);
+  if (article?.size) {
+    const size = parseSize(article.size);
     $('#layout-size-round').checked = size.round;
     $('#layout-size-a').value = size.a;
     $('#layout-size-b').value = size.b;
@@ -396,7 +396,9 @@ function syncNewArticle() {
 }
 
 function openNewLayoutForm(preset = null) {
-  const companies = state.data.companies ?? [];
+  // Компании, у которых есть артикулы: пустых в списке нет.
+  const withArticles = new Set(view.articles.map(item => item.companyId));
+  const companies = view.companies.filter(company => withArticles.has(company.id));
   form.layout = { company: preset?.company || companies[0]?.id || '', sku: '', name: '', size: '', versions: [], isNew: true, known: false };
   form.files = { layout: null, pdf: null, source: null };
   $('#layout-form').reset();

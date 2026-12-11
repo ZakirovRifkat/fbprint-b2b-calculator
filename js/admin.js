@@ -3,6 +3,7 @@
 // Клиент с обычным паролем ничего отсюда не видит.
 import { state } from './state.js';
 import { accessPassword } from './auth.js';
+import { toast } from './toast.js';
 import { apiUrl, failureReason } from './load.js';
 
 // Пока папки собираются, список заявок у администратора обновляется сам.
@@ -113,6 +114,22 @@ export function adminErrorText(error, prefix) {
   return `${prefix}: ${failureReason(error ?? {})}`;
 }
 
+// Отказ по правам — всплывающая подсказка с недостающим разрешением (текст даёт скрипт). Одну и ту же
+// подсказку не повторяем чаще раза в 30 секунд: фоновые запросы не должны засыпать экран.
+const forbiddenShown = new Map();
+export function notifyForbidden(text, now = Date.now()) {
+  const message = String(text || 'Не хватает доступа к этому действию. Его выдаёт администратор на странице «Доступы».');
+  if (now - (forbiddenShown.get(message) ?? -Infinity) < 30000) return false;
+  forbiddenShown.set(message, now);
+  // Подсказка не должна ломать сам запрос: нет места для неё на странице — просто не показываем.
+  try {
+    toast(message, { persist: true });
+  } catch (error) {
+    console.warn('Подсказка о правах не показана:', error);
+  }
+  return true;
+}
+
 // POST к Apps Script с паролем. Ошибка сервера — Error с .code и .reason (текст для человека).
 // ADMIN_REQUIRED — нет разрешения на действие: роль не меняется, разрешения обновит следующий catalog/orders.
 export async function postAction(action, fields = {}, timeoutMs) {
@@ -133,6 +150,7 @@ export async function postAction(action, fields = {}, timeoutMs) {
       const error = new Error(code || 'NO_ANSWER');
       error.code = code || '';
       error.reason = payload?.error?.message || 'Сервер ответил с ошибкой';
+      if (code === 'ADMIN_REQUIRED') notifyForbidden(error.reason);
       throw error;
     }
     return payload;

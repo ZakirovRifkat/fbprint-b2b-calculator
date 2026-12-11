@@ -571,3 +571,11 @@ test('layoutUploadStart: номер версии ставит скрипт, пр
   // Артикула нет на «Артикулах» — новый макет не создаётся.
   assert.match(admin({ action: 'layoutUploadStart', company: 'СВ', sku: '99999', size: '50x70', version: 1, layoutFile: 'b.jpg', pdfFile: 'b.pdf' }).error.message, /Артикула СВ 99999 нет на листе «Артикулы»/);
 });
+
+test('articleLayouts: категории для окна артикула — номер, размер, цветность, заказчик, без цен', () => {
+  const h = loadCodeGs({ layouts: LAYOUTS });
+  const reply = plain(h.call({ action: 'articleLayouts', password: ADMIN }));
+  assert.ok(reply.categories.length > 0);
+  reply.categories.forEach(category => assert.deepEqual(Object.keys(category).sort(), ['color', 'customer', 'id', 'size']));
+  assert.ok(reply.categories.every(category => category.id && category.size));
+});

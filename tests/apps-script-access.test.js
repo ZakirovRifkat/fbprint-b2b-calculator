@@ -40,7 +40,17 @@ test('дизайнер: входит своим паролем, видит ма�
   for (const action of ['articleLayouts', 'orders', 'deleteLayoutVersion', 'access', 'customers']) {
     assert.equal(h.call({ password: DESIGNER, action }).error?.code, 'ADMIN_REQUIRED', action);
   }
-  assert.notEqual(h.call({ password: DESIGNER, action: 'layouts' }).error?.code, 'ADMIN_REQUIRED');
+  // Отказ называет недостающее разрешение.
+  assert.equal(h.call({ password: DESIGNER, action: 'deleteLayoutVersion' }).error.message, 'Не хватает доступа: «Удалять версии макетов». Его выдаёт администратор на странице «Доступы».');
+  assert.match(h.call({ password: DESIGNER, action: 'techData' }).error.message, /«Скачивать техтаблицу»/);
+  const layouts = plain(h.call({ password: DESIGNER, action: 'layouts' }));
+  assert.notEqual(layouts.error?.code, 'ADMIN_REQUIRED');
+  // «Добавить макет» у дизайнера: артикулы с размером приходят с «Макетами», без цен.
+  assert.equal(layouts.error, undefined);
+  assert.ok(layouts.articles.length > 0);
+  const first = layouts.articles[0];
+  assert.deepEqual(Object.keys(first).sort(), ['companyId', 'name', 'size', 'sku']);
+  assert.ok(first.size);
   assert.equal(h.call({ password: DESIGNER, action: 'order', lines: [] }).error?.code, 'ADMIN_REQUIRED');
 });
 
