@@ -15,8 +15,26 @@ export function base64Blob(data, type) {
   return new Blob([bytes], { type });
 }
 
-// Макет в полном качестве в новой вкладке: сам JPEG с Диска (layoutImage). Вкладку открываем сразу по нажатию —
-// иначе браузер её заблокирует; пока файл идёт, в ней «Загружаем макет…». Не дали вкладку — открываем ссылкой.
+// Сам JPEG как Blob. Быстро: браузер скачивает файл прямо по ссылке Яндекса (layoutDownload) — без Referer
+// Яндекс отдаёт его и разрешает сайту прочитать (8 МБ ≈ 3 с, проверено 11.12.2026). Не вышло — через скрипт
+// (layoutImage): файл идёт Яндекс → Google → браузер, 8 МБ ≈ 20 с.
+export async function fetchLayoutImage(path) {
+  try {
+    const { href } = await layoutDownloadRequest(path);
+    const response = await fetch(href, { referrerPolicy: 'no-referrer', credentials: 'omit' });
+    if (!response.ok) throw new Error(`Яндекс Диск ответил ${response.status}`);
+    const blob = await response.blob();
+    if (!blob.size) throw new Error('пустой файл');
+    return blob.type.startsWith('image/') ? blob : new Blob([blob], { type: 'image/jpeg' });
+  } catch (error) {
+    console.warn('Макет не скачался напрямую, берём через скрипт:', error);
+    const reply = await layoutImageRequest(path);
+    return base64Blob(reply.data, reply.type || 'image/jpeg');
+  }
+}
+
+// Макет в полном качестве в новой вкладке. Вкладку открываем сразу по нажатию — иначе браузер её заблокирует;
+// пока файл идёт, в ней «Загружаем макет…». Не дали вкладку — открываем ссылкой.
 export async function openLayoutImage(path, file) {
   const tab = window.open('', '_blank');
   if (tab) {
@@ -24,8 +42,7 @@ export async function openLayoutImage(path, file) {
     tab.document.body.textContent = 'Загружаем макет…';
   }
   try {
-    const reply = await layoutImageRequest(path);
-    const url = URL.createObjectURL(base64Blob(reply.data, reply.type || 'image/jpeg'));
+    const url = URL.createObjectURL(await fetchLayoutImage(path));
     if (tab && !tab.closed) tab.location.href = url;
     else {
       const link = document.createElement('a');
