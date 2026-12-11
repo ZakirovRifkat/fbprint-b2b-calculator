@@ -608,3 +608,33 @@ test('спуск в PDF: имя с пометкой «_спуск», не сов
   assert.equal(row[sheet[0].indexOf('PDF')], 'ГФ_10165_1_80x120.pdf');
   assert.equal(row[sheet[0].indexOf('Спуск')], 'ГФ_10165_1_80x120_спуск.pdf');
 });
+
+test('saveArticle: макет уже лежит на Диске — прикрепляется к новому артикулу, строка на «Макеты», старые версии в «Архив»', () => {
+  const h = loadCodeGs({ layouts: [] });
+  const folder = `${DISK_ROOT}/ГФ/ГФ_30001`;
+  [`${DISK_ROOT}/ГФ`, folder].forEach(p => h.disk.addDir(p));
+  ['ГФ_30001_1_80x120.jpg', 'ГФ_30001_2_80x120.jpg', 'ГФ_30001_2_80x120.pdf', 'ГФ_30001_2_80x120_спуск.pdf'].forEach(name => h.disk.addFile(`${folder}/${name}`));
+  const reply = plain(h.call({ action: 'saveArticle', password: ADMIN, company: 'ГФ', article: article() }));
+  assert.equal(reply.ok, true);
+  assert.deepEqual(reply.layout, { file: 'ГФ_30001_2_80x120.jpg', version: 2 });
+  const row = h.sheets[GF].data[reply.row - 1];
+  assert.equal(row[7], 'ГФ_30001_2_80x120.jpg');
+  assert.deepEqual(h.disk.filesIn(`${folder}/Архив`), ['ГФ_30001_1_80x120.jpg']);
+  const sheet = h.sheets['Макеты'].data;
+  const line = sheet.find(r => r[sheet[0].indexOf('Файл')] === 'ГФ_30001_2_80x120.jpg');
+  const at = title => line[sheet[0].indexOf(title)];
+  assert.deepEqual([at('Версия'), at('PDF'), at('Спуск'), at('Загрузил')], ['2', 'ГФ_30001_2_80x120.pdf', 'ГФ_30001_2_80x120_спуск.pdf', 'найден на Диске']);
+});
+
+test('saveArticle: макет не в своей папке — переезжает в папку макета; файла нет — артикул сохраняется без макета', () => {
+  const h = loadCodeGs({ layouts: [] });
+  h.disk.addDir(`${DISK_ROOT}/ГФ`);
+  h.disk.addFile(`${DISK_ROOT}/ГФ/ГФ_30001_80x120.jpg`);
+  const reply = plain(h.call({ action: 'saveArticle', password: ADMIN, company: 'ГФ', article: article() }));
+  assert.deepEqual(reply.layout, { file: 'ГФ_30001_80x120.jpg', version: 1 });
+  assert.deepEqual(h.disk.filesIn(`${DISK_ROOT}/ГФ/ГФ_30001`), ['ГФ_30001_80x120.jpg']);
+  const none = plain(h.call({ action: 'saveArticle', password: ADMIN, company: 'ГФ', article: article({ sku: '30002' }) }));
+  assert.equal(none.ok, true);
+  assert.equal(none.layout, undefined);
+  assert.equal(h.sheets[GF].data[none.row - 1][7], '');
+});

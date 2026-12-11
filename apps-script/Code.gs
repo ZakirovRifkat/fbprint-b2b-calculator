@@ -2415,12 +2415,67 @@ function saveArticleReply(request, role) {
       sheet.getRange(writeRow, columns.print + 1).setValue(machineInput.print);
     }
     SpreadsheetApp.flush();
-    return { ok: true, company: company.id, row: writeRow, sku };
+    const reply = { ok: true, company: company.id, row: writeRow, sku };
+    // Макет может уже лежать на Диске (сайт встроили в готовую работу: 184 макета без артикула на листе).
+    // У артикула без «Макета» ищем его файлы и прикрепляем. Не вышло — артикул всё равно сохранён.
+    if (!text(prepared.values[LAYOUT_COLUMN - 1] ?? '')) {
+      const found = attachExistingLayout(company, sku, text(prepared.values[3] ?? ''));
+      if (found && found.file) reply.layout = found;
+      else if (found && found.error) reply.layoutWarning = found.error;
+    }
+    return reply;
   } catch (error) {
     console.error(error);
     return articleError('ARTICLE_SAVE_FAILED', `Не удалось сохранить артикул: ${error.message}`);
   } finally {
     lock.releaseLock();
+  }
+}
+
+// Макет артикула, который уже лежит на Диске: картинка «ГФ_19228_…jpg» в папке макетов (не в «Архиве»), самая новая
+// версия. Файлы этой версии переезжают в папку макета артикула, прочие версии там — в «Архив»; имя встаёт в «Макет»
+// и «Версию» строк артикула, на «Макеты» — строка версии («Загрузил» — «найден на Диске»), отметка о печати — из
+// свойств файла. → { file, version } | { error } | null (файла нет или Диск не настроен).
+function attachExistingLayout(company, sku, size) {
+  const config = layoutsConfig();
+  if (!config.token || config.error) return null;
+  try {
+    const files = listLayoutFiles(config.root, config.ordersRoot).filter(file => file.path.indexOf(`/${LAYOUT_ARCHIVE_FOLDER}/`) < 0);
+    const own = files.filter(file => {
+      const parsed = parseLayoutName(file.name);
+      return parsed && layoutKey(parsed.prefix) === layoutKey(company.layoutPrefix) && layoutKey(parsed.sku) === layoutKey(sku);
+    });
+    const pictures = own.filter(file => ['jpg', 'jpeg'].includes(fileExt(file.name))).sort(byPath);
+    if (!pictures.length) return null;
+    const picture = pictures.reduce((best, file) => (layoutFileVersion(file.name) > layoutFileVersion(best.name) ? file : best));
+    const stem = versionStem(picture.name);
+    const dir = parentPath(picture.path);
+    const siblings = own.filter(file => parentPath(file.path) === dir && layoutKey(versionStem(file.name)) === layoutKey(stem));
+    const folder = layoutFolder(config.root, company.prefix, sku);
+    ensureDiskFolder(folder);
+    if (diskPathKey(dir) !== diskPathKey(folder)) {
+      siblings.forEach(file => {
+        const reply = diskRequest('post', '/resources/move', { from: file.path, path: `${folder}/${file.name}`, overwrite: 'false' });
+        if (reply.code >= 300 && reply.code !== 202) throw new Error(`${file.name} не перенесён в папку макета: ${reply.code}`);
+      });
+    }
+    archiveOlderVersions(folder, stem);
+    const version = layoutFileVersion(picture.name);
+    const pdf = (siblings.find(file => fileExt(file.name) === 'pdf' && !isSourceFile(file.name)) || {}).name || '';
+    const source = (siblings.find(file => isSourceFile(file.name)) || {}).name || '';
+    articleRowsWithSku(sku, company.layoutPrefix).forEach(place => {
+      place.sheet.getRange(place.row, LAYOUT_COLUMN).setValue(picture.name);
+      const versionColumn = articleExtraColumns(place.sheet).version;
+      if (versionColumn >= 0) place.sheet.getRange(place.row, versionColumn + 1).setValue(version);
+    });
+    saveCurrentLayoutRow(Object.assign({
+      company: company.layoutPrefix, sku, size, version, file: picture.name, pdf, source,
+      by: 'найден на Диске', date: Utilities.formatDate(new Date(), TIME_ZONE, 'dd.MM.yyyy')
+    }, splitPrintedMark(printedProperty(`${folder}/${picture.name}`))));
+    return { file: picture.name, version };
+  } catch (error) {
+    console.warn(`Макет ${company.prefix} ${sku} не прикреплён: ${error.message}`);
+    return { error: `Макет на Диске не прикреплён: ${error.message}` };
   }
 }
 
