@@ -84,3 +84,10 @@ test('base64Blob: байты из base64 и тип картинки', async () =
   assert.equal(blob.type, 'image/jpeg');
   assert.equal(Buffer.from(await blob.arrayBuffer()).toString(), 'jpg-bytes');
 });
+
+test('trashText: что уйдёт в корзину, глагол по числу', async () => {
+  const { trashText } = await import('../js/layouts.js');
+  assert.equal(trashText({}), 'Файл макета уйдёт в корзину Яндекс Диска, оттуда его можно восстановить.');
+  assert.equal(trashText({ pdf: 'a.pdf' }), 'Файл макета и PDF уйдут в корзину Яндекс Диска, оттуда их можно восстановить.');
+  assert.equal(trashText({ pdf: 'a.pdf', source: 'a.ai' }), 'Файл макета, PDF и спуск уйдут в корзину Яндекс Диска, оттуда их можно восстановить.');
+});

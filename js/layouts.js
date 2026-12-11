@@ -215,23 +215,32 @@ function fileLink(file, path, missing) {
   return link;
 }
 
+// Что уйдёт в корзину, с согласованием: «Файл макета уйдёт…» / «Файл макета, PDF и спуск уйдут…».
+export function trashText({ pdf, source } = {}) {
+  const parts = ['Файл макета', pdf && 'PDF', source && 'спуск'].filter(Boolean);
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} и ${parts[parts.length - 1]}` : parts[0];
+  return parts.length > 1
+    ? `${list} уйдут в корзину Яндекс Диска, оттуда их можно восстановить.`
+    : `${list} уйдёт в корзину Яндекс Диска, оттуда его можно восстановить.`;
+}
+
 // Удаление последней версии: макет и спуск — в корзину Диска, строка — с листа. Версию у артикула скрипт не даст.
 async function deleteLatest(layout, latest, button) {
-  const previous = [...layout.versions].sort((x, y) => y.version - x.version).find(version => version.version !== latest.version);
-  // Актуальная версия всегда стоит у артикула: после удаления у него встаёт предыдущая (нет её — «Макет» пустой).
-  const after = previous
-    ? `Актуальной станет версия ${previous.version}, она встанет у артикула ${layoutTitle(layout)}.`
-    : `Других версий нет: макет пропадёт со страницы${layout.sku ? ', у артикула не останется макета' : ''}.`;
+  // На листе только актуальная версия, прежние лежат в «Архиве» на Диске: сайт их не видит. Что вернулось —
+  // знает скрипт (ответ current), поэтому до удаления — «вернётся, если есть», после — что вернулось на самом деле.
+  const after = latest.version > 1
+    ? `Предыдущая версия вернётся из «Архива» и встанет у артикула ${layoutTitle(layout)}. Если её там нет, у артикула не останется макета.`
+    : `Это первая версия: у артикула не останется макета.`;
   const ok = await confirmAction({
     title: `Удалить версию ${latest.version} макета ${layoutTitle(layout)}?`,
-    message: `Файл макета${latest.pdf ? ', PDF' : ''}${latest.source ? ' и спуск' : ''} уйдут в корзину Яндекс Диска, оттуда их можно восстановить. ${after}`,
+    message: `${trashText(latest)} ${after}`,
     confirmLabel: 'Удалить'
   });
   if (!ok) return;
   button.disabled = true;
   try {
-    await deleteLayoutVersionRequest({ ...layoutRef(layout), version: latest.version });
-    toast(`Версия ${latest.version} макета ${layoutTitle(layout)} удалена.`);
+    const reply = await deleteLayoutVersionRequest({ ...layoutRef(layout), version: latest.version });
+    toast(`Версия ${latest.version} макета ${layoutTitle(layout)} удалена. ${reply?.current ? `У артикула снова ${reply.current}.` : 'У артикула больше нет макета.'}`);
     await loadLayouts({ force: true });
   } catch (error) {
     toast(adminErrorText(error, 'Версия не удалена'), { persist: true });
