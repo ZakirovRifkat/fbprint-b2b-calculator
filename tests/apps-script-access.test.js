@@ -116,3 +116,16 @@ test('системный заказчик не виден среди заказ�
   assert.equal(admin({ action: 'saveCustomer', id: '-1', name: 'Аня' }).error.code, 'CUSTOMER_CHANGED');
   assert.equal(admin({ action: 'access' }).roles.find(role => role.name === 'Заказчик').users, 2);
 });
+
+test('загрузка макета: в «Загрузил» — имя пользователя, а не «админ»', () => {
+  const h = withDesigner();
+  const as = body => plain(h.call({ password: DESIGNER, ...body }));
+  const start = as({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', layoutFile: 'новый.jpg', pdfFile: 'новый.pdf' });
+  assert.equal(start.error, undefined);
+  start.uploads.forEach(u => h.disk.addFile(u.path));
+  const done = as({ action: 'layoutUploadFinish', company: 'ГФ', sku: '10165', size: start.size, version: start.version, file: start.file, pdf: start.pdf });
+  assert.equal(done.error, undefined);
+  const sheet = h.sheets['Макеты'].data;
+  const row = sheet.find(r => r[sheet[0].indexOf('Файл')] === start.file);
+  assert.equal(row[sheet[0].indexOf('Загрузил')], 'Аня');
+});

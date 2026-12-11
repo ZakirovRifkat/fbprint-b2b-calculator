@@ -208,8 +208,9 @@ function checkPassword(request) {
   if (passwordRole(request.password, access, admin) === 'admin') return withPermissions({ roleName: ADMIN_ROLE, rescue: true, customer: '', error: null });
   const own = customerByPassword(request.password, customers);
   // Системный заказчик — вход сотрудника с его ролью, без компаний.
-  if (own && own.system) return withPermissions({ roleName: own.role, customer: '', error: null });
-  if (own) return withPermissions({ roleName: CUSTOMER_ROLE, customer: own.id, error: null });
+  // name — кто вошёл: пишется в «Загрузил» у версии макета.
+  if (own && own.system) return withPermissions({ roleName: own.role, customer: '', name: own.name, error: null });
+  if (own) return withPermissions({ roleName: CUSTOMER_ROLE, customer: own.id, name: own.name, error: null });
   if (passwordRole(request.password, access, null) === 'client') {
     return withPermissions({ roleName: CUSTOMER_ROLE, customer: properties.getProperty('LEGACY_CUSTOMER') || LEGACY_CUSTOMER, error: null });
   }
@@ -324,7 +325,7 @@ function doPost(e) {
   if (order.action === 'layoutDownload') return json(layoutDownloadReply(order, role));
   if (order.action === 'layoutImage') return json(layoutImageReply(order, role));
   if (order.action === 'layoutUploadStart') return json(layoutUploadStartReply(order, role));
-  if (order.action === 'layoutUploadFinish') return json(layoutUploadFinishReply(order, role));
+  if (order.action === 'layoutUploadFinish') return json(layoutUploadFinishReply(order, role, access));
   if (order.action === 'deleteLayoutVersion') return json(deleteLayoutVersionReply(order, role));
   if (order.action === 'setOrderStatus') return json(setOrderStatusReply(order, role));
   if (order.action === 'sendCustomerEmail') return json(sendCustomerEmailReply(order, role));
@@ -3724,7 +3725,12 @@ function layoutUploadStartReply(request, role) {
 // layoutUploadFinish: { company, sku?, name?, size, version, file?, pdf?, source? } — после того как браузер положил файлы.
 // Файлы проверяются в папке макета. file — новая версия строкой на «Макеты»; у макета с артикулом она сразу встаёт
 // в «Макет» артикула: актуальная версия макета всегда стоит у артикула (решение от 10.12.2026). Без file — PDF и спуск к последней версии.
-function layoutUploadFinishReply(request, role) {
+// «Загрузил» у версии макета: имя пользователя со строки «Заказчиков»; вход паролем ADMIN_PASSWORD — «админ».
+function uploaderName(access) {
+  return text((access && access.name) || '') || 'админ';
+}
+
+function layoutUploadFinishReply(request, role, access = {}) {
   if (role !== 'admin') return { error: ADMIN_REQUIRED };
   const config = layoutsConfig();
   if (!config.token) return { error: LAYOUTS_NOT_CONFIGURED };
@@ -3745,7 +3751,7 @@ function layoutUploadFinishReply(request, role) {
         saveCurrentLayoutRow({
           company: layout.company.prefix, sku: layout.sku,
           size: normalSize(field(request.size, 60)) || field(request.size, 60), version,
-          file: names.layout, pdf: names.pdf, source: names.source, by: 'админ', date: today
+          file: names.layout, pdf: names.pdf, source: names.source, by: uploaderName(access), date: today
         });
         if (layout.sku) {
           articleRowsWithSku(layout.sku, layout.company.layoutPrefix).forEach(place => {
