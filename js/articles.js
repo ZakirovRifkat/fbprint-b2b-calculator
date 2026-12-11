@@ -567,7 +567,10 @@ async function submitArticleForm(event) {
     const reply = await saveArticleRequest(payload);
     const saved = editing ? `Артикул ${reply.sku} сохранён` : `Артикул ${reply.sku} добавлен в таблицу, строка ${reply.row}`;
     $('#article-dialog').close();
-    toast(saved);
+    // Макет уже лежал на Диске — скрипт сам прикрепил его к новому артикулу.
+    if (reply.layout?.file) toast(`${saved}. Макет ${reply.layout.file} найден на Яндекс Диске и прикреплён.`);
+    else if (reply.layoutWarning) toast(`${saved}. ${reply.layoutWarning}`, { persist: true });
+    else toast(saved);
     await refreshAfterChange();
   } catch (failure) {
     error.textContent = adminErrorText(failure, 'Артикул не сохранён');
