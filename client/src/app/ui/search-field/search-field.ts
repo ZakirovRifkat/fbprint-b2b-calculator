@@ -76,22 +76,23 @@ const ICON_SIZE: Record<SearchFieldSize, IconSize> = { sm: 'sm', md: 'md', lg: '
  * - SEARCH-12 говорит «своей обработки Esc нет, очищает браузер». Здесь очистка своя:
  *   Firefox по Esc поле не чистит, а поведение должно быть одно. Пока поле не пусто, Esc
  *   не всплывает (`stopPropagation`), чтобы окно вокруг не закрылось вместе с очисткой;
- *   в пустом поле Esc всплывает как обычно. Выключается `clearOnEscape="false"`.
+ *   в пустом поле Esc всплывает как обычно. При `[clearOnEscape]="false"` событие тоже
+ *   всплывает, а очистка браузером отключена.
  * - SEARCH-05: у маленького поля на сайте виден крестик браузера, у двух других нет. Здесь
  *   крестик браузера скрыт везде, вместо него своя кнопка очистки — одна во всех размерах.
  * - Enter не отправляет форму (`preventDefault`): поиск — не отправка всей формы.
  *
  * **Кнопка очистки** видна, когда в поле есть текст и поле можно менять. Нажатие очищает
- * поле, фокус остаётся в поле. Кнопка не в порядке Tab (как крестик браузера и очистка
- * Taiga): с клавиатуры очищает Esc — об этом `aria-keyshortcuts="Escape"` на поле.
+ * поле, фокус остаётся в поле. С клавиатуры очищает Esc — об этом
+ * `aria-keyshortcuts="Escape"` на поле. Если очистка по Esc отключена, кнопка доступна по Tab.
  *
  * **Комбобокс позже** (выпадающий список, `fb-autocomplete`): входы `ariaExpanded`,
  * `ariaControls`, `ariaActiveDescendant` ставятся на `input`. Если `ariaExpanded` задан
  * (`true` или `false`), у `input` появляются `role="combobox"` и `aria-autocomplete="list"`
  * (SEARCH-07). Стрелки и Enter по списку обрабатывает список: слушайте `keydown` на хосте —
  * событие всплывает из `input`. Правила для списка:
- * - если Esc должен закрыть список, ставьте `clearOnEscape="false"` и сами вызывайте
- *   `event.preventDefault()` на Esc — иначе Chrome очистит `type="search"` сам;
+ * - если Esc должен закрыть список, передайте `[clearOnEscape]="false"`. Событие всплывёт,
+ *   но у непустого поля `event.defaultPrevented` будет `true`, чтобы браузер его не очистил;
  * - пропускайте Enter и Esc при `event.isComposing` (ввод через IME); поле их тоже пропускает.
  *
  * Метод `focus()` — например, для сочетания клавиш, которое ставит фокус в поиск (SEARCH-08).
@@ -128,15 +129,15 @@ export class SearchField extends FieldControlBase implements ControlValueAccesso
   /** Подсказка в пустом поле (`placeholder`). */
   readonly placeholder = input('');
   /**
-   * Подпись для экранного диктора (`aria-label` на `input`). Обязательна, если поле стоит
-   * без `fb-form-field` с подписью (SEARCH-05).
+   * Подпись для экранного диктора (`aria-label` на `input`). Нужна, если у поля нет
+   * видимой подписи от `fb-form-field` или связанного `label` (SEARCH-05).
    */
   readonly ariaLabel = input<string | undefined>(undefined);
   /** Подпись кнопки очистки для диктора. */
   readonly clearLabel = input('Очистить поиск');
   /**
-   * Esc в непустом поле очищает его и не всплывает. `false` — Esc не обрабатывается полем
-   * (тогда `preventDefault` на Esc — забота того, кто его слушает, см. «Комбобокс» выше).
+   * Esc в непустом поле очищает его и не всплывает. При `false` Esc всплывает без очистки,
+   * а кнопка очистки доступна по Tab.
    */
   readonly clearOnEscape = input(true, { transform: booleanAttribute });
   /**
@@ -195,8 +196,8 @@ export class SearchField extends FieldControlBase implements ControlValueAccesso
     }
     if (isDevMode()) {
       afterNextRender(() => {
-        if (!this.inField && !this.ariaLabel()) {
-          console.warn('fb-search-field: без fb-form-field с подписью нужен ariaLabel.');
+        if (!this.inField && !this.ariaLabel() && !this.inputRef().nativeElement.labels?.length) {
+          console.warn('fb-search-field: добавьте связанную подпись или ariaLabel.');
         }
       });
     }
@@ -224,12 +225,14 @@ export class SearchField extends FieldControlBase implements ControlValueAccesso
       // Поиск — не отправка формы: Enter в поле поиска не должен отправлять всю форму.
       event.preventDefault();
       this.submitted.emit(this.text());
-    } else if (event.key === 'Escape' && this.escClears()) {
-      // Своя очистка вместо браузерной — отход от SEARCH-12, см. JSDoc класса.
-      // Пока поле не пусто, Esc не всплывает: окно вокруг не закроется вместе с очисткой.
+    } else if (event.key === 'Escape' && this.showClear()) {
+      // Отключаем нативную очистку type="search" и оставляем Esc списку, если он его обрабатывает.
       event.preventDefault();
-      event.stopPropagation();
-      this.update('');
+      if (this.clearOnEscape()) {
+        // При очистке Esc не должен одновременно закрывать окно вокруг поля.
+        event.stopPropagation();
+        this.update('');
+      }
     }
   }
 

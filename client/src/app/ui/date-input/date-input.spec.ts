@@ -39,6 +39,9 @@ describe('date-value', () => {
     expect(validator(new FormControl('2026-12-09'))).toEqual({ minDate: 'Не раньше 10.12.2026' });
     expect(validator(new FormControl('2026-12-21'))).toEqual({ maxDate: 'Не позже 20.12.2026' });
     expect(validator(new FormControl('2026-12-10'))).toBeNull();
+    expect(validator(new FormControl('2026-02-30'))).toEqual({
+      invalidDate: 'Введите дату в формате ДД.ММ.ГГГГ',
+    });
     expect(validator(new FormControl(null))).toBeNull();
     expect(isoDateRange()(new FormControl('1900-01-01'))).toBeNull();
   });

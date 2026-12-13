@@ -14,6 +14,10 @@ interface PasswordStoryArgs {
   required: boolean;
   /** Подсказка менеджеру паролей. */
   autocomplete: PasswordAutocomplete;
+  /** Имя поля в HTML-форме. */
+  name: string;
+  /** Пароль виден текстом. */
+  visible: boolean;
   /** Название кнопки, когда пароль скрыт. */
   showLabel: string;
   /** Название кнопки, когда пароль виден. */
@@ -27,6 +31,8 @@ const meta = preview.meta({
     readonly: false,
     required: true,
     autocomplete: 'current-password',
+    name: 'password',
+    visible: false,
     showLabel: 'Показать пароль',
     hideLabel: 'Скрыть пароль',
   } satisfies PasswordStoryArgs,
@@ -41,6 +47,8 @@ const meta = preview.meta({
       ro: args.readonly,
       req: args.required,
       ac: args.autocomplete,
+      fieldName: args.name,
+      revealed: args.visible,
       show: args.showLabel,
       hide: args.hideLabel,
     },
@@ -48,7 +56,8 @@ const meta = preview.meta({
       <div style="max-width:360px" data-testid="column">
         <fb-form-field label="Пароль">
           <fb-password-input [disabled]="off" [readonly]="ro" [required]="req"
-            [autocomplete]="ac" [showLabel]="show" [hideLabel]="hide" />
+            [autocomplete]="ac" [name]="fieldName" [visible]="revealed"
+            [showLabel]="show" [hideLabel]="hide" />
         </fb-form-field>
       </div>
     `,
@@ -70,11 +79,14 @@ export const Default = meta.story({
     await expect(input).toHaveAttribute('type', 'password');
     await expect(input).toHaveAttribute('autocomplete', 'current-password');
     await expect(input).toHaveAttribute('aria-required', 'true');
+    await expect(input).toBeRequired();
+    await expect(input).toHaveAttribute('name', 'password');
 
     await userEvent.type(input, 'secret-1');
     await expect(input).toHaveValue('secret-1');
 
-    // Мышью: показать. Фокус не уходит из поля, курсор остаётся в конце.
+    // Мышью: показать. Фокус, выделение и его направление сохраняются.
+    input.setSelectionRange(1, 4, 'backward');
     const toggle = canvas.getByRole('button', { name: 'Показать пароль' });
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
     await userEvent.click(toggle);
@@ -82,7 +94,9 @@ export const Default = meta.story({
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await expect(toggle).toHaveAccessibleName('Скрыть пароль');
     await waitFor(() => expect(document.activeElement).toBe(input));
-    await expect(input.selectionStart).toBe('secret-1'.length);
+    await expect(input.selectionStart).toBe(1);
+    await expect(input.selectionEnd).toBe(4);
+    await expect(input.selectionDirection).toBe('backward');
     await expect(canvasElement.querySelector('fb-form-field')).toHaveClass(
       'fb-form-field--focused',
     );

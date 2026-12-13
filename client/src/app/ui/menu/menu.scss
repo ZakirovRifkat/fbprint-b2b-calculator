@@ -1,0 +1,100 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: inline-flex;
+  min-inline-size: 0;
+}
+
+.fb-menu__trigger {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  min-block-size: var(--tap);
+  padding: var(--space-3) var(--space-6);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-control);
+  cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease),
+    color var(--duration-fast) var(--ease);
+
+  span {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  fb-icon {
+    flex: none;
+  }
+
+  &:hover,
+  &[aria-expanded='true'] {
+    background: var(--tint);
+  }
+
+  &[aria-expanded='true'] fb-icon {
+    transform: rotate(180deg);
+  }
+
+  &.fb-menu__trigger--current {
+    background: var(--ink);
+    color: var(--white);
+  }
+
+  @include bp.desktop-narrow {
+    padding-inline: var(--space-4);
+  }
+
+  @include bp.tablet {
+    padding-inline: var(--space-3);
+    font-size: var(--text-sm);
+  }
+
+  @include bp.phone {
+    gap: var(--space-1);
+    padding-inline: var(--space-1);
+  }
+
+  @include bp.reduced-motion {
+    transition: none;
+  }
+}
+
+.fb-menu__list {
+  display: grid;
+  gap: var(--space-1);
+  // 200 px — ширина макета меню, у узкого окна оставляем место для внешнего поля.
+  min-inline-size: min(200px, calc(100vw - var(--space-10)));
+  max-inline-size: min(200px, calc(100vw - var(--space-10)));
+  padding: 0;
+}
+
+.fb-menu__link[tuiOption] {
+  justify-content: flex-start;
+  min-block-size: var(--tap);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius);
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-control);
+  text-decoration: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+
+  &:hover {
+    background: var(--tint);
+  }
+
+  &[aria-current='page'] {
+    background: var(--ink);
+    color: var(--white);
+  }
+}

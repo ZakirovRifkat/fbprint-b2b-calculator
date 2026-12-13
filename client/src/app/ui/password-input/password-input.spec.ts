@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormControl, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { provideFbprintTheme } from '../../../theme/provide-fbprint-theme';
 import { FormField } from '../form-field/form-field';
 import { PasswordInput } from './password-input';
@@ -23,7 +23,72 @@ class Host {
   readonly visible = signal(false);
 }
 
+@Component({
+  imports: [FormField, FormsModule, PasswordInput],
+  template: `
+    <form>
+      <fb-form-field label="Пароль">
+        <fb-password-input name="user-password" [(ngModel)]="password" />
+      </fb-form-field>
+    </form>
+  `,
+})
+class TemplateFormHost {
+  readonly password = signal('initial-password');
+}
+
+@Component({
+  imports: [PasswordInput, ReactiveFormsModule],
+  template: `<fb-password-input [formControl]="control" />`,
+})
+class BlurFormHost {
+  readonly control = new FormControl('initial-password', {
+    nonNullable: true,
+    updateOn: 'blur',
+  });
+}
+
 describe('PasswordInput', () => {
+  it('сохраняет updateOn: blur и синхронизирует сброс и disabled', async () => {
+    TestBed.configureTestingModule({ providers: [provideFbprintTheme()] });
+    const fixture = TestBed.createComponent(BlurFormHost);
+    await fixture.whenStable();
+    const input = (fixture.nativeElement as HTMLElement).querySelector('input')!;
+    const { control } = fixture.componentInstance;
+    input.value = 'changed-password';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await fixture.whenStable();
+    expect(control.value).toBe('initial-password');
+    input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await fixture.whenStable();
+    expect(control.value).toBe('changed-password');
+    expect(control.touched).toBe(true);
+
+    control.reset();
+    control.disable();
+    await fixture.whenStable();
+    expect(input.value).toBe('initial-password');
+    expect(input.disabled).toBe(true);
+    expect(control.touched).toBe(false);
+  });
+  it('обменивается значением с ngModel и передаёт имя родному полю', async () => {
+    TestBed.configureTestingModule({ providers: [provideFbprintTheme()] });
+    const fixture = TestBed.createComponent(TemplateFormHost);
+    await fixture.whenStable();
+    const input = (fixture.nativeElement as HTMLElement).querySelector('input')!;
+
+    expect(input.name).toBe('user-password');
+    expect(input.value).toBe('initial-password');
+
+    input.value = 'typed-password';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await fixture.whenStable();
+    expect(fixture.componentInstance.password()).toBe('typed-password');
+
+    fixture.componentInstance.password.set('updated-password');
+    await fixture.whenStable();
+    expect(input.value).toBe('updated-password');
+  });
   async function setup() {
     TestBed.configureTestingModule({ providers: [provideFbprintTheme()] });
     const fixture = TestBed.createComponent(Host);

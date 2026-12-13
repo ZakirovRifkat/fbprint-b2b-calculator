@@ -1,0 +1,141 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: block;
+  min-inline-size: 0;
+}
+
+table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--ink);
+}
+
+th,
+td {
+  padding: var(--space-3);
+  border-block-end: var(--border);
+  vertical-align: top;
+}
+
+thead th {
+  position: sticky;
+  z-index: var(--z-sticky);
+  inset-block-start: 0;
+  background: var(--tint);
+}
+
+.mobile-label {
+  display: none;
+}
+
+button {
+  min-block-size: var(--tap);
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--tint);
+  }
+}
+
+.sort,
+.value {
+  overflow-wrap: anywhere;
+}
+
+.clickable {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .data-row:hover {
+    background: var(--tint-soft);
+  }
+}
+
+.sr-only {
+  position: absolute;
+  clip-path: inset(50%);
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+@include bp.phone {
+  table,
+  tbody {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  thead {
+    position: sticky;
+    z-index: var(--z-sticky);
+    inset-block-start: 0;
+    background: var(--paper);
+
+    tr {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-1);
+    }
+
+    th {
+      position: static;
+      border: 0;
+      padding: 0;
+      inline-size: auto !important;
+    }
+
+    th:not(.sortable) {
+      position: absolute;
+      clip-path: inset(50%);
+      inline-size: 1px !important;
+      block-size: 1px;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+  }
+
+  tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: var(--space-2);
+    border: var(--border);
+    border-radius: var(--radius);
+    background: var(--white);
+  }
+
+  tbody th,
+  tbody td {
+    display: flex;
+    grid-column: var(--fb-table-cell-column, 1 / -1);
+    order: var(--fb-table-cell-order, 0);
+    justify-content: space-between;
+    gap: var(--space-2);
+    border: 0;
+    padding: var(--space-2);
+  }
+
+  thead .hide-on-phone,
+  tbody .hide-on-phone {
+    display: none;
+  }
+
+  .mobile-label {
+    display: inline;
+    color: var(--muted);
+  }
+
+  .row-actions {
+    justify-content: end;
+    flex-wrap: wrap;
+  }
+}

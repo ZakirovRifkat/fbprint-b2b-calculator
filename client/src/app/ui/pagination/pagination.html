@@ -1,0 +1,37 @@
+@if (count() > 1) {
+  <nav class="fb-pagination" [attr.aria-label]="label()">
+    <button
+      #previous
+      type="button"
+      aria-label="Предыдущая страница"
+      [disabled]="disabled() || current() === 1"
+      (click)="goTo(current() - 1, previous)"
+    >
+      ‹
+    </button>
+    @for (item of items(); track item) {
+      @if (typeof item === 'number') {
+        <button
+          type="button"
+          [attr.aria-current]="item === current() ? 'page' : null"
+          [attr.aria-label]="'Страница ' + item"
+          [disabled]="disabled()"
+          (click)="goTo(item)"
+        >
+          {{ item }}
+        </button>
+      } @else {
+        <span aria-hidden="true">…</span>
+      }
+    }
+    <button
+      #next
+      type="button"
+      aria-label="Следующая страница"
+      [disabled]="disabled() || current() === count()"
+      (click)="goTo(current() + 1, next)"
+    >
+      ›
+    </button>
+  </nav>
+}

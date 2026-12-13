@@ -1,0 +1,76 @@
+@use 'breakpoints' as bp;
+
+:host {
+  --fb-dialog-limit: var(--dialog-width);
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--space-4);
+  inline-size: min(var(--fb-dialog-limit), calc(100vi - var(--space-8)));
+  padding: var(--pad-card);
+  border-radius: var(--radius-lg);
+  background: var(--white);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+:host([data-size='compact']) {
+  --fb-dialog-limit: var(--confirm-width);
+}
+
+:host([data-size='medium']) {
+  // DLG-04: ширина обычных окон редактирования.
+  --fb-dialog-limit: 640px;
+}
+
+:host([data-size='wide']) {
+  --fb-dialog-limit: var(--dialog-wide);
+}
+
+header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+}
+
+.body {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.two-columns {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  @include bp.phone {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.error {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+// Кнопки передаются через TemplateRef и могут иметь стили вызывающей страницы.
+footer ::ng-deep > * {
+  box-sizing: border-box;
+  flex: 1 1 var(--tap);
+  min-inline-size: min-content;
+  max-inline-size: 100%;
+  white-space: normal;
+}

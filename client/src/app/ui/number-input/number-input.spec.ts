@@ -69,6 +69,16 @@ describe('NumberInput', () => {
     expect(host.control.value).toBe(1000);
   });
 
+  it('без верхней границы начинает шаг от текущего целого числа', async () => {
+    const { host, plus, stable } = await setup(4000, (h) => h.max.set(null));
+    plus.click();
+    await stable();
+    expect(host.control.value).toBe(5000);
+    plus.click();
+    await stable();
+    expect(host.control.value).toBe(6000);
+  });
+
   it('кнопки не выходят за границы и выключаются на них', async () => {
     const { host, input, minus, plus, stable } = await setup(4000);
     plus.click();

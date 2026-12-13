@@ -13,6 +13,21 @@ export default defineConfig({
     projects: [
       {
         extends: true,
+        optimizeDeps: {
+          // Истории лениво импортируют компоненты. Подготовка этих зависимостей исключает
+          // перезагрузку Vite посреди первого браузерного прогона.
+          include: [
+            '@angular/cdk/a11y',
+            '@angular/cdk/overlay',
+            '@angular/core/rxjs-interop',
+            '@angular/router',
+            '@taiga-ui/addon-table',
+            '@taiga-ui/cdk/directives/auto-focus',
+            '@taiga-ui/core/portals/alert',
+            '@taiga-ui/core/portals/dropdown',
+            '@taiga-ui/polymorpheus',
+          ],
+        },
         plugins: [
           // Forwards Angular build options (styles, assets, zoneless, …) into standalone vitest runs
           storybookAngularVitest({

@@ -54,6 +54,8 @@ export type PasswordAutocomplete = 'current-password' | 'new-password';
 export class PasswordInput extends TaigaFieldControl {
   /** Подсказка менеджеру паролей (`autocomplete`). По умолчанию — вход: `current-password`. */
   readonly autocomplete = input<PasswordAutocomplete>('current-password');
+  /** Имя поля для HTML-формы и менеджера паролей. */
+  readonly name = input('password');
   /**
    * Пароль виден текстом. Двусторонняя привязка `[(visible)]`: страница скрывает пароль
    * при каждом новом открытии окна (LOGINDLG-02, 08). По умолчанию скрыт.
@@ -84,13 +86,14 @@ export class PasswordInput extends TaigaFieldControl {
     const el = this.field().nativeElement;
     const start = el.selectionStart;
     const end = el.selectionEnd;
+    const direction = el.selectionDirection ?? undefined;
     this.visible.update((v) => !v);
     // LOGINDLG-07: фокус — в поле. После смены type браузер может сбросить курсор — возвращаем.
     afterNextRender(
       () => {
         el.focus();
         if (start !== null && end !== null) {
-          el.setSelectionRange(start, end);
+          el.setSelectionRange(start, end, direction);
         }
       },
       { injector: this.injector },

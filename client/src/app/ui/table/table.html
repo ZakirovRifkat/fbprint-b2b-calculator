@@ -1,0 +1,146 @@
+<table tuiTable [columns]="columnKeys()" [attr.aria-label]="label()" [attr.aria-busy]="loading()">
+  <thead role="rowgroup">
+    <tr role="row">
+      @for (column of columns(); track column.key) {
+        <th
+          role="columnheader"
+          scope="col"
+          [style.width]="column.width"
+          [style.text-align]="column.align ?? 'start'"
+          [class.sortable]="column.sortable"
+          [class.hide-on-phone]="column.mobile?.hidden"
+          [attr.aria-sort]="sort()?.key === column.key ? sort()?.direction : null"
+        >
+          @if (column.sortable) {
+            <button type="button" class="sort" (click)="toggleSort(column)">
+              {{ column.label }}
+              <span aria-hidden="true">
+                {{
+                  sort()?.key === column.key ? (sort()?.direction === 'ascending' ? '↑' : '↓') : '↕'
+                }}
+              </span>
+            </button>
+          } @else {
+            {{ column.label }}
+          }
+        </th>
+      }
+      @if (detail() || clickable()) {
+        <th role="columnheader" scope="col" class="actions-heading">Действия</th>
+      }
+    </tr>
+  </thead>
+  <tbody role="rowgroup">
+    @if (loading()) {
+      @for (line of skeletonRows; track line) {
+        <tr aria-hidden="true">
+          @for (column of columns(); track column.key) {
+            <td><fb-skeleton /></td>
+          }
+          @if (detail() || clickable()) {
+            <td><fb-skeleton /></td>
+          }
+        </tr>
+      }
+    } @else {
+      @for (row of rows(); track rowKey()(row); let index = $index) {
+        @let key = rowKey()(row);
+        @let expanded = expandedKey() === key;
+        <tr
+          role="row"
+          class="data-row"
+          [class.clickable]="clickable()"
+          (click)="activate(row, $event)"
+        >
+          @for (column of columns(); track column.key) {
+            <ng-template #cellContents>
+              <span class="mobile-label" aria-hidden="true">{{ column.label }}</span>
+              <div class="value">
+                @if (templates().get(column.key); as template) {
+                  <ng-container
+                    [ngTemplateOutlet]="template"
+                    [ngTemplateOutletContext]="{ $implicit: row }"
+                  />
+                } @else {
+                  {{ display(row, column) }}
+                }
+              </div>
+            </ng-template>
+            @if (column.rowHeader) {
+              <th
+                role="rowheader"
+                scope="row"
+                [style.text-align]="column.align ?? 'start'"
+                [class.hide-on-phone]="column.mobile?.hidden"
+                [style.--fb-table-cell-order]="column.mobile?.order"
+                [style.--fb-table-cell-column]="column.mobile?.gridColumn"
+              >
+                <ng-container [ngTemplateOutlet]="cellContents" />
+              </th>
+            } @else {
+              <td
+                role="cell"
+                [style.text-align]="column.align ?? 'start'"
+                [class.hide-on-phone]="column.mobile?.hidden"
+                [style.--fb-table-cell-order]="column.mobile?.order"
+                [style.--fb-table-cell-column]="column.mobile?.gridColumn"
+              >
+                <ng-container [ngTemplateOutlet]="cellContents" />
+              </td>
+            }
+          }
+          @if (detail() || clickable()) {
+            <td role="cell" class="row-actions">
+              @if (clickable()) {
+                <button
+                  type="button"
+                  (click)="rowActivated.emit(row)"
+                  [attr.aria-label]="rowLabel()?.(row) ?? 'Открыть строку ' + (index + 1)"
+                >
+                  Открыть
+                </button>
+              }
+              @if (detail()) {
+                <button
+                  type="button"
+                  [attr.aria-expanded]="expanded"
+                  [attr.aria-controls]="expanded ? tableId + '-detail-' + index : null"
+                  (click)="toggleDetail(key)"
+                >
+                  {{ expanded ? 'Свернуть' : 'Подробнее' }}
+                </button>
+              }
+            </td>
+          }
+        </tr>
+        @if (detail(); as rowDetail) {
+          @if (expanded) {
+            <tr role="row" class="detail" [id]="tableId + '-detail-' + index">
+              <td role="cell" [attr.colspan]="columns().length + 1">
+                <ng-container
+                  [ngTemplateOutlet]="rowDetail.template"
+                  [ngTemplateOutletContext]="{ $implicit: row }"
+                />
+              </td>
+            </tr>
+          }
+        }
+      }
+    }
+  </tbody>
+</table>
+@if (loading()) {
+  <span class="sr-only" role="status">Загружаем…</span>
+} @else if (rows().length === 0) {
+  <fb-empty-state
+    density="compact"
+    [variant]="emptyVariant()"
+    [text]="emptyText() || (emptyVariant() === 'not-found' ? 'Ничего не найдено.' : 'Пока пусто.')"
+  />
+}
+<fb-pagination
+  [hidden]="!loading() && rows().length === 0"
+  [pageCount]="pageCount()"
+  [(page)]="page"
+  [disabled]="loading()"
+/>

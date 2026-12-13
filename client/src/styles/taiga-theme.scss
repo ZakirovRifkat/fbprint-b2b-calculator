@@ -99,3 +99,16 @@ html tui-root {
   font: var(--weight-regular) var(--text-md) / var(--leading-body) var(--font-body);
   border-image: none;
 }
+
+// Панель и затемнение окон FB Print находятся в портале Taiga, вне шаблона окна.
+tui-dialog[data-appearance='fb'] {
+  border-radius: var(--radius-lg);
+}
+
+tui-modal:has(tui-dialog[data-appearance='fb']):nth-last-child(
+    1 of tui-modal:not(.tui-leave)
+  )::before {
+  background: var(--backdrop);
+  backdrop-filter: none;
+  animation: none;
+}

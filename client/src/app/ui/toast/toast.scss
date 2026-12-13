@@ -1,0 +1,57 @@
+:host([tuiAlert][data-tone]) {
+  --focus-ring: 3px solid var(--white);
+  // TOAST-11: отступ у края экрана и максимальная ширина уведомления на широком экране.
+  position: fixed;
+  z-index: var(--z-toast);
+  inset-block-end: var(--space-6);
+  inset-inline: var(--space-4);
+  margin-inline: auto;
+  inline-size: fit-content;
+  max-inline-size: min(620px, calc(100% - var(--space-8)));
+  color: var(--white);
+  animation: none;
+}
+
+:host([tuiAlert].above-dock) {
+  inset-block-end: calc(var(--space-6) + var(--dock-space));
+}
+
+.surface {
+  // TOAST-11: минимальная высота тёмной плашки.
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-block-size: 56px;
+  padding: var(--space-2) var(--space-4);
+  background: var(--ink);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-toast);
+}
+
+.message {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.tone {
+  flex: none;
+}
+
+.action {
+  min-block-size: var(--tap);
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: inherit;
+  background: transparent;
+  text-decoration: underline;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  max-inline-size: 100%;
+
+  &:hover {
+    background: var(--ink-2);
+  }
+}

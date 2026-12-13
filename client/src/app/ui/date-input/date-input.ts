@@ -2,12 +2,15 @@ import {
   ChangeDetectionStrategy,
   Component,
   afterEveryRender,
+  afterRenderEffect,
   computed,
   input,
   signal,
+  viewChild,
 } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { TUI_MONTHS, TUI_SHORT_WEEK_DAYS, TUI_SPIN_TEXTS, TuiTextfield } from '@taiga-ui/core';
+import { TuiDropdownDirective, TuiDropdownOpen } from '@taiga-ui/core/portals/dropdown';
 import { TUI_RUSSIAN_LANGUAGE } from '@taiga-ui/i18n/languages/russian';
 import { TUI_LANGUAGE } from '@taiga-ui/i18n/tokens';
 import { tuiExtractI18n } from '@taiga-ui/i18n/utils';
@@ -76,6 +79,8 @@ export class DateInput extends TaigaFieldControl {
 
   protected readonly minDay = computed(() => toDay(this.min()));
   protected readonly maxDay = computed(() => toDay(this.max()));
+  private readonly dropdown = viewChild('textfield', { read: TuiDropdownDirective });
+  private readonly dropdownOpen = viewChild('textfield', { read: TuiDropdownOpen });
 
   constructor() {
     super();
@@ -87,5 +92,24 @@ export class DateInput extends TaigaFieldControl {
         picker.setAttribute('aria-label', this.pickerLabel());
       }
     });
+    afterRenderEffect(() => {
+      // Календарь содержит кнопки навигации и сетку дней, поэтому это диалог выбора даты.
+      const popup = this.dropdown()?.ref()?.location.nativeElement as HTMLElement | undefined;
+      if (popup) {
+        popup.setAttribute('role', 'dialog');
+        popup.setAttribute('aria-label', this.pickerLabel());
+      }
+      this.focusTarget()?.setAttribute('aria-haspopup', 'dialog');
+    });
+  }
+
+  protected closeOnEscape(event: Event, field: HTMLInputElement): void {
+    const dropdown = this.dropdownOpen();
+    if (dropdown?.open()) {
+      event.preventDefault();
+      event.stopPropagation();
+      field.focus();
+      dropdown.toggle(false);
+    }
   }
 }

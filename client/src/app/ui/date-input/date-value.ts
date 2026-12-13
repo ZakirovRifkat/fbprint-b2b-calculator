@@ -52,7 +52,7 @@ function formatDay(day: TuiDay): string {
 }
 
 /**
- * Проверка контрола: дата не раньше `min` и не позже `max`. Поле само не даёт ввести
+ * Проверка контрола: значение — дата не раньше `min` и не позже `max`. Поле само не даёт ввести
  * дату вне границ с клавиатуры и в календаре, но значение, записанное страницей,
  * и родной выбор даты на некоторых телефонах границы не соблюдают.
  *
@@ -67,9 +67,12 @@ export function isoDateRange(
   const read = (bound: DateLike | (() => DateLike)) =>
     toDay(typeof bound === 'function' ? bound() : bound);
   return (control: AbstractControl<string | null>): ValidationErrors | null => {
+    if (control.value === null || control.value === undefined || control.value === '') {
+      return null;
+    }
     const value = parseIsoDay(control.value);
     if (!value) {
-      return null;
+      return { invalidDate: 'Введите дату в формате ДД.ММ.ГГГГ' };
     }
     const from = read(min);
     const to = read(max);

@@ -12,6 +12,7 @@ import { SearchField } from './search-field';
       ariaLabel="Найти"
       aria-describedby="note"
       [readonly]="ro()"
+      [clearOnEscape]="clearByEscape()"
       [formControl]="query"
       (submitted)="searched.push($event)"
     />
@@ -44,6 +45,7 @@ class Host {
   readonly text = signal('');
   readonly off = signal(false);
   readonly ro = signal(false);
+  readonly clearByEscape = signal(true);
   readonly expanded = signal<boolean | undefined>(undefined);
   readonly wrapError = signal('');
   readonly searched: string[] = [];
@@ -146,6 +148,22 @@ describe('SearchField', () => {
     expect(first.defaultPrevented).toBe(true);
     const second = await key('reactive', 'Escape');
     expect(second.defaultPrevented).toBe(false);
+  });
+
+  it('при clearOnEscape=false браузер не очищает поиск, Esc всплывает, кнопка доступна по Tab', async () => {
+    const { fixture, host, field, key, type, clear } = await setup();
+    host.clearByEscape.set(false);
+    await fixture.whenStable();
+    await type('reactive', 'Пункт');
+    const onEscape = vi.fn();
+    field('reactive').addEventListener('keydown', onEscape);
+
+    const event = await key('reactive', 'Escape');
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(onEscape).toHaveBeenCalledWith(event);
+    expect(host.query.value).toBe('Пункт');
+    expect(clear('reactive')?.tabIndex).toBe(0);
   });
 
   it('Esc не чистит поле только для чтения и выключенное', async () => {

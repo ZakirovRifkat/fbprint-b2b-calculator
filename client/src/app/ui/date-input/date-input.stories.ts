@@ -57,13 +57,7 @@ const dateBox = (root: HTMLElement) =>
 const calendar = () => document.querySelector<HTMLElement>('tui-calendar');
 
 /**
- * Дождаться, пока календарь закроется. Открытый календарь Taiga нарушает правило axe
- * aria-required-children (role="listbox" с кнопками) — проверка доступности после play
- * должна идти с закрытым календарём.
- *
- * Esc в тестах календарь не закрывает: Chrome закрывает его через CloseWatcher, а тот
- * не реагирует на синтетические нажатия. Поэтому в историях календарь закрывается
- * повторным кликом по полю или уходом фокуса.
+ * Дождаться, пока завершится закрытие календаря.
  */
 async function calendarClosed(): Promise<void> {
   await waitFor(() => expect(document.querySelector('tui-dropdown')).toBeNull(), {
@@ -227,6 +221,23 @@ export const Calendar = meta.story({
     await waitFor(() => expect(calendar()).toBeNull());
     // Фокус остался в поле.
     await expect(document.activeElement).toBe(input);
+  },
+});
+
+export const OpenCalendar = meta.story({
+  play: async ({ canvas, canvasElement }) => {
+    const input = canvas.getByRole('combobox', { name: 'Плановая дата отгрузки' });
+    await userEvent.click(input);
+    const page = within(canvasElement.ownerDocument.body);
+    const popup = await page.findByRole('dialog', { name: 'Выбрать дату в календаре' });
+    await expect(input).toHaveAttribute('aria-haspopup', 'dialog');
+    await userEvent.keyboard('{Escape}');
+    await calendarClosed();
+    await expect(input).toHaveFocus();
+    await userEvent.click(input);
+    await waitFor(() =>
+      expect(page.getByRole('dialog', { name: 'Выбрать дату в календаре' })).not.toBe(popup),
+    );
   },
 });
 

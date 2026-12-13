@@ -1,0 +1,28 @@
+<div class="surface">
+  @switch (context.tone) {
+    @case ('success') {
+      <fb-icon class="tone" name="circle-check" />
+    }
+    @case ('error') {
+      <fb-icon class="tone" name="circle-alert" />
+    }
+  }
+  <span class="message">{{ context.message }}</span>
+  @if (context.action; as action) {
+    <button #actionButton type="button" class="action" (click)="runAction()">
+      {{ action.label }}
+    </button>
+  }
+  @if (persistent) {
+    <button
+      fbIconButton
+      type="button"
+      variant="on-ink"
+      ariaLabel="Закрыть уведомление"
+      size="lg"
+      (click)="close()"
+    >
+      <fb-icon name="x" />
+    </button>
+  }
+</div>

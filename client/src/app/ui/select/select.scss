@@ -1,0 +1,11 @@
+@use 'breakpoints' as bp;
+
+.fb-select__field {
+  text-overflow: ellipsis;
+}
+
+tui-data-list .fb-select__option {
+  @include bp.phone {
+    min-block-size: var(--tap);
+  }
+}

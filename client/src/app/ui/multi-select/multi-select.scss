@@ -1,0 +1,65 @@
+:host {
+  display: block;
+}
+
+.trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  inline-size: 100%;
+  min-block-size: var(--tap);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border);
+  border-radius: var(--radius);
+  color: var(--ink);
+  background: var(--white);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.trigger[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.trigger:disabled {
+  opacity: var(--disabled-opacity);
+  cursor: default;
+}
+
+.trigger.trigger-in-field {
+  min-block-size: calc(var(--fb-field-height) - 2px);
+  padding-inline: var(--fb-field-pad-x);
+  border: 0;
+  background: transparent;
+  opacity: 1;
+  outline: 0;
+}
+
+.options {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2);
+}
+
+label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--tap);
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  overflow-wrap: anywhere;
+}
+
+label:hover {
+  background: var(--paper-soft);
+}
+
+.all {
+  inline-size: var(--icon-sm);
+  block-size: var(--icon-sm);
+  margin: 0;
+  accent-color: var(--ink);
+}

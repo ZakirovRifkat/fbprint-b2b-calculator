@@ -1,0 +1,37 @@
+@if (items().length) {
+  <button
+    #trigger
+    type="button"
+    class="fb-menu__trigger"
+    [class.fb-menu__trigger--current]="hasCurrent()"
+    [tuiDropdown]="links"
+    tuiDropdownRole="presentation"
+    tuiDropdownAlign="end"
+    tuiDropdownDirection="bottom"
+    [tuiDropdownOffset]="8"
+    [(tuiDropdownOpen)]="open"
+    (keydown.tab)="onTriggerTab($event)"
+    (keydown.escape)="onEscape($event)"
+  >
+    <span>{{ menuLabel() }}</span>
+    <fb-icon name="chevron-down" />
+  </button>
+  <ng-template #links>
+    <tui-data-list #panel class="fb-menu__list" role="group" [attr.aria-label]="menuLabel()">
+      @for (item of items(); track item.href) {
+        <a
+          tuiOption
+          class="fb-menu__link"
+          role="link"
+          [href]="item.href"
+          [attr.aria-current]="item.href === currentHref() ? 'page' : null"
+          (click)="choose(item, $event)"
+          (keydown.tab)="onLinkTab($event, $first, $last)"
+          (keydown.escape)="onEscape($event)"
+        >
+          {{ item.label }}
+        </a>
+      }
+    </tui-data-list>
+  </ng-template>
+}

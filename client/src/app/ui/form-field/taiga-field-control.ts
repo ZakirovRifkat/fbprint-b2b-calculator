@@ -1,5 +1,6 @@
 import { Directive, effect, untracked } from '@angular/core';
 import { ControlValueAccessor, FormControl } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FieldControlBase } from './field-control-base';
 
 /**
@@ -13,7 +14,8 @@ import { FieldControlBase } from './field-control-base';
  *   providers: [{ provide: FB_FIELD_CONTROL, useExisting: NumberField }],
  *   template: `
  *     <tui-textfield class="fb-field-textfield" [invalid]="invalid()">
- *       <input tuiInput [formControl]="innerControl" [id]="id()" [readonly]="readonly()"
+ *       <input tuiInput [formControl]="innerControl"
+ *         [id]="id()" [readonly]="readonly()"
  *         [attr.aria-describedby]="describedBy()" [attr.aria-required]="ariaRequired()" />
  *     </tui-textfield>`,
  * })
@@ -21,12 +23,10 @@ import { FieldControlBase } from './field-control-base';
  * ```
  *
  * Что делает база:
- * - пустой `ControlValueAccessor` на хосте (`ngControl.valueAccessor = this`): значение ведёт
- *   внутренний `[formControl]="innerControl"` — тот же контрол, что на хосте. Так
- *   `TuiNativeValidator` у `tuiInput` пишет `aria-invalid` по тому же правилу `touched && invalid`;
- * - без контрола на хосте `innerControl` — свой запасной контрол: вход `disabled` выключает его,
- *   строка `error` обёртки переводит его в ошибку (`{ external: true }`) и в `touched`, чтобы
- *   Taiga поставила `aria-invalid="true"`;
+ * - отдельный внутренний контрол служит интерфейсом Taiga; внешний контрол отвечает
+ *   за значение, режим обновления и валидацию формы;
+ * - изменения Taiga идут во внешний CVA, а программная запись в поле не посылает событие обратно;
+ * - ошибки внешней формы и обёртки передаются Taiga для индикации и aria-invalid;
  * - фокус по `focusin` / `focusout` всего хоста, клик по рамке — фокус на внутренний `input`;
  * - класс хоста `fb-field-taiga`: обёртка растягивает поле на всю рамку.
  *
@@ -47,38 +47,34 @@ import { FieldControlBase } from './field-control-base';
   },
 })
 export abstract class TaigaFieldControl extends FieldControlBase implements ControlValueAccessor {
-  /** Контрол, когда на хосте нет своего. Ошибка из строки `error` обёртки — через его проверку. */
-  private readonly fallback = new FormControl<unknown>(null, {
-    validators: () => (this.externalError() ? { external: true } : null),
+  protected readonly innerControl = new FormControl<unknown>(null, {
+    validators: () => (this.invalid() ? { external: true } : null),
   });
+  private onChange: (value: unknown) => void = () => undefined;
+  private onTouched: () => void = () => undefined;
 
   constructor() {
     super();
     if (this.ngControl) {
       this.ngControl.valueAccessor = this;
     }
-    // Без контрола вход disabled выключает запасной контрол, а с ним и поле Taiga.
+    this.innerControl.valueChanges
+      .pipe(takeUntilDestroyed())
+      .subscribe((value) => this.onChange(value));
+
     effect(() => {
-      const disabled = this.disabledInput();
-      if (!this.ngControl) {
-        untracked(() => (disabled ? this.fallback.disable() : this.fallback.enable()));
-      }
+      const disabled = this.disabled();
+      const invalid = this.invalid();
+      untracked(() => {
+        this.setDisabledState(disabled);
+        if (invalid) {
+          this.innerControl.markAsTouched();
+        }
+        // Taiga слушает события контрола. После программного сброса значение
+        // могло уже очистить ошибку без события, поэтому публикуем и валидный статус.
+        this.innerControl.setErrors(invalid ? { external: true } : null);
+      });
     });
-  }
-
-  /** Контрол для внутреннего `[formControl]`: контрол хоста или запасной. */
-  protected get innerControl(): FormControl {
-    return (this.ngControl?.control as FormControl | null | undefined) ?? this.fallback;
-  }
-
-  override setExternalError(invalid: boolean): void {
-    super.setExternalError(invalid);
-    if (!this.ngControl) {
-      this.fallback.updateValueAndValidity();
-      if (invalid) {
-        this.fallback.markAsTouched();
-      }
-    }
   }
 
   protected focusTarget(): HTMLElement | null {
@@ -86,20 +82,36 @@ export abstract class TaigaFieldControl extends FieldControlBase implements Cont
   }
 
   protected onFocusOut(event: FocusEvent): void {
-    // Переход фокуса внутри поля (например, на кнопку очистки) — не уход из поля.
-    if (!(event.relatedTarget instanceof Node && this.host.contains(event.relatedTarget))) {
+    const leftField =
+      !(event.relatedTarget instanceof Node) || !this.host.contains(event.relatedTarget);
+    if (leftField) {
       this.setFocused(false);
+    }
+    // Angular Forms фиксирует уход из самого ввода и при переходе на кнопку степпера.
+    if (leftField || event.target === this.focusTarget()) {
+      this.onTouched();
     }
   }
 
-  // Значение ведёт внутренний [formControl] тем же контролом — хосту писать нечего.
-  writeValue(): void {
-    /* пусто */
+  writeValue(value: unknown): void {
+    this.innerControl.setValue(value, { emitEvent: false });
   }
-  registerOnChange(): void {
-    /* пусто */
+
+  registerOnChange(callback: (value: unknown) => void): void {
+    this.onChange = callback;
   }
-  registerOnTouched(): void {
-    /* пусто */
+
+  registerOnTouched(callback: () => void): void {
+    this.onTouched = callback;
+  }
+
+  setDisabledState(disabled: boolean): void {
+    if (disabled !== this.innerControl.disabled) {
+      if (disabled) {
+        this.innerControl.disable({ emitEvent: false });
+      } else {
+        this.innerControl.enable({ emitEvent: false });
+      }
+    }
   }
 }

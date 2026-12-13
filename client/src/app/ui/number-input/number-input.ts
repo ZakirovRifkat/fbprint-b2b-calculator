@@ -56,8 +56,9 @@ export function clampNumber(value: number, min: number | null, max: number | nul
  * ```
  *
  * Значение контрола — число или `null` (пустое поле). Ввод и формат — Taiga `TuiInputNumber`:
- * можно ввести только цифры (и запятую, если `decimals` больше нуля), разряды — неразрывным
- * пробелом, вставка «1 000» даёт 1000. Стрелки ↑/↓ в поле меняют число на шаг.
+ * разряды — неразрывным пробелом, вставка «1 000» даёт 1000. При `decimals = 0` маска
+ * отбрасывает дробную часть при вставке: «4000,5» даёт 4000 (FIELD-18, QTY-02).
+ * Стрелки ↑/↓ в поле меняют число на шаг.
  *
  * Кнопки «−» и «+» — свои, а не кнопки Taiga: у Taiga они столбиком справа, на сайте — по бокам
  * (`.quantity-control`). Кнопка выключается на границе: «−» на минимуме, «+» на максимуме.
@@ -125,8 +126,10 @@ export class NumberInput extends TaigaFieldControl {
 
   /** Число в поле сейчас (по тексту, ещё до ухода из поля); пустое — `null`. */
   private readonly current = computed(() => {
-    const parsed = this.numberInput().parsed();
-    return typeof parsed === 'number' && !Number.isNaN(parsed) ? parsed : null;
+    // При открытой границе Taiga возвращает целый ввод как bigint, даже если число малое.
+    // Контрол поля хранит number, поэтому степпер работает с тем же представлением.
+    const value = Number(this.numberInput().parsed());
+    return Number.isFinite(value) ? value : null;
   });
 
   private readonly interactive = computed(() => this.numberInput().interactive());
@@ -148,7 +151,7 @@ export class NumberInput extends TaigaFieldControl {
    * `[min, max]`. Текст сразу отформатирован (QTY-10), контрол получает число через Taiga.
    */
   stepBy(direction: 1 | -1): void {
-    if (!this.interactive()) {
+    if (direction === 1 ? this.increaseDisabled() : this.decreaseDisabled()) {
       return;
     }
     const next = clampNumber(
