@@ -1,0 +1,36 @@
+:host {
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--space-4);
+  inline-size: min(var(--confirm-width), calc(100vi - var(--space-8)));
+  padding: var(--pad-card);
+  border-radius: var(--radius-lg);
+  background: var(--white);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+}
+
+p {
+  margin: 0;
+  color: var(--muted);
+}
+
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+button {
+  box-sizing: border-box;
+  flex: 1 1 var(--tap);
+  min-inline-size: min-content;
+  max-inline-size: 100%;
+  white-space: normal;
+}

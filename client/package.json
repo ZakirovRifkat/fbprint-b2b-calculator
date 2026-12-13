@@ -8,6 +8,7 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "test:stories": "vitest run --project storybook",
+    "typecheck": "tsc -p .storybook/tsconfig.json --noEmit",
     "lint": "ng lint",
     "format": "prettier --write \"src/**/*.{ts,scss,html}\" .storybook",
     "format:check": "prettier --check \"src/**/*.{ts,scss,html}\" .storybook",

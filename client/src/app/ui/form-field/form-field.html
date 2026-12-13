@@ -1,0 +1,28 @@
+<!-- FIELD-01: подпись над полем. FIELD-35: звёздочка вплотную к подписи, скрыта от диктора. -->
+@if (label()) {
+  <label class="fb-form-field__label" [id]="labelId" [attr.for]="control()?.id()"
+    ><span class="fb-form-field__label-text">{{ label() }}</span>
+    @if (showRequired()) {
+      <span class="fb-form-field__required" aria-hidden="true">*</span>
+    }
+  </label>
+}
+<!-- Клик по рамке мимо поля (по отступу) переводит фокус в поле — как у крупного поля на сайте.
+     С клавиатуры рамка не нужна: Tab попадает в само поле. -->
+<!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+<div class="fb-form-field__box" (click)="onBoxClick($event)">
+  <ng-content />
+</div>
+@if (hint()) {
+  <small class="fb-form-field__hint" [id]="hintId">{{ hint() }}</small>
+}
+<!-- Вежливая область: диктор прочитает новую ошибку, не перебивая; при фокусе её читает aria-describedby. -->
+<div class="fb-form-field__error" aria-live="polite" [id]="errorId">
+  @if (shownError(); as message) {
+    <span>{{ message }}</span>
+  }
+</div>
+@if (counter(); as c) {
+  <!-- Длину диктору сообщает родной maxlength; счётчик только для глаз. -->
+  <small class="fb-form-field__counter" aria-hidden="true">{{ c.length }} / {{ c.max }}</small>
+}

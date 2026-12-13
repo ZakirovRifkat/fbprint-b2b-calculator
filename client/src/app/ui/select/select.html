@@ -1,0 +1,52 @@
+<tui-textfield
+  #textfield
+  class="fb-field-textfield"
+  [invalid]="invalid()"
+  [tuiTextfieldCleaner]="false"
+  [stringify]="stringify"
+  (keydown.escape)="closeOnEscape($event, field)"
+>
+  <input
+    #field
+    class="fb-select__field"
+    tuiSelect
+    [formControl]="innerControl"
+    [id]="id()"
+    [readonly]="readonly()"
+    [placeholder]="hasOptions() ? placeholder() : noOptionsLabel()"
+    [attr.aria-label]="ariaLabel()"
+    [attr.aria-describedby]="describedBy()"
+    [attr.aria-required]="ariaRequired()"
+  />
+  @if (hasOptions()) {
+    <tui-data-list *tuiDropdown role="presentation" (keydown.escape)="closeOnEscape($event, field)">
+      @if (emptyLabel(); as empty) {
+        <button class="fb-select__option" tuiOption [value]="null">{{ empty }}</button>
+      }
+      @for (option of options(); track option.value) {
+        <button
+          class="fb-select__option"
+          tuiOption
+          [value]="option.value"
+          [disabled]="option.disabled ?? false"
+        >
+          {{ option.label }}
+        </button>
+      }
+      @for (group of visibleGroups(); track group) {
+        <tui-opt-group [label]="group.label" [attr.aria-label]="group.label">
+          @for (option of group.options; track option.value) {
+            <button
+              class="fb-select__option"
+              tuiOption
+              [value]="option.value"
+              [disabled]="option.disabled ?? false"
+            >
+              {{ option.label }}
+            </button>
+          }
+        </tui-opt-group>
+      }
+    </tui-data-list>
+  }
+</tui-textfield>

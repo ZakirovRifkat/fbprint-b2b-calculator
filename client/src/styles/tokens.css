@@ -130,6 +130,7 @@
   --focus-ring:3px solid var(--focus);
   --focus-offset:3px;
   --field-focus:inset 0 0 0 1px var(--ink);
+  --field-focus-danger:inset 0 0 0 1px var(--danger); /* фокус поля с ошибкой (добавлено в Angular-клиенте) */
 
   /* Тени: цвет бренда с прозрачностью */
   --shadow-popover:0 18px 40px rgba(24,17,67,.12);
@@ -171,4 +172,11 @@
   --spinner-stroke-lg:4px;
   --pulse-scale:1.35;           /* насколько растёт пульсирующая точка */
   --skeleton-dim:.45;           /* прозрачность заготовки в нижней точке мерцания */
+  --radius-xs:4px;              /* флажок */
+  --checkbox:18px;
+  --checkbox-lg:20px;
+  --switch-width:40px;          /* переключатель: на старом сайте его нет */
+  --switch-height:24px;
+  --switch-knob:18px;
+  --step-button:54px;           /* кнопка «−» и «+» у крупного поля числа */
 }

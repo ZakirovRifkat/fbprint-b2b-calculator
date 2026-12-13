@@ -1,0 +1,63 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  min-block-size: var(--tap);
+  padding: var(--space-3) var(--space-6);
+  border-radius: var(--radius-pill);
+  color: var(--ink);
+  font-weight: var(--weight-bold);
+  text-align: center;
+  text-decoration: none;
+  transition:
+    background-color var(--duration-fast) var(--ease),
+    color var(--duration-fast) var(--ease);
+}
+
+:host(:hover) {
+  background: var(--tint);
+}
+
+:host([aria-current='page']) {
+  background: var(--ink);
+  color: var(--white);
+}
+
+.fb-tab-link__label {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+fb-badge {
+  flex-shrink: 0;
+}
+
+@include bp.desktop-narrow {
+  :host {
+    padding-inline: var(--space-4);
+  }
+}
+
+@include bp.tablet {
+  :host {
+    padding-inline: var(--space-3);
+    font-size: var(--text-sm);
+  }
+}
+
+@include bp.phone {
+  :host {
+    gap: var(--space-1);
+    padding-inline: var(--space-1);
+  }
+}
+
+@include bp.reduced-motion {
+  :host {
+    transition: none;
+  }
+}

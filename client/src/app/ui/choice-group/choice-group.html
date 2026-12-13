@@ -1,0 +1,43 @@
+<div class="fb-choice-group__label" [id]="labelId" [class.visually-hidden]="labelHidden()">
+  {{ label() }}
+</div>
+<div
+  class="fb-choice-group__options"
+  [attr.role]="options().length ? 'radiogroup' : null"
+  [attr.aria-labelledby]="options().length ? labelId : null"
+  [attr.aria-describedby]="(options().length && describedBy()) || null"
+  (focusout)="onFocusOut($event)"
+>
+  @for (option of options(); track option.value) {
+    <label class="fb-choice-group__option">
+      <input
+        class="fb-choice-group__input"
+        type="radio"
+        [name]="groupName()"
+        [checked]="isChecked(option)"
+        [disabled]="isOptionDisabled(option)"
+        (click)="onClick(option)"
+        (change)="select(option)"
+      />
+      <span class="fb-choice-group__face">
+        @if (optionTemplate(); as custom) {
+          <ng-container
+            *ngTemplateOutlet="
+              custom.template;
+              context: {
+                $implicit: option,
+                checked: isChecked(option),
+                disabled: isOptionDisabled(option),
+              }
+            "
+          />
+        } @else {
+          <span class="fb-choice-group__text">{{ option.label }}</span>
+          @if (option.description) {
+            <span class="fb-choice-group__description">{{ option.description }}</span>
+          }
+        }
+      </span>
+    </label>
+  }
+</div>

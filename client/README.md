@@ -22,6 +22,7 @@ npm install
 | `npm run build-storybook` | собрать Storybook в `storybook-static/` |
 | `npm test -- --watch=false` | юнит-тесты (Vitest) |
 | `npm run test:stories` | истории как тесты в браузере, с проверкой доступности |
+| `npm run typecheck` | проверка типов компонентов и историй Storybook |
 | `npm run lint` | ESLint |
 | `npm run format` / `npm run format:check` | Prettier |
 | `npm start` | приложение на http://localhost:4200 (пока пустое) |

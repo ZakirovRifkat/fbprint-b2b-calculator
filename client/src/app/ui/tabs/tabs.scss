@@ -1,0 +1,32 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: block;
+  min-inline-size: 0;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  padding: var(--space-1);
+  border: var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--white);
+}
+
+nav:empty {
+  display: none;
+}
+
+// На телефоне ссылки и меню делят строку поровну (TABS-19).
+@include bp.phone {
+  nav {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    inline-size: auto;
+  }
+}

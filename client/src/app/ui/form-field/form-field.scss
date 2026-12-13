@@ -1,0 +1,194 @@
+// Требования: requirements/components/ui-form-field.md. Вид — .article-field, .field-label,
+// .quantity-control в style.css старого сайта.
+// Стили без инкапсуляции (см. form-field.ts): каждый селектор начинается с .fb-form-field.
+// Состояния — классы на хосте по сигналам поля, не по потомкам: выключенная кнопка
+// внутри поля не делает поле выключенным.
+@use 'breakpoints' as bp;
+
+.fb-form-field {
+  // Высота рамки поля: md — поля окон (FIELD-05), lg — крупное поле 62 px.
+  --fb-field-height: var(--control-lg);
+  --fb-field-pad-y: var(--space-2);
+  --fb-field-pad-x: var(--space-3);
+
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--ink);
+}
+
+.fb-form-field--lg {
+  --fb-field-height: var(--field-lg);
+  --fb-field-pad-y: var(--space-3);
+  --fb-field-pad-x: var(--space-4);
+}
+
+// FIELD-01: над полем, средняя насыщенность, отступ 8 px.
+.fb-form-field__label {
+  margin-bottom: var(--space-2);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+// FIELD-35: красная звёздочка вплотную к подписи (.required-mark на сайте).
+.fb-form-field__required {
+  margin-left: var(--space-0-5);
+  color: var(--danger);
+}
+
+// Рамка поля (FIELD-05): 1 px --field-line, радиус 12 px, белый фон.
+.fb-form-field__box {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  // Ровно 48 / 62 px; многострочное поле растёт выше.
+  min-height: var(--fb-field-height);
+  box-sizing: border-box;
+  border: var(--border-field);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--ink);
+  transition:
+    border-color var(--duration-fast) var(--ease),
+    box-shadow var(--duration-fast) var(--ease);
+}
+
+.fb-form-field:not(.fb-form-field--disabled, .fb-form-field--readonly) .fb-form-field__box:hover {
+  border-color: var(--ink);
+}
+
+// FIELD-11: обычное поле при фокусе — общая синяя рамка, своя рамка поля не меняется.
+.fb-form-field--focused:not(.fb-form-field--lg) .fb-form-field__box {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+// FIELD-12: крупное поле при фокусе — тёмная рамка и внутренняя тень, без синей.
+.fb-form-field--focused.fb-form-field--lg .fb-form-field__box {
+  border-color: var(--ink);
+  box-shadow: var(--field-focus);
+}
+
+// Ошибка: рамка --danger (и при наведении, и при фокусе).
+.fb-form-field--invalid .fb-form-field__box,
+.fb-form-field--invalid:not(.fb-form-field--disabled, .fb-form-field--readonly)
+  .fb-form-field__box:hover,
+.fb-form-field--invalid.fb-form-field--focused .fb-form-field__box {
+  border-color: var(--danger);
+}
+
+.fb-form-field--invalid.fb-form-field--focused.fb-form-field--lg .fb-form-field__box {
+  box-shadow: var(--field-focus-danger);
+}
+
+// Только чтение: фон --paper-soft, приглушённый текст (.article-field input[readonly]).
+.fb-form-field--readonly .fb-form-field__box {
+  background: var(--paper-soft);
+  color: var(--muted);
+  cursor: default;
+}
+
+// Выключено: бледное, не реагирует на наведение.
+.fb-form-field--disabled .fb-form-field__box {
+  opacity: var(--disabled-opacity);
+  cursor: default;
+}
+
+// Родное поле (input[fbInput], textarea[fbTextarea]): без своей рамки, занимает всю рамку.
+.fb-form-field .fb-field-native {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--fb-field-pad-y) var(--fb-field-pad-x);
+  border: 0;
+  border-radius: inherit;
+  // Своя обводка фокуса снята только потому, что фокус рисует рамка поля
+  // (.fb-form-field--focused): иначе синяя рамка легла бы внутрь, поверх рамки поля.
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-control);
+  cursor: inherit;
+
+  &::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+}
+
+.fb-form-field:not(.fb-form-field--disabled, .fb-form-field--readonly) .fb-field-native {
+  cursor: text;
+}
+
+// FIELD-05: многострочное тянется только по высоте; высота — по строкам (rows).
+.fb-form-field .fb-field-native--textarea {
+  resize: vertical;
+}
+
+// Хост поля на Taiga (TaigaFieldControl) заполняет рамку.
+.fb-form-field .fb-field-taiga {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+// Поле Taiga: компонент поля ставит класс fb-field-textfield на свой tui-textfield
+// (на любой глубине). Вид Taiga (рамка, тень, фон, высота) гасим, рамку рисует
+// .fb-form-field__box. Поведение Taiga (очистка, иконки, список) остаётся.
+.fb-form-field .fb-field-textfield {
+  // Высота Taiga — без двух линий рамки (1 px сверху и снизу).
+  --t-height: calc(var(--fb-field-height) - 2px);
+  --t-padding: var(--fb-field-pad-x);
+
+  flex: 1 1 auto;
+  min-width: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  // Выключенное поле бледнит рамка целиком; Taiga бледнила бы его второй раз.
+  opacity: 1;
+
+  // !important — у Taiga эти свойства в состояниях «только чтение» и «выключено» с !important.
+  [tuiAppearance][data-appearance] {
+    outline: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    font: inherit;
+  }
+}
+
+// FIELD-15: мелкий приглушённый текст; отступ 8 px, как gap у .article-field.
+.fb-form-field__hint,
+.fb-form-field__error:not(:empty),
+.fb-form-field__counter {
+  margin-top: var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.fb-form-field__hint,
+.fb-form-field__counter {
+  color: var(--muted);
+}
+
+.fb-form-field__counter {
+  align-self: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+
+.fb-form-field__error {
+  color: var(--danger);
+}
+
+@include bp.reduced-motion {
+  .fb-form-field__box {
+    transition: none;
+  }
+}

@@ -1,0 +1,69 @@
+<button
+  #trigger
+  class="trigger"
+  [class.trigger-in-field]="inField"
+  type="button"
+  [id]="id()"
+  [disabled]="disabled()"
+  [attr.aria-disabled]="!editable() && !disabled() ? 'true' : null"
+  [attr.aria-label]="ariaLabel() ? ariaLabel() + ': ' + summary() : null"
+  [attr.aria-describedby]="nativeDescription()"
+  [attr.aria-invalid]="invalid() ? 'true' : null"
+  [tuiDropdown]="panel"
+  tuiDropdownRole="presentation"
+  [tuiDropdownEnabled]="editable()"
+  [tuiDropdownOpen]="open()"
+  (tuiDropdownOpenChange)="setOpen($event)"
+  (focus)="focusTrigger()"
+  (blur)="blur()"
+  (keydown.escape)="closeOnEscape($event)"
+  (keydown.tab)="enterOptions($event)"
+>
+  <span>{{ summary() }}</span>
+  <fb-icon name="chevron-down" />
+</button>
+@if (required() && !disabled() && !readonly()) {
+  <span [id]="requirementId()" hidden>Обязательное поле.</span>
+}
+
+<ng-template #panel>
+  <div
+    #choices
+    class="options"
+    role="group"
+    aria-label="Варианты"
+    (keydown.escape)="closeOnEscape($event)"
+    (keydown.tab)="moveInOptions($event)"
+  >
+    <label>
+      <input
+        class="all"
+        type="checkbox"
+        [checked]="allSelected()"
+        [indeterminate]="partlySelected()"
+        [disabled]="!editable() || available().length === 0"
+        (change)="toggleAll()"
+      />
+      Все
+    </label>
+    @for (option of options(); track option.value) {
+      <label>
+        <input
+          fbCheckbox
+          type="checkbox"
+          [checked]="selectedSet().has(option.value)"
+          [disabled]="!editable() || !!option.disabled"
+          (change)="toggle(option, $any($event.target).checked)"
+        />
+        @if (optionTemplate(); as template) {
+          <ng-container
+            [ngTemplateOutlet]="template"
+            [ngTemplateOutletContext]="{ $implicit: option }"
+          />
+        } @else {
+          {{ option.label }}
+        }
+      </label>
+    }
+  </div>
+</ng-template>

@@ -1,0 +1,90 @@
+<fb-search-field
+  cdkOverlayOrigin
+  #origin="cdkOverlayOrigin"
+  [id]="id()"
+  [value]="text()"
+  [size]="size()"
+  [placeholder]="placeholder()"
+  [disabled]="disabled()"
+  [readonly]="readonly()"
+  [required]="required()"
+  [aria-describedby]="describedBy()"
+  [ariaLabel]="ariaLabel()"
+  [ariaExpanded]="listOpen()"
+  [ariaControls]="listOpen() ? listId : undefined"
+  [ariaActiveDescendant]="activeOptionId()"
+  [clearOnEscape]="false"
+  (valueChange)="onTextChange($event)"
+  (click)="openPopup()"
+  (keydown)="onKeydown($event)"
+/>
+
+<ng-template
+  cdkConnectedOverlay
+  [cdkConnectedOverlayOrigin]="origin"
+  [cdkConnectedOverlayOpen]="open()"
+  [cdkConnectedOverlayUsePopover]="'inline'"
+  [cdkConnectedOverlayPositions]="positions"
+  [cdkConnectedOverlayMatchWidth]="true"
+  [cdkConnectedOverlayDisableClose]="true"
+  (overlayOutsideClick)="close()"
+>
+  <!-- Варианты не перехватывают фокус у поля при клике (ASRCH-24, ASRCH-26). -->
+  <div class="fb-autocomplete__popup" (mousedown)="$event.preventDefault()">
+    @if (loading()) {
+      <div class="fb-autocomplete__status" role="status">
+        @if (loadingTemplate(); as template) {
+          <ng-container [ngTemplateOutlet]="template" />
+        } @else {
+          <fb-spinner size="sm" />
+          {{ loadingText() }}
+        }
+      </div>
+    } @else if (items().length === 0) {
+      <div class="fb-autocomplete__status" role="status">
+        @if (emptyTemplate(); as template) {
+          <ng-container [ngTemplateOutlet]="template" />
+        } @else {
+          {{ emptyText() }}
+        }
+      </div>
+    } @else {
+      <div
+        class="fb-autocomplete__list"
+        role="listbox"
+        [id]="listId"
+        [attr.aria-label]="listLabel()"
+      >
+        @for (item of items(); track item.id; let index = $index) {
+          <!-- Клавиатурой этим вариантом управляет поле через aria-activedescendant. -->
+          <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+          <div
+            class="fb-autocomplete__option"
+            role="option"
+            [id]="optionId(index)"
+            [attr.aria-selected]="activeOptionId() === optionId(index)"
+            [attr.aria-disabled]="item.disabled ? 'true' : null"
+            (click)="choose(item)"
+          >
+            @if (optionTemplate(); as template) {
+              <ng-container
+                [ngTemplateOutlet]="template"
+                [ngTemplateOutletContext]="{ $implicit: item }"
+              />
+            } @else {
+              <span>{{ item.label }}</span>
+              @if (item.detail) {
+                <span class="fb-autocomplete__detail">{{ item.detail }}</span>
+              }
+            }
+          </div>
+        }
+      </div>
+      @if (footerTemplate(); as template) {
+        <div class="fb-autocomplete__footer">
+          <ng-container [ngTemplateOutlet]="template" />
+        </div>
+      }
+    }
+  </div>
+</ng-template>

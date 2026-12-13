@@ -1,0 +1,27 @@
+<header>
+  <h2 [id]="context.id">{{ data.title }}</h2>
+  @if (data.closeButton !== false) {
+    <button
+      fbIconButton
+      [tuiAutoFocus]="data.focusCloseButton !== false"
+      type="button"
+      variant="ghost"
+      ariaLabel="Закрыть"
+      [disabled]="data.busy?.() ?? false"
+      (click)="actions.cancel()"
+    >
+      <fb-icon name="x" />
+    </button>
+  }
+</header>
+<div class="body" [class.two-columns]="data.columns === 2">
+  <ng-container [ngTemplateOutlet]="data.body" [ngTemplateOutletContext]="actions" />
+</div>
+@if (data.error?.(); as error) {
+  <p class="error" role="alert">{{ error }}</p>
+}
+@if (data.actions; as footer) {
+  <footer>
+    <ng-container [ngTemplateOutlet]="footer" [ngTemplateOutletContext]="actions" />
+  </footer>
+}

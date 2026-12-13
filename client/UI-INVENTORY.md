@@ -33,15 +33,15 @@
 
 | Элемент | Селектор | Основа | Варианты и состояния | Требования |
 | --- | --- | --- | --- | --- |
-| Обёртка поля | `fb-form-field` | свой поверх Taiga `tui-textfield` | подпись над полем, отметка обязательности, подсказка под полем, ошибка с `aria-invalid` и `aria-describedby`; выключено; только чтение | [ui-form-field.md](../requirements/components/ui-form-field.md) |
-| Текстовое поле | `input[fbInput]` в `fb-form-field` | Taiga `TuiInput` | обычное, крупное 62 px, с очисткой, ошибка, выключено | [ui-form-field.md](../requirements/components/ui-form-field.md) |
-| Пароль | `input[fbPassword]` | Taiga `TuiPassword` | кнопка «показать пароль» с `aria-pressed` | [login-dialog.md](../requirements/components/login-dialog.md) |
-| Многострочное | `textarea[fbTextarea]` | Taiga `TuiTextarea` | высота по строкам, счётчик символов | [article-dialog.md](../requirements/components/article-dialog.md) |
+| Обёртка поля | `fb-form-field` + контракт `FB_FIELD_CONTROL` | свой (поле само сообщает своё состояние, как в Angular Material) | подпись над полем, отметка обязательности, подсказка под полем, ошибка с `aria-invalid` и `aria-describedby`; выключено; только чтение | [ui-form-field.md](../requirements/components/ui-form-field.md) |
+| Текстовое поле | `input[fbInput]` в `fb-form-field` | свой, родной input | обычное, крупное 62 px, ошибка, выключено, только чтение | [ui-form-field.md](../requirements/components/ui-form-field.md) |
+| Пароль | `fb-password-input` | Taiga `TuiInput` и кнопка показа | кнопка «показать пароль» с `aria-pressed` | [login-dialog.md](../requirements/components/login-dialog.md) |
+| Многострочное | `textarea[fbTextarea]` | свой, родной textarea | высота по строкам, счётчик символов | [article-dialog.md](../requirements/components/article-dialog.md) |
 | Число со степпером | `fb-number-input` | Taiga `TuiInputNumber` | кнопки «−» и «+» по бокам, шаг, минимум и максимум, крупный вид 62 px, разряды через пробел | [quantity-control.md](../requirements/components/quantity-control.md), [order-table.md](../requirements/components/order-table.md) |
-| Дата | `input[fbDate]` | Taiga `TuiInputDate` | обязательная, минимум «сегодня» | [customer-email-dialog.md](../requirements/components/customer-email-dialog.md) |
-| Поиск | `fb-search-field` | Taiga `tui-textfield` | лупа, очистка, размеры `md`/`lg`, «ничего не найдено» снаружи | [ui-search-field.md](../requirements/components/ui-search-field.md) |
-| Флажок | `input[fbCheckbox]` | Taiga `TuiCheckbox` | с подписью, неопределённое состояние, выключен | [login-dialog.md](../requirements/components/login-dialog.md), [category-dialog.md](../requirements/components/category-dialog.md) |
-| Переключатель | `input[fbSwitch]` | Taiga `TuiSwitch` | вкл/выкл, выключен; **на сайте нет** | — |
+| Дата | `fb-date-input` | Taiga `TuiInputDate` | значение ISO, обязательность и границы задаёт форма; для минимума «сегодня» есть `todayIso()` | [customer-email-dialog.md](../requirements/components/customer-email-dialog.md) |
+| Поиск | `fb-search-field` | свой, родной input type=search | лупа, очистка, размеры `sm`/`md`/`lg`, «ничего не найдено» снаружи | [ui-search-field.md](../requirements/components/ui-search-field.md) |
+| Флажок | `input[fbCheckbox]` | свой, родной checkbox | с подписью, неопределённое состояние, выключен, ошибка; размеры 18 и 20 px | [login-dialog.md](../requirements/components/login-dialog.md), [category-dialog.md](../requirements/components/category-dialog.md), [access.md](../requirements/pages/access.md) |
+| Переключатель | `input[fbSwitch]` | свой, родной checkbox с role="switch" | вкл/выкл, выключен, ошибка; **на сайте нет** | — |
 | Выбор одного из пилюль | `fb-choice-group` | Taiga `TuiSegmented` или `TuiRadio` | пилюли-радио, стрелки, `role="radiogroup"`; с подписью под вариантом | [urgency-picker.md](../requirements/components/urgency-picker.md), [company-switch.md](../requirements/components/company-switch.md) |
 | Фильтр-пилюли со счётчиком | `fb-segmented-filter` | свой поверх Taiga `TuiChip`/`TuiSegmented` | режим «одна из» и «переключатель», число на кнопке, размеры `md`/`sm` | [ui-segmented-filter.md](../requirements/components/ui-segmented-filter.md) |
 | Зона файла | `fb-file-drop` | Taiga `TuiInputFiles` | перетащить или выбрать; над зоной; файл выбран; ошибка типа; без подсказки «перетащите» на сенсорном экране | [excel-import-zone.md](../requirements/components/excel-import-zone.md), [layout-upload.md](../requirements/components/layout-upload.md) |
@@ -51,14 +51,14 @@
 | Элемент | Селектор | Основа | Варианты и состояния | Требования |
 | --- | --- | --- | --- | --- |
 | Список выбора | `fb-select` | Taiga `TuiSelect` + `tui-data-list` | один вариант, пустой вариант, группы, выключен, ошибка | [ui-form-field.md](../requirements/components/ui-form-field.md), [category-dialog.md](../requirements/components/category-dialog.md) |
-| Выбор нескольких | `fb-multi-select` | Taiga `TuiMultiSelect` | флажки в списке, «Все», число выбранных в поле | `machine-select`, `customer-company-select` в `index.html`, [customers.md](../requirements/pages/customers.md) |
-| Автодополнение | `fb-autocomplete` | Taiga `TuiComboBox` / `tuiDropdown` | ввод — список, стрелки, Enter, Esc; шаблон строки списка; «ничего не найдено»; загрузка | [article-search.md](../requirements/components/article-search.md) |
+| Выбор нескольких | `fb-multi-select` | Taiga `tuiDropdown` и флажки | флажки в списке, «Все», число выбранных в поле | `machine-select`, `customer-company-select` в `index.html`, [customers.md](../requirements/pages/customers.md) |
+| Автодополнение | `fb-autocomplete` | `fb-search-field`, Angular CDK Overlay и ListKeyManager | ввод — список, стрелки, Enter, Esc; шаблон строки списка; «ничего не найдено»; загрузка | [article-search.md](../requirements/components/article-search.md) |
 | Выпадающее меню | `fb-menu` | Taiga `tuiDropdown` + `tui-data-list` | кнопка-триггер, пункты-ссылки, текущий пункт, Esc и клик мимо закрывают | [view-tabs.md](../requirements/components/view-tabs.md) (меню «Управление») |
-| Вкладки | `fb-tabs` | Taiga `TuiTabs` или свой | пилюли в рамке, текущая тёмная, счётчик, вторая строка на телефоне | [view-tabs.md](../requirements/components/view-tabs.md) |
+| Вкладки | `fb-tabs` + `a[fbTabLink]` | свой, родные ссылки | пилюли в рамке, текущая тёмная, счётчик, вторая строка на телефоне | [view-tabs.md](../requirements/components/view-tabs.md) |
 | Модальное окно | `fb-dialog` + сервис | Taiga `TuiDialogService` | ширины 420 / 520 / 640 / 1120 px; две колонки; заголовок, крестик, ошибка в окне, кнопки внизу; Esc и затемнение; «идёт запрос» запрещает закрытие | [ui-dialog.md](../requirements/components/ui-dialog.md) |
-| Подтверждение | `FbConfirm` сервис | Taiga `TUI_CONFIRM` | заголовок, текст, кнопка действия, тон `danger`/`accent`, «Отмена» | [ui-confirm-dialog.md](../requirements/components/ui-confirm-dialog.md) |
+| Подтверждение | `FbConfirm` сервис | Taiga `TuiDialogService` и собственная форма с фокусом на «Отмена» | заголовок, текст, кнопка действия, тон `danger`/`accent`, «Отмена» | [ui-confirm-dialog.md](../requirements/components/ui-confirm-dialog.md) |
 | Уведомление | `FbToast` сервис | Taiga `TuiAlertService` | внизу по центру, одно за раз, хорошо/ошибка/нейтральное, кнопка действия («Вернуть»), 5 секунд, пауза под курсором и фокусом, над окнами | [ui-toast.md](../requirements/components/ui-toast.md) |
-| Страницы | `fb-pagination` | Taiga `TuiPagination` | «‹», номера, «›», многоточие, 44 px на телефоне | [order-pager.md](../requirements/components/order-pager.md) |
+| Страницы | `fb-pagination` | свой, родные кнопки с `aria-current` | «‹», номера, «›», многоточие, 44 px на телефоне | [order-pager.md](../requirements/components/order-pager.md) |
 
 ## Волна 4. Таблица
 
@@ -68,13 +68,13 @@
 
 Что умеет таблица:
 
-- колонки массивом: ключ, заголовок, ширина, выравнивание, можно ли сортировать;
-- своя ячейка — шаблоном на ключ колонки: `<ng-template fbCell="price" let-row>…</ng-template>`; без шаблона — текст значения;
-- сортировка по клику на заголовок (↕, ↑, ↓), событие с колонкой и направлением; данные сортирует и фильтрует вызывающий;
-- страницы через `fb-pagination`;
+- колонки массивом: ключ свойства строки или вычисляемое значение, заголовок, ширина, выравнивание, сортировка и заголовок строки;
+- своя ячейка — шаблоном на ключ колонки. Передайте ссылку на таблицу через `[fbCellFor]`, чтобы Angular проверял тип `let-row`. Для раскрытой строки служат `fbRowDetail` и `[fbRowDetailFor]`;
+- сортировка по клику на заголовок: возрастание, убывание, исходный порядок. Данные сортирует и фильтрует вызывающий;
+- страницы через `fb-pagination`: при уменьшении числа страниц номер приводится к допустимому и передаётся вызывающему;
 - состояния: загрузка (заготовки), пусто, «ничего не найдено» (через `fb-empty-state`);
-- клик по строке, раскрытие строки, подсветка изменённой строки (1,4 с);
+- клик по строке, раскрытие строки, подсветка изменённой строки (1,4 с). Для повторной правки той же строки смените `highlightRevision`;
 - закреплённая шапка;
-- на узком экране (до 720 px) строки становятся карточками.
+- на узком экране (до 720 px) строки становятся карточками. У столбцов можно менять видимость и расположение через `mobile`.
 
 Истории — на выдуманных данных, без заявок и цен.

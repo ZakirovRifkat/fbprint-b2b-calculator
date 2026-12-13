@@ -1,0 +1,195 @@
+// Зона файла. Вид — style.css сайта: .bulk-import (large) и .layout-drop (compact).
+// Требования: requirements/components/excel-import-zone.md.
+@use 'breakpoints' as bp;
+
+:host {
+  box-sizing: border-box;
+  border-radius: var(--radius);
+  color: var(--muted);
+  line-height: var(--leading-body);
+  transition:
+    background-color var(--duration-fast) var(--ease),
+    border-color var(--duration-fast) var(--ease);
+}
+
+.fb-file-drop__mark {
+  display: inline-flex;
+  color: var(--muted);
+}
+
+.fb-file-drop__body {
+  min-width: 0;
+}
+
+.fb-file-drop__text {
+  margin: 0;
+
+  strong {
+    color: var(--ink);
+    font-weight: var(--weight-bold);
+  }
+}
+
+// IMPZONE-27: длинное имя переносится в любом месте и не раздвигает зону.
+.fb-file-drop__name {
+  overflow-wrap: anywhere;
+}
+
+.fb-file-drop__error {
+  margin: var(--space-1) 0 0;
+  color: var(--danger);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+// ----- large: как .bulk-import -----
+:host(.fb-file-drop--large) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-5);
+  // 1,5 px пунктиром — разовая толщина рамки .bulk-import; токена для пунктира нет.
+  border: 1.5px dashed var(--lilac);
+  background: var(--tint-soft);
+}
+
+// Как .bulk-import p: мелкий кегль только у текста и ошибки, кнопка — обычного.
+:host(.fb-file-drop--large) .fb-file-drop__text,
+:host(.fb-file-drop--large) .fb-file-drop__error {
+  font-size: var(--text-sm);
+}
+
+// ----- compact: как .layout-drop -----
+:host(.fb-file-drop--compact) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  // 88 px и рамка 2 px — разовая геометрия .layout-drop на сайте.
+  min-height: 88px;
+  padding: var(--space-4);
+  border: 2px dashed var(--field-line);
+  background: var(--paper-soft);
+  font-weight: var(--weight-medium);
+  text-align: center;
+}
+
+// Как .layout-drop: подсветка при наведении и рамка поля при фокусе внутри.
+// Нажимается по-прежнему только кнопка выбора.
+// В состояниях «выбран» и «ошибка» их цвета не перебиваются, рамка фокуса остаётся.
+:host(
+  .fb-file-drop--compact:not(
+      .fb-file-drop--disabled,
+      .fb-file-drop--chosen,
+      .fb-file-drop--error
+    ):hover
+) {
+  border-color: var(--ink);
+  background: var(--tint);
+}
+
+:host(.fb-file-drop--compact:not(.fb-file-drop--chosen, .fb-file-drop--error):focus-within) {
+  border-color: var(--ink);
+}
+
+:host(.fb-file-drop--compact:focus-within) {
+  box-shadow: var(--field-focus);
+}
+
+:host(.fb-file-drop--compact) .fb-file-drop__pick {
+  vertical-align: baseline;
+  // Как .layout-drop-pick: подчёркивание ближе к тексту.
+  text-underline-offset: 3px;
+}
+
+// ----- файл выбран (IMPZONE-17) -----
+:host(.fb-file-drop--chosen) {
+  border-style: solid;
+  border-color: var(--good-line);
+  background: var(--good-bg);
+
+  .fb-file-drop__mark,
+  .fb-file-drop__chosen-label {
+    color: var(--good);
+  }
+}
+
+// ----- ошибка -----
+:host(.fb-file-drop--error) {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+
+  .fb-file-drop__mark {
+    color: var(--danger);
+  }
+}
+
+// ----- над зоной тащат файл (IMPZONE-04, IMPZONE-19): поверх «выбран» и «ошибки» -----
+:host(.fb-file-drop--large.fb-file-drop--over) {
+  border-style: dashed;
+  border-color: var(--pink);
+  background: var(--pink-bg);
+
+  .fb-file-drop__mark {
+    color: var(--pink);
+  }
+}
+
+// У compact подсветка как у .layout-drop[data-over]: рамка --ink, фон --tint.
+:host(.fb-file-drop--compact.fb-file-drop--over) {
+  border-style: dashed;
+  border-color: var(--ink);
+  background: var(--tint);
+
+  .fb-file-drop__mark {
+    color: var(--ink);
+  }
+}
+
+// ----- выключено -----
+:host(.fb-file-drop--disabled) {
+  opacity: var(--disabled-opacity);
+
+  // Кнопка уже внутри бледной зоны: не бледнеет второй раз.
+  .fb-file-drop__pick {
+    opacity: 1;
+  }
+}
+
+// ----- загрузка -----
+:host(.fb-file-drop--loading) {
+  cursor: wait;
+}
+
+// IMPZONE-25: на телефоне кнопка — отдельной строкой под текстом, прижата влево.
+@include bp.phone {
+  :host(.fb-file-drop--large) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  :host(.fb-file-drop--large) .fb-file-drop__pick {
+    grid-column: 1 / 3;
+    justify-self: start;
+  }
+}
+
+// IMPZONE-24: на сенсорном экране перетаскивать нечем — в large подсказка скрыта.
+// В compact строка остаётся целиком, как .layout-drop на сайте.
+@include bp.touch {
+  :host(.fb-file-drop--large) .fb-file-drop__drag-hint {
+    display: none;
+  }
+
+  // Ссылка «выберите» — цель для пальца не меньше --tap.
+  :host(.fb-file-drop--compact) .fb-file-drop__pick {
+    min-height: var(--tap);
+  }
+}
+
+@include bp.reduced-motion {
+  :host {
+    transition: none;
+  }
+}
