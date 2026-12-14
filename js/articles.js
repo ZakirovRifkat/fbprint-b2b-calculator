@@ -36,9 +36,13 @@ export function problemText(article) {
 export const hasLayout = article => Boolean(article?.path) && !article?.problem;
 
 // Артикулы под фильтры: компания, только без макета, поиск по артикулу, названию и имени файла.
-export function filterArticles(list, { company = ALL, missing = false, query = '' } = {}) {
+// Заказчик компании артикула: companies — [{ id, customer }].
+const customerOf = (companies, companyId) => (companies ?? []).find(company => company.id === companyId)?.customer ?? '';
+
+export function filterArticles(list, { customer = ALL, company = ALL, missing = false, query = '' } = {}, companies = []) {
   const words = searchKey(query).split(/\s+/).filter(Boolean);
   return (Array.isArray(list) ? list : []).filter(article => {
+    if (customer !== ALL && customerOf(companies, article.companyId) !== customer) return false;
     if (company !== ALL && article.companyId !== company) return false;
     if (missing && hasLayout(article)) return false;
     if (!words.length) return true;
@@ -47,13 +51,28 @@ export function filterArticles(list, { company = ALL, missing = false, query = '
   });
 }
 
-// Числа на кнопках: артикулов у каждой компании и без макета в выбранной компании.
-export function articleCounts(list, company = ALL) {
+// Числа в списках: артикулов у каждой компании и у каждого заказчика, без макета — в выбранных заказчике и компании.
+export function articleCounts(list, { customer = ALL, company = ALL } = {}, companies = []) {
   const items = Array.isArray(list) ? list : [];
   const byCompany = { [ALL]: items.length };
-  items.forEach(article => { byCompany[article.companyId] = (byCompany[article.companyId] ?? 0) + 1; });
-  const scope = company === ALL ? items : items.filter(article => article.companyId === company);
-  return { byCompany, missing: scope.filter(article => !hasLayout(article)).length };
+  const byCustomer = { [ALL]: items.length };
+  items.forEach(article => {
+    byCompany[article.companyId] = (byCompany[article.companyId] ?? 0) + 1;
+    const owner = customerOf(companies, article.companyId);
+    if (owner) byCustomer[owner] = (byCustomer[owner] ?? 0) + 1;
+  });
+  const scope = filterArticles(items, { customer, company }, companies);
+  return { byCompany, byCustomer, missing: scope.filter(article => !hasLayout(article)).length };
+}
+
+// Пункты списка «Заказчик» — просто названия, без чисел: заказчики, у которых есть артикулы (и выбранный сейчас).
+// Фильтра по компании нет (пользователь, 14.12.2026): только по заказчику. → [{ value, label }].
+export function customerFilterOptions({ customers = [], counts, filter }) {
+  const options = [{ value: ALL, label: 'Все заказчики' }];
+  (customers ?? []).forEach(item => {
+    if ((counts.byCustomer[item.id] ?? 0) || item.id === filter.customer) options.push({ value: item.id, label: item.name });
+  });
+  return options;
 }
 
 export const articleLayoutsRequest = () => postAction('articleLayouts', {}, 60000);
@@ -108,10 +127,11 @@ export const layoutPreviewsRequest = (paths, size) => postAction('layoutPreviews
 const view = {
   list: [],
   companies: [],
+  customers: [],
   loaded: false,
   loading: null,
   error: '',
-  filter: { company: ALL, missing: false, query: '' }
+  filter: { customer: ALL, company: ALL, missing: false, query: '' }
 };
 
 // Загружает список, если вкладка открыта у администратора. force — заново, даже если уже загружен.
@@ -130,6 +150,10 @@ export async function loadArticles({ force = false } = {}) {
       const payload = await articleLayoutsRequest();
       view.list = Array.isArray(payload.articles) ? payload.articles : [];
       view.companies = Array.isArray(payload.companies) ? payload.companies : [];
+      // Заказчики для фильтра; старый ответ без них — номера заказчиков из компаний вместо названий.
+      view.customers = Array.isArray(payload.customers)
+        ? payload.customers
+        : [...new Set(view.companies.map(item => item.customer).filter(Boolean))].map(id => ({ id, name: `Заказчик ${id}` }));
       view.files = Number(payload.files) || 0;
       view.fileNames = Array.isArray(payload.fileNames) ? payload.fileNames : [];
       // Старый скрипт машин не отдаёт: тогда полей «Машина» и «Печать» в форме нет.
@@ -168,16 +192,9 @@ function companyName(id) {
 }
 
 function renderToolbar(counts) {
-  const group = $('#articles-company');
-  const options = [{ id: ALL, name: 'Все' }, ...view.companies];
-  group.replaceChildren(...options.map(option => {
-    const button = node('button');
-    button.type = 'button';
-    button.dataset.company = option.id;
-    button.setAttribute('aria-pressed', String(view.filter.company === option.id));
-    button.append(option.name, node('span', '', String(counts.byCompany[option.id] ?? 0)));
-    return button;
-  }));
+  const select = $('#articles-customer');
+  select.replaceChildren(...customerFilterOptions({ customers: view.customers, counts, filter: view.filter }).map(item => new Option(item.label, item.value)));
+  select.value = view.filter.customer;
   const missing = $('#articles-missing');
   missing.setAttribute('aria-pressed', String(view.filter.missing));
   $('#articles-missing-count').textContent = counts.missing;
@@ -206,9 +223,9 @@ export function renderArticles() {
     $('#articles-none').hidden = true;
     return;
   }
-  const counts = articleCounts(view.list, view.filter.company);
+  const counts = articleCounts(view.list, view.filter, view.companies);
   renderToolbar(counts);
-  const shown = filterArticles(view.list, view.filter);
+  const shown = filterArticles(view.list, view.filter, view.companies);
   $('#articles-none').hidden = shown.length > 0;
   $('#articles-none').textContent = view.filter.missing && !view.filter.query
     ? 'У всех артикулов есть макет.'
@@ -490,6 +507,8 @@ export function openArticleForm(article = null) {
   if (article) {
     companies.replaceChildren(node('span', 'article-company-name', companyName(article.companyId)));
   } else {
+    // По умолчанию — первая компания выбранного в фильтре заказчика («Все заказчики» — первая из всех).
+    const defaultCompany = (view.companies.find(company => view.filter.customer === ALL || company.customer === view.filter.customer) ?? view.companies[0])?.id;
     companies.replaceChildren(...view.companies.map(company => {
       const label = node('label', 'article-company-option');
       const input = node('input');
@@ -497,7 +516,7 @@ export function openArticleForm(article = null) {
       input.name = 'company';
       input.value = company.id;
       input.required = true;
-      input.checked = view.filter.company === company.id;
+      input.checked = company.id === defaultCompany;
       label.append(input, node('span', '', company.name));
       return label;
     }));
@@ -633,12 +652,9 @@ function initArticleForm(onCatalogChange) {
 
 export function initArticles({ onCatalogChange } = {}) {
   initArticleForm(onCatalogChange);
-  $('#articles-company').addEventListener('click', event => {
-    const button = event.target.closest('button[data-company]');
-    if (!button) return;
-    view.filter.company = button.dataset.company;
+  $('#articles-customer').addEventListener('change', event => {
+    view.filter.customer = event.target.value;
     renderArticles();
-    $(`#articles-company button[data-company="${button.dataset.company}"]`)?.focus();
   });
   $('#articles-missing').addEventListener('click', () => {
     view.filter.missing = !view.filter.missing;

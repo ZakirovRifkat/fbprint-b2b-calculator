@@ -858,3 +858,16 @@ body:has(#admin-badge:not([hidden])) .site-header{padding-top:var(--space-8)}
 .required-mark[hidden] {
   display: none;
 }
+
+/* Фильтр «Артикулов» по заказчику: той же высоты и формы, что «Без макета» и поиск рядом —
+   таблетка с полем 12×16 и рамкой кнопок фильтра. */
+.articles-customer {
+  min-width: 220px;
+  min-height: 0;
+  /* Строка текста как у кнопок (1.45em) + поля 12 сверху и снизу + рамка: ровно их высота. */
+  box-sizing: border-box;
+  height: calc(1.45em + 2 * var(--space-3) + 2px);
+  padding: 0 var(--space-4);
+  border: var(--border);
+  border-radius: var(--radius-pill);
+}

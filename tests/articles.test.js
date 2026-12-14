@@ -42,10 +42,28 @@ test('filterArticles: компания, только без макета, пои
   assert.deepEqual(filterArticles(null), []);
 });
 
-test('articleCounts: по компаниям и без макета в выбранной компании', () => {
-  assert.deepEqual(articleCounts(LIST), { byCompany: { all: 5, global_food: 3, studio_vkusa: 2 }, missing: 2 });
-  assert.equal(articleCounts(LIST, 'global_food').missing, 1);
-  assert.deepEqual(articleCounts(undefined), { byCompany: { all: 0 }, missing: 0 });
+// Два заказчика: «1» — Глобал Фуд и Студия Вкуса, «2» — компания без артикулов.
+const COMPANIES = [
+  { id: 'global_food', name: 'Глобал Фуд', customer: '1' },
+  { id: 'studio_vkusa', name: 'Студия Вкуса', customer: '1' },
+  { id: 'empty_co', name: 'Пустая', customer: '2' }
+];
+
+test('articleCounts: по компаниям, по заказчикам и без макета в выбранных', () => {
+  assert.deepEqual(articleCounts(LIST, {}, COMPANIES), { byCompany: { all: 5, global_food: 3, studio_vkusa: 2 }, byCustomer: { all: 5, 1: 5 }, missing: 2 });
+  assert.equal(articleCounts(LIST, { company: 'global_food' }, COMPANIES).missing, 1);
+  assert.equal(articleCounts(LIST, { customer: '2' }, COMPANIES).missing, 0);
+  assert.deepEqual(articleCounts(undefined), { byCompany: { all: 0 }, byCustomer: { all: 0 }, missing: 0 });
+});
+
+test('filterArticles по заказчику и customerFilterOptions: в списке — заказчики с артикулами и выбранный', async () => {
+  const { customerFilterOptions } = await import('../js/articles.js');
+  assert.equal(filterArticles(LIST, { customer: '1' }, COMPANIES).length, 5);
+  assert.equal(filterArticles(LIST, { customer: '2' }, COMPANIES).length, 0);
+  const customers = [{ id: '1', name: 'Глобал Фуд' }, { id: '2', name: 'Новый заказчик' }];
+  const counts = articleCounts(LIST, {}, COMPANIES);
+  assert.deepEqual(customerFilterOptions({ customers, counts, filter: { customer: 'all' } }).map(o => o.label), ['Все заказчики', 'Глобал Фуд']);
+  assert.deepEqual(customerFilterOptions({ customers, counts, filter: { customer: '2' } }).map(o => o.value), ['all', '1', '2']);
 });
 
 test('запросы: articleLayouts и layoutPreviews уходят с паролем и путями', async () => {

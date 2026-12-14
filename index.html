@@ -8,15 +8,15 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <!-- Версии файлов: node tools/stamp-version.mjs. Не правьте руками. -->
-  <meta name="app-version" content="418bee9632">
+  <meta name="app-version" content="6a55b4a968">
   <link rel="stylesheet" href="tokens.css?v=deb5f92ab7">
-  <link rel="stylesheet" href="style.css?v=786a53d7c7">
+  <link rel="stylesheet" href="style.css?v=7e625bb75e">
   <script type="importmap">
   {
     "imports": {
       "./js/access.js": "./js/access.js?v=06f8b6e734",
       "./js/admin.js": "./js/admin.js?v=d811841b39",
-      "./js/articles.js": "./js/articles.js?v=20ce0cce78",
+      "./js/articles.js": "./js/articles.js?v=7e4338ee5b",
       "./js/auth.js": "./js/auth.js?v=eb2b750a59",
       "./js/calculator.js": "./js/calculator.js?v=07f5331c34",
       "./js/catalog.js": "./js/catalog.js?v=5230ddbd5c",
@@ -356,7 +356,8 @@
       <p>Артикулы обеих компаний и их макеты на Яндекс Диске. Макет выбирается так же, как при сборке папки заявки.</p>
     </div>
     <div class="articles-toolbar" id="articles-toolbar" hidden>
-      <div class="orders-filter" id="articles-company" role="group" aria-label="Компания"></div>
+      <!-- Фильтр по заказчику — один список: компаний стало много, ряд кнопок не помещался (решение от 14.12.2026). -->
+      <select class="layouts-company articles-customer" id="articles-customer" aria-label="Заказчик"></select>
       <div class="orders-filter articles-missing-wrap">
         <button type="button" id="articles-missing" aria-pressed="false">Без макета <span id="articles-missing-count"></span></button>
       </div>
