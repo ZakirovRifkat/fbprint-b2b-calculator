@@ -24,6 +24,7 @@ thead th {
   z-index: var(--z-sticky);
   inset-block-start: 0;
   background: var(--tint);
+  text-transform: var(--fb-table-heading-transform, none);
 }
 
 .mobile-label {
@@ -134,8 +135,23 @@ button {
     color: var(--muted);
   }
 
+  tbody :is(th, td) > .value:first-child {
+    flex: 1;
+    min-inline-size: 0;
+  }
+
   .row-actions {
     justify-content: end;
     flex-wrap: wrap;
   }
+}
+
+@media (min-width: 721px) {
+  :host(.no-sticky-header) thead th {
+    position: static;
+  }
+}
+
+:host(.no-sticky-header) thead {
+  position: static;
 }

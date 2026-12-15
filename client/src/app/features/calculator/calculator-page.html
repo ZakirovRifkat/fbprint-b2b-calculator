@@ -1,0 +1,351 @@
+<section class="intro" aria-labelledby="page-title">
+  <h1 id="page-title" tabindex="-1">Расчёт стоимости</h1>
+  <p>
+    Выберите компанию и артикул, укажите тираж. Мы проверим его по условиям производства и посчитаем
+    цену.
+  </p>
+</section>
+
+@if (session.canCalculate()) {
+  @if (!session.isDemo) {
+    <button fbButton variant="secondary" type="button" (click)="session.logout()">
+      Выйти из каталога
+    </button>
+  }
+  <section class="workspace" aria-label="Калькулятор заказа">
+    <div class="builder">
+      <fb-calculator-excel-import [companyId]="companyId()" (added)="page.set(1)" />
+      <section class="step" aria-labelledby="company-heading">
+        <header class="step-heading">
+          <span class="step-number" aria-hidden="true">1</span>
+          <div>
+            <h2 id="company-heading">Компания-заказчик</h2>
+            <p>Артикулы и условия расчёта зависят от компании.</p>
+          </div>
+        </header>
+        <fb-choice-group
+          label="Компания-заказчик"
+          labelHidden
+          [options]="companies()"
+          [value]="companyId()"
+          (valueChange)="changeCompany($event)"
+        />
+      </section>
+
+      <section class="step" aria-labelledby="article-heading">
+        <header class="step-heading">
+          <span class="step-number" aria-hidden="true">2</span>
+          <div>
+            <h2 id="article-heading">Артикул</h2>
+            <p>Номер артикула или часть названия этикетки.</p>
+          </div>
+        </header>
+        <fb-form-field label="Поиск по каталогу" size="lg">
+          <fb-autocomplete
+            [(query)]="query"
+            [items]="results()"
+            [disabled]="!companies().length"
+            placeholder="Например, 10165 или борщ"
+            emptyText="Ничего не найдено. Проверьте номер или название."
+            listLabel="Артикулы"
+            (selected)="chooseArticle($event)"
+          >
+            <ng-template #fbOption let-option>
+              <div class="article-result">
+                <strong>{{ option.id.split('/')[1] }}</strong>
+                <span>{{ option.label }}</span>
+                @if (option.detail) {
+                  <small>{{ option.detail }}</small>
+                }
+              </div>
+            </ng-template>
+            <ng-template #fbFooter>
+              @if (matchCount() > searchLimit) {
+                Показаны {{ searchLimit }} из {{ matchCount() }}. Уточните номер или название.
+              }
+            </ng-template>
+          </fb-autocomplete>
+        </fb-form-field>
+        @if (selectedArticle(); as article) {
+          <article class="product">
+            <div class="product-id">
+              <span>{{ company()?.name }}</span><strong>{{ article.sku }}</strong>
+            </div>
+            <div class="product-copy">
+              <h3>{{ article.name }}</h3>
+              <p>
+                {{ category()?.size }} <span aria-hidden="true">·</span> {{ category()?.color }}
+              </p>
+            </div>
+            <button
+              fbIconButton
+              type="button"
+              variant="outline"
+              ariaLabel="Сменить артикул"
+              (click)="resetArticle()"
+            >
+              <fb-icon name="x" />
+            </button>
+          </article>
+        }
+      </section>
+
+      <section
+        class="step calculation"
+        aria-labelledby="calculation-heading"
+        [class.calculation--idle]="!selectedArticle()"
+      >
+        <header class="step-heading">
+          <span class="step-number" aria-hidden="true">3</span>
+          <div>
+            <h2 id="calculation-heading">Тираж и стоимость</h2>
+            <p>Подскажем выгодный тираж до того, как вы добавите позицию в заявку.</p>
+          </div>
+        </header>
+
+        @let categoryValue = category();
+        @let resultValue = result();
+        <div class="calculation-grid">
+          <fb-form-field class="quantity" label="Тираж, шт." size="lg" required>
+            <fb-number-input
+              [formControl]="quantity"
+              [stepValue]="stepValue"
+              [placeholder]="
+                categoryValue
+                  ? 'от ' +
+                    integer(categoryValue.reducedRun?.minQuantity ?? minimumValid(categoryValue))
+                  : ''
+              "
+              aria-describedby="condition"
+              decreaseLabel="Уменьшить тираж"
+              increaseLabel="Увеличить тираж"
+            />
+          </fb-form-field>
+
+          <div class="urgency">
+            <fb-choice-group
+              label="Срок изготовления"
+              appearance="tile"
+              [options]="urgencyOptions()"
+              [value]="urgency()"
+              [disabled]="!selectedArticle()"
+              (valueChange)="changeUrgency($event)"
+            />
+            @if (categoryValue && onlyStandard()) {
+              <p>Срочный и экстренный заказ — от {{ integer(minimumValid(categoryValue)) }} шт.</p>
+            }
+          </div>
+
+          <div
+            class="condition"
+            id="condition"
+            [attr.data-tone]="resultValue?.tone ?? 'idle'"
+            aria-live="polite"
+          >
+            <span class="condition-mark" aria-hidden="true"></span>
+            <div>
+              <strong>{{
+                resultValue?.title ?? (categoryValue ? 'Укажите тираж' : 'Выберите артикул')
+              }}</strong>
+              <p>
+                @if (resultValue) {
+                  {{ resultValue.message }}
+                } @else if (categoryValue) {
+                  Минимальный заказ —
+                  {{
+                    integer(categoryValue.reducedRun?.minQuantity ?? minimumValid(categoryValue))
+                  }}
+                  шт.
+                } @else {
+                  После выбора появятся условия тиража.
+                }
+              </p>
+              @if (resultValue?.benefit; as benefit) {
+                <p class="benefit">{{ benefit }}</p>
+              }
+            </div>
+            @if (resultValue?.suggested; as suggested) {
+              <button
+                fbButton
+                variant="dark"
+                size="md"
+                type="button"
+                (click)="applySuggestion(suggested)"
+              >
+                Применить {{ integer(suggested) }}
+              </button>
+            }
+          </div>
+
+          <div class="price-ticket">
+            <div aria-live="polite">
+              <span class="price-label">Цена за штуку</span>
+              <strong class="unit-price">{{
+                resultValue && resultValue.unitPrice !== null ? money(resultValue.unitPrice) : '—'
+              }}</strong>
+              <p class="line-total">
+                {{ integer(quantityValue() ?? 0) }} шт. <span aria-hidden="true">·</span>
+                {{ lineTotal() !== null ? money(lineTotal()!) : '—' }}
+              </p>
+            </div>
+            <dl>
+              <div>
+                <dt>Минимальный тираж</dt>
+                <dd>{{ categoryValue ? integer(categoryValue.minimumQuantity) + ' шт.' : '—' }}</dd>
+              </div>
+              <div>
+                <dt>Кратность</dt>
+                <dd>{{ categoryValue ? integer(categoryValue.multiple) + ' шт.' : '—' }}</dd>
+              </div>
+              <div>
+                <dt>Сниженный тираж</dt>
+                <dd>
+                  @if (categoryValue?.reducedRun; as reduced) {
+                    {{ integer(reduced.minQuantity) }}–{{ integer(reduced.maxQuantity) }} шт.
+                  } @else {
+                    {{ categoryValue ? 'нет' : '—' }}
+                  }
+                </dd>
+              </div>
+            </dl>
+            <button
+              fbButton
+              variant="light"
+              block
+              type="button"
+              [disabled]="selectedInDraft()"
+              (click)="addLine()"
+            >
+              {{ selectedInDraft() ? 'Уже в заявке' : 'Добавить в заявку' }}
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <aside aria-labelledby="draft-heading">
+      <fb-card>
+        <header class="draft-heading">
+          <div>
+            <h2 id="draft-heading">Заявка</h2>
+            <p>{{ draftCount() }}</p>
+          </div>
+          @if (draft.lines().length) {
+            <button
+              fbIconButton
+              type="button"
+              variant="outline-danger"
+              ariaLabel="Очистить заявку"
+              (click)="clearDraft()"
+            >
+              <fb-icon name="trash-2" />
+            </button>
+          }
+        </header>
+        @if (!draft.lines().length) {
+          <fb-empty-state
+            density="compact"
+            align="center"
+            heading="Здесь появятся выбранные этикетки"
+            text="Найдите артикул в шаге 2."
+          >
+            <fb-empty-label fbEmptyStateImage />
+          </fb-empty-state>
+        } @else {
+          <fb-table
+            #draftTable
+            label="Позиции заявки"
+            [columns]="columns"
+            [rows]="rows()"
+            [rowKey]="rowKey"
+            [highlightedKey]="highlightedKey()"
+            [highlightRevision]="highlightRevision()"
+            [pageCount]="pageCount()"
+            [page]="page()"
+            (pageChange)="page.set($event)"
+            [sort]="sort()"
+            (sortChange)="sort.set($event); page.set(1)"
+          >
+            <ng-template fbCell="sku" [fbCellFor]="draftTable" let-line>
+              <div class="draft-sku">
+                <span>{{ line.company }}</span>
+                <strong>{{ line.sku }}</strong>
+              </div>
+            </ng-template>
+            <ng-template fbCell="quantity" [fbCellFor]="draftTable" let-line>
+              <div class="draft-quantity">
+                <fb-form-field style="--fb-field-height: var(--draft-quantity-height)">
+                  <input
+                    #quantityField
+                    fbInput
+                    type="text"
+                    inputmode="numeric"
+                    autocomplete="off"
+                    [attr.aria-label]="'Тираж артикула ' + line.sku"
+                    [value]="integer(line.quantity)"
+                    (blur)="changeDraftQuantity(line.key, quantityField)"
+                    (keydown.enter)="$event.preventDefault(); quantityField.blur()"
+                  />
+                </fb-form-field>
+                @if (quantityNotes().get(line.key); as note) {
+                  <fb-badge
+                    class="draft-note"
+                    [tone]="note.tone"
+                    size="sm"
+                    [attr.title]="note.detail"
+                  >
+                    {{ note.label }}
+                  </fb-badge>
+                }
+              </div>
+            </ng-template>
+            <ng-template fbCell="urgency" [fbCellFor]="draftTable" let-line>
+              @if (line.urgency === 'standard') {
+                <span class="draft-standard">{{ urgencyLabels.standard }}</span>
+              } @else {
+                <fb-badge [tone]="line.urgency === 'urgent' ? 'warn' : 'accent'" size="sm">
+                  {{ urgencyLabels[line.urgency] }}
+                </fb-badge>
+              }
+            </ng-template>
+            <ng-template fbCell="unitPrice" [fbCellFor]="draftTable" let-line>
+              <span class="draft-money">{{ money(line.unitPrice) }}</span>
+            </ng-template>
+            <ng-template fbCell="total" [fbCellFor]="draftTable" let-line>
+              <strong class="draft-money">{{ money(line.total) }}</strong>
+            </ng-template>
+            <ng-template fbCell="remove" [fbCellFor]="draftTable" let-line>
+              <button
+                fbIconButton
+                type="button"
+                variant="ghost-danger"
+                size="sm"
+                hint="Удалить позицию"
+                [ariaLabel]="'Удалить артикул ' + line.sku"
+                (click)="removeLine(line)"
+              >
+                <fb-icon name="x" />
+              </button>
+            </ng-template>
+          </fb-table>
+          <div class="draft-total">
+            <span
+              >Итого <strong>{{ money(draft.total()) }}</strong></span
+            >
+            <p>
+              {{
+                draft.total() >= freeDeliveryFrom
+                  ? 'Бесплатная доставка'
+                  : 'Бесплатная доставка от ' + money(freeDeliveryFrom)
+              }}
+            </p>
+            <fb-calculator-excel-export />
+          </div>
+        }
+        <fb-calculator-order-submit />
+      </fb-card>
+    </aside>
+  </section>
+} @else {
+  <fb-calculator-login />
+}

@@ -104,6 +104,8 @@ export function clampNumber(value: number, min: number | null, max: number | nul
 export class NumberInput extends TaigaFieldControl {
   /** Шаг кнопок «−» / «+» и стрелок ↑ / ↓. По умолчанию 1. */
   readonly step = input(1, { transform: numberAttribute });
+  /** Вычислить следующий шаг по правилам страницы. По умолчанию прибавляется `step`. */
+  readonly stepValue = input<((value: number, direction: 1 | -1) => number) | undefined>();
   /**
    * Наименьшее значение; на нём «−» выключена. `null` — без нижней границы (можно ввести минус).
    * По умолчанию 0: отрицательные числа выключены.
@@ -134,6 +136,11 @@ export class NumberInput extends TaigaFieldControl {
 
   private readonly interactive = computed(() => this.numberInput().interactive());
 
+  /** Перевести фокус в поле ввода, сохраняя прокрутку страницы. */
+  focus(): void {
+    this.focusTarget()?.focus({ preventScroll: true });
+  }
+
   protected readonly decreaseDisabled = computed(() => {
     const value = this.current();
     const min = this.min();
@@ -154,11 +161,10 @@ export class NumberInput extends TaigaFieldControl {
     if (direction === 1 ? this.increaseDisabled() : this.decreaseDisabled()) {
       return;
     }
-    const next = clampNumber(
-      addStep(this.current() ?? 0, direction * this.step()),
-      this.min(),
-      this.max(),
-    );
+    const current = this.current() ?? 0;
+    const value =
+      this.stepValue()?.(current, direction) ?? addStep(current, direction * this.step());
+    const next = clampNumber(value, this.min(), this.max());
     this.numberInput().setValue(next);
   }
 

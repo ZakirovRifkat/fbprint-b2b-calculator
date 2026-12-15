@@ -1,0 +1,50 @@
+@use 'breakpoints' as bp;
+
+.site-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3) var(--space-6);
+  max-inline-size: var(--shell);
+  min-block-size: 100px;
+  margin-inline: auto;
+  padding: var(--space-2) var(--gutter);
+}
+
+.brand img {
+  display: block;
+  object-fit: contain;
+}
+
+.navigation {
+  justify-self: center;
+}
+
+.data-status {
+  justify-self: end;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+@include bp.tablet {
+  .brand img {
+    inline-size: 76px;
+    block-size: 60px;
+  }
+
+  .data-status {
+    font-size: var(--text-xs);
+  }
+}
+
+@include bp.phone {
+  .site-header {
+    grid-template-columns: auto minmax(0, 1fr);
+    min-block-size: 92px;
+  }
+
+  .navigation {
+    grid-area: 2 / 1 / 3 / -1;
+    justify-self: stretch;
+  }
+}

@@ -77,7 +77,7 @@ export class Menu implements OnChanges {
     this.selected.emit({ link, event });
   }
 
-  protected onEscape(event: KeyboardEvent): void {
+  protected onEscape(event: Event): void {
     if (!this.open()) {
       return;
     }
@@ -87,15 +87,18 @@ export class Menu implements OnChanges {
     this.open.set(false);
   }
 
-  protected onTriggerTab(event: KeyboardEvent): void {
+  protected onTriggerTab(event: Event): void {
     const firstLink = this.panel()?.nativeElement.querySelector('a');
-    if (this.open() && !event.shiftKey && firstLink) {
+    if (event instanceof KeyboardEvent && this.open() && !event.shiftKey && firstLink) {
       event.preventDefault();
       firstLink.focus();
     }
   }
 
-  protected onLinkTab(event: KeyboardEvent, first: boolean, last: boolean): void {
+  protected onLinkTab(event: Event, first: boolean, last: boolean): void {
+    if (!(event instanceof KeyboardEvent)) {
+      return;
+    }
     // Taiga возвращает фокус на кнопку при любом Tab из списка. Для ссылок сохраняем
     // навигацию по всем пунктам в порядке DOM и уходим к кнопке только на границах.
     event.stopPropagation();

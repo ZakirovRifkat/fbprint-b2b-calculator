@@ -195,7 +195,7 @@ export const Phone = meta.story({
     columns: [
       { ...columns[0], mobile: { order: -2, gridColumn: '1 / 3' } },
       { ...columns[1], mobile: { hidden: true } },
-      { ...columns[2], mobile: { order: -1, gridColumn: '3' } },
+      { ...columns[2], mobile: { order: -1, gridColumn: '3', labelHidden: true } },
     ],
     rows: [
       {
@@ -211,6 +211,7 @@ export const Phone = meta.story({
     await expect(getComputedStyle(row).display).toBe('grid');
     const rowHeader = within(row).getByRole('rowheader');
     const score = within(row).getByRole('cell', { name: '4' });
+    await expect(score.querySelector('.mobile-label')).not.toBeInTheDocument();
     await expect(within(row).queryByRole('cell', { name: 'Группа' })).not.toBeInTheDocument();
     await expect(getComputedStyle(rowHeader).order).toBe('-2');
     await expect(getComputedStyle(score).gridColumnStart).toBe('3');

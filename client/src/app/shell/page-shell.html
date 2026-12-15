@@ -1,0 +1,16 @@
+@if (loading()) {
+  <span class="visually-hidden" role="status">Загружаем страницу…</span>
+}
+
+<main [attr.aria-busy]="loading()">
+  @if (loading()) {
+    <div class="placeholders" aria-hidden="true">
+      <fb-skeleton shape="block" width="min(100%, 32ch)" height="var(--control-lg)" radius="pill" />
+      <fb-skeleton width="min(100%, 68ch)" />
+      <fb-skeleton shape="block" height="var(--space-24)" />
+    </div>
+  }
+  <div [hidden]="loading()">
+    <router-outlet />
+  </div>
+</main>

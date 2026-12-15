@@ -1,3 +1,48 @@
 <tui-root>
-  <router-outlet />
+  <header class="site-header">
+    <a class="brand" routerLink="/" aria-label="FB-print, на главную">
+      <img src="logo-full.svg" alt="FB-print" width="110" height="87" />
+    </a>
+    <fb-tabs class="navigation">
+      <a
+        fbTabLink
+        routerLink="/"
+        routerLinkActive="current"
+        [routerLinkActiveOptions]="{ exact: true }"
+        ariaCurrentWhenActive="page"
+        >Расчёт</a
+      >
+      <a fbTabLink routerLink="/orders" routerLinkActive="current" ariaCurrentWhenActive="page"
+        >Заявки</a
+      >
+      @if (catalog.isDemo) {
+        <fb-menu
+          menuLabel="Управление"
+          [items]="managementLinks"
+          [currentHref]="activeManagementPath()"
+          (selected)="navigateTo($event)"
+        />
+      }
+    </fb-tabs>
+    <div class="data-status" role="status">
+      @switch (catalog.mode()) {
+        @case ('demo') {
+          <fb-status-dot tone="info">Демо-режим</fb-status-dot>
+        }
+        @case ('loading') {
+          <fb-status-dot tone="attention" pulse>Загружаем каталог…</fb-status-dot>
+        }
+        @case ('ready') {
+          <fb-status-dot tone="good">Каталог подключён</fb-status-dot>
+        }
+        @case ('error') {
+          <fb-status-dot tone="danger">Ошибка каталога</fb-status-dot>
+        }
+        @default {
+          <fb-status-dot tone="attention">Требуется вход</fb-status-dot>
+        }
+      }
+    </div>
+  </header>
+  <fb-page-shell />
 </tui-root>

@@ -62,6 +62,10 @@
     padding-inline: var(--space-1);
   }
 
+  @include bp.narrow {
+    font-size: var(--text-xs);
+  }
+
   @include bp.reduced-motion {
     transition: none;
   }

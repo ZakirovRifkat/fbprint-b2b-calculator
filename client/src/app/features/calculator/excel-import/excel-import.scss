@@ -1,0 +1,55 @@
+:host {
+  display: block;
+}
+
+.summary {
+  margin: 0;
+  color: var(--muted);
+}
+
+.tools,
+.undo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+
+.preview {
+  // IMPREV-10: поведение прокручиваемой таблицы проверки исходной страницы.
+  max-block-size: min(56vh, 560px);
+  overflow: auto;
+}
+
+.details {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+
+  small {
+    color: var(--muted);
+  }
+}
+
+.quantity {
+  box-sizing: border-box;
+  inline-size: 12ch;
+  max-inline-size: 100%;
+  min-block-size: var(--tap);
+  padding-inline: var(--space-2);
+  border: var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--white);
+  color: inherit;
+  font: inherit;
+  text-align: end;
+}
+
+.quantity:disabled {
+  opacity: var(--disabled-opacity);
+}
+
+.total {
+  white-space: nowrap;
+}

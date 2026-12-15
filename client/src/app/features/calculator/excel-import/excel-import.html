@@ -1,0 +1,126 @@
+<fb-file-drop
+  label="Заявка из Excel"
+  accept=".xlsx"
+  typeErrorText="Нужен файл Excel в формате .xlsx."
+  loadingText="Читаем файл…"
+  chosenLabel="Файл загружен:"
+  [autoChosen]="false"
+  [loading]="reading()"
+  [fileName]="readyFile()"
+  (filesSelected)="select($event)"
+/>
+
+<ng-template #reviewBody>
+  <p class="summary" aria-live="polite">{{ summary() }}</p>
+  <div class="tools">
+    <button
+      fbButton
+      variant="secondary"
+      size="md"
+      [disabled]="!fixes().length"
+      (click)="fixQuantities()"
+    >
+      {{ fixes().length ? 'Исправить тиражи (' + fixes().length + ')' : 'Исправлять нечего' }}
+    </button>
+    @if (lastRemoved(); as removed) {
+      <div class="undo">
+        <span>
+          Строка с артикулом {{ removed.item.sku }} удалена{{
+            removedCount() > 1 ? ' (всего удалено: ' + removedCount() + ')' : ''
+          }}.
+        </span>
+        <button fbButton variant="text" size="md" (click)="restore()">Вернуть</button>
+      </div>
+    }
+  </div>
+
+  @if (rows().length) {
+    <div class="preview" role="region" aria-label="Таблица проверки заявки" tabindex="0">
+      <fb-table #table label="Строки файла" [columns]="columns" [rows]="rows()" [rowKey]="rowKey">
+        <ng-template fbCell="remove" [fbCellFor]="table" let-row>
+          <button
+            fbIconButton
+            variant="ghost-danger"
+            size="sm"
+            [ariaLabel]="'Удалить строку ' + row.sku + ', ' + row.source"
+            (click)="remove(row)"
+          >
+            <fb-icon name="x" />
+          </button>
+        </ng-template>
+        <ng-template fbCell="sku" [fbCellFor]="table" let-row>
+          <div class="details">
+            <small>{{ row.company }}</small>
+            <strong>{{ row.sku }}</strong>
+            <small>{{ row.source }}</small>
+          </div>
+        </ng-template>
+        <ng-template fbCell="quantity" [fbCellFor]="table" let-row>
+          <input
+            #field
+            fbInput
+            class="quantity"
+            inputmode="numeric"
+            [value]="integer(row.quantity)"
+            [attr.aria-label]="'Тираж артикула ' + row.sku"
+            [disabled]="row.status === 'missing' || row.status === 'duplicate'"
+            (change)="changeQuantity(row.id, field)"
+            (keydown.enter)="field.blur()"
+          />
+        </ng-template>
+        <ng-template fbCell="status" [fbCellFor]="table" let-row>
+          <div class="details">
+            <fb-badge [tone]="reviewStates[row.status].tone">{{
+              reviewStates[row.status].label
+            }}</fb-badge>
+            @if (row.message) {
+              <small>{{ row.message }}</small>
+            }
+            @if (row.companyInferred) {
+              <small>Компания определена по артикулу.</small>
+            }
+            @if (row.urgencyDropped) {
+              <small
+                >{{ urgencyLabels[row.urgency] }} заказ — только от минимального тиража. Посчитано
+                как стандартный.</small
+              >
+            }
+            @if (row.recommendation; as recommendation) {
+              <button
+                fbButton
+                variant="text"
+                size="md"
+                (click)="applyQuantity(row.id, recommendation.quantity)"
+              >
+                {{ recommendation.label }}
+              </button>
+            }
+          </div>
+        </ng-template>
+        <ng-template fbCell="price" [fbCellFor]="table" let-row>
+          {{ row.draftLine ? money(row.draftLine.unitPrice) : '—' }}
+        </ng-template>
+        <ng-template fbCell="total" [fbCellFor]="table" let-row>
+          <strong class="total">{{ row.draftLine ? money(row.draftLine.total) : '—' }}</strong>
+        </ng-template>
+      </fb-table>
+    </div>
+    <p class="summary">
+      @if (skipped()) {
+        {{ skipped() }} {{ omitted(skipped()) }} в заявку. Причина указана в столбце «Проверка».
+      } @else {
+        Все строки можно добавить.
+      }
+    </p>
+  }
+</ng-template>
+
+<ng-template #reviewActions let-finish="finish">
+  <button fbButton [disabled]="!addable().length" (click)="finish(true)">
+    {{
+      addable().length
+        ? 'Добавить ' + positionCount(addable().length) + ' · ' + money(total())
+        : 'Нечего добавить'
+    }}
+  </button>
+</ng-template>

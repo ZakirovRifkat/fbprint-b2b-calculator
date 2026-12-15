@@ -35,6 +35,18 @@
                 "output": "assets/taiga-ui/icons"
               }
             ],
+            "scripts": [
+              {
+                "input": "../config.js",
+                "bundleName": "config",
+                "inject": false
+              },
+              {
+                "input": "../assets/vendor/exceljs.min.js",
+                "bundleName": "exceljs",
+                "inject": false
+              }
+            ],
             "styles": ["src/styles.scss"],
             "stylePreprocessorOptions": {
               "includePaths": ["src/styles"]

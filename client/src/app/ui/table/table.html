@@ -54,7 +54,9 @@
         >
           @for (column of columns(); track column.key) {
             <ng-template #cellContents>
-              <span class="mobile-label" aria-hidden="true">{{ column.label }}</span>
+              @if (!column.mobile?.labelHidden && column.label) {
+                <span class="mobile-label" aria-hidden="true">{{ column.label }}</span>
+              }
               <div class="value">
                 @if (templates().get(column.key); as template) {
                   <ng-container

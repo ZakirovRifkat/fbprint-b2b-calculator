@@ -33,6 +33,8 @@ interface TableColumnAppearance {
   readonly mobile?: {
     /** Скрыть ячейку и её заголовок в мобильном виде. */
     readonly hidden?: boolean;
+    /** Скрыть повтор подписи столбца внутри мобильной карточки. */
+    readonly labelHidden?: boolean;
     /** Положение в карточке, аналог CSS order. */
     readonly order?: number;
     /** Область трёхколоночной сетки, например `1 / 3`. По умолчанию вся строка. */
@@ -107,6 +109,7 @@ let nextTableId = 0;
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './table.html',
   styleUrl: './table.scss',
+  host: { '[class.no-sticky-header]': '!stickyHeader()' },
 })
 export class Table<Row extends object> {
   /** Данные текущей страницы. Фильтрацию и сортировку выполняет вызывающий код. */
@@ -117,6 +120,7 @@ export class Table<Row extends object> {
   readonly rowKey = input.required<(row: Row) => string | number>();
   /** Доступное имя таблицы. */
   readonly label = input('Таблица');
+  readonly stickyHeader = input(true, { transform: booleanAttribute });
   /** Показывать заготовки вместо строк. */
   readonly loading = input(false, { transform: booleanAttribute });
   /** Вид состояния, когда строк нет. */
