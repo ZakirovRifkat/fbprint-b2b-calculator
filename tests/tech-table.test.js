@@ -264,80 +264,80 @@ test('buildTechWorkbook: блоки, машина из артикула, пар�
   const sheet = book.worksheets[0];
   const cell = address => sheet.getCell(address);
   assert.equal(sheet.name, '27.11.26');
-  assert.equal(cell('D1').value, 'ГЛОБАЛ ФУД_СТУДИЯ ВКУСА заказ от 27.11.2026');
+  assert.equal(cell('E1').value, 'ГЛОБАЛ ФУД_СТУДИЯ ВКУСА заказ от 27.11.2026');
 
   // 80х120: заголовок 2, позиция 3, итог 4. «Печати» нет — «Указать!».
   assert.equal(cell('B2').value, 'Этикетки 80 Х 120');
-  assert.equal(cell('K2').value, 247.65);
-  assert.equal(cell('B3').value, '19999');
-  assert.equal(cell('G3').value, 'Gallus');
-  assert.equal(cell('H3').value, 'Указать!');
-  assert.equal(cell('I3').value, '80х120');
-  assert.equal(cell('J3').value, 2);
-  assert.equal(cell('K3').value.formula, 'IF(G3="Gallus",247.65,238.125)');
-  assert.equal(cell('Q3').value, 1400);
+  assert.equal(cell('L2').value, 247.65);
+  assert.equal(cell('C3').value, '19999');
+  assert.equal(cell('H3').value, 'Gallus');
+  assert.equal(cell('I3').value, 'Указать!');
+  assert.equal(cell('J3').value, '80х120');
+  assert.equal(cell('K3').value, 2);
+  assert.equal(cell('L3').value.formula, 'IF(H3="Gallus",247.65,238.125)');
+  assert.equal(cell('R3').value, 1400);
 
   // 87х117: одна форма — числа.
   assert.equal(cell('B6').value, 'Этикетки 87 Х 117');
-  assert.equal(cell('G7').value, 'Nilpeter');
-  assert.equal(cell('H7').value, 'Pantones');
-  assert.equal(cell('K7').value, 238.125);
-  assert.equal(cell('P7').value.result, '1000 / 900');
-  assert.equal(cell('F8').value.result, 'Итого Термо Топ 190 мм:');
+  assert.equal(cell('H7').value, 'Nilpeter');
+  assert.equal(cell('I7').value, 'Pantones');
+  assert.equal(cell('L7').value, 238.125);
+  assert.equal(cell('Q7').value.result, '1000 / 900');
+  assert.equal(cell('G8').value.result, 'Итого Термо Топ 190 мм:');
 
-  // 70х80: Студия Вкуса на Nilpeter — формула от F; Глобал Фуд на Gallus разворотом — числа и размер «80х70».
+  // 70х80: Студия Вкуса на Nilpeter — формула от H; Глобал Фуд на Gallus разворотом — числа и размер «80х70».
   assert.equal(cell('B10').value, 'Этикетки 70 Х 80');
-  assert.equal(cell('G11').value, 'Nilpeter');
-  assert.equal(cell('K11').value.formula, 'IF(G11="Nilpeter",295.275,355.6)');
-  assert.equal(cell('B11').fill.fgColor.argb, 'FFFF00FF');
-  assert.equal(cell('G12').value, 'Gallus');
-  assert.equal(cell('I12').value, '80х70');
-  assert.equal(cell('K12').value, 247.65);
-  assert.equal(cell('N12').value, 155);
-  assert.equal(cell('J12').value, 3);
+  assert.equal(cell('H11').value, 'Nilpeter');
+  assert.equal(cell('L11').value.formula, 'IF(H11="Nilpeter",295.275,355.6)');
+  assert.equal(cell('C11').fill.fgColor.argb, 'FFFF00FF');
+  assert.equal(cell('H12').value, 'Gallus');
+  assert.equal(cell('J12').value, '80х70');
+  assert.equal(cell('L12').value, 247.65);
+  assert.equal(cell('O12').value, 155);
+  assert.equal(cell('K12').value, 3);
   // Две ширины в блоке — итог п/м по каждой своей строкой; тираж блока — только в первой.
-  assert.match(cell('F13').value, /^Итого .+ 260 мм:$/);
-  assert.equal(cell('O13').value.formula, 'SUMIF(N11:N12,260,O11:O12)');
-  assert.match(cell('F14').value, /^Итого .+ 155 мм:$/);
-  assert.equal(cell('O14').value.formula, 'SUMIF(N11:N12,155,O11:O12)');
-  assert.equal(cell('E14').value, null);
-  assert.equal(cell('O14').border.right.style, 'thick');
+  assert.match(cell('G13').value, /^Итого .+ 260 мм:$/);
+  assert.equal(cell('P13').value.formula, 'SUMIF(O11:O12,260,P11:P12)');
+  assert.match(cell('G14').value, /^Итого .+ 155 мм:$/);
+  assert.equal(cell('P14').value.formula, 'SUMIF(O11:O12,155,P11:P12)');
+  assert.equal(cell('F14').value, null);
+  assert.equal(cell('P14').border.right.style, 'thick');
 
   // 60 х 330: формы нет — в конце, без параметров печати, машина из артикула.
   assert.equal(cell('B16').value, 'Этикетки 60 Х 330');
-  assert.equal(cell('G17').value, 'Gallus');
-  assert.equal(cell('I17').value, '60 х 330');
-  assert.equal(cell('K17').value, null);
-  assert.equal(cell('Q17').value, null);
+  assert.equal(cell('H17').value, 'Gallus');
+  assert.equal(cell('J17').value, '60 х 330');
+  assert.equal(cell('L17').value, null);
+  assert.equal(cell('R17').value, null);
 
-  assert.equal(cell('D20').value, 'Общий тираж:');
-  assert.equal(cell('E20').value.formula, 'E4+E8+E13+E18');
-  assert.equal(cell('E20').value.result, 13400);
-  assert.equal(cell('G3').dataValidation.formulae[0], '"Nilpeter,Gallus"');
-  assert.equal(cell('H3').dataValidation.formulae[0], '"Pantones,2706,351,698,7694,Черн.,CMYK,CMYK+P,Указать!"');
-  // Рамки: F и G позиции — со всех сторон; у итога блока N:Q (R скрыт), правый край виден и у соседа R.
-  assert.deepEqual(['left', 'right', 'top', 'bottom'].map(side => cell('H3').border[side]?.style), ['thin', 'thin', 'thin', 'thin']);
-  assert.equal(cell('O4').border.right.style, 'thick');
-  assert.equal(cell('O4').border.left.style, 'thin');
-  assert.equal(cell('S4').border.left.style, 'thick');
-  assert.equal(sheet.getCell('R4').isMerged, true);
-  assert.equal(sheet.getCell('S4').isMerged, false);
+  assert.equal(cell('E20').value, 'Общий тираж:');
+  assert.equal(cell('F20').value.formula, 'F4+F8+F13+F18');
+  assert.equal(cell('F20').value.result, 13400);
+  assert.equal(cell('H3').dataValidation.formulae[0], '"Nilpeter,Gallus"');
+  assert.equal(cell('I3').dataValidation.formulae[0], '"Pantones,2706,351,698,7694,Черн.,CMYK,CMYK+P,Указать!"');
+  // Рамки: H и I позиции — со всех сторон; у итога блока P:S (T скрыт), правый край виден и у соседа T.
+  assert.deepEqual(['left', 'right', 'top', 'bottom'].map(side => cell('I3').border[side]?.style), ['thin', 'thin', 'thin', 'thin']);
+  assert.equal(cell('P4').border.right.style, 'thick');
+  assert.equal(cell('P4').border.left.style, 'thin');
+  assert.equal(cell('T4').border.left.style, 'thick');
+  assert.equal(sheet.getCell('S4').isMerged, true);
+  assert.equal(sheet.getCell('T4').isMerged, false);
   // Машины и краски красятся по значению, как цветные списки технолога.
   const colors = Object.fromEntries(sheet.conditionalFormattings.map(item => [item.ref, item.rules]));
-  const gallus = colors['G2:G20'].find(rule => rule.formulae[0] === 'G2&""="Gallus"');
+  const gallus = colors['H2:H20'].find(rule => rule.formulae[0] === 'H2&""="Gallus"');
   assert.equal(gallus.style.fill.fgColor.argb, 'FFBFE1F6');
-  const black = colors['H2:H20'].find(rule => rule.formulae[0] === 'H2&""="Черн."');
+  const black = colors['I2:I20'].find(rule => rule.formulae[0] === 'I2&""="Черн."');
   assert.deepEqual([black.style.fill.fgColor.argb, black.style.font.color.argb], ['FF3D3D3D', 'FFFFFFFF']);
-  assert.ok(colors['H2:H20'].some(rule => rule.formulae[0] === 'H2&""="698"'));
+  assert.ok(colors['I2:I20'].some(rule => rule.formulae[0] === 'I2&""="698"'));
   assert.ok((await book.xlsx.writeBuffer()).byteLength > 0);
 });
 
 test('buildTechWorkbook без данных техтаблицы: все размеры без параметров, списки по умолчанию', async () => {
   const { book } = await buildTechWorkbook([line('19505', '87 х 117', 3800)], { date: new Date(2026, 10, 27) });
   const sheet = book.worksheets[0];
-  assert.equal(sheet.getCell('K3').value, null);
-  assert.equal(sheet.getCell('G3').value, 'Указать!');
-  assert.equal(sheet.getCell('G3').dataValidation.formulae[0], '"Gallus,Nilpeter,CDS"');
+  assert.equal(sheet.getCell('L3').value, null);
+  assert.equal(sheet.getCell('H3').value, 'Указать!');
+  assert.equal(sheet.getCell('H3').dataValidation.formulae[0], '"Gallus,Nilpeter,CDS"');
 });
 
 test('techErrors и techWarnings: по строке на тему', async () => {
@@ -512,13 +512,13 @@ test('Новый/Повтор: по файлу макета и отметкам 
   // В файле E — «Новый»/«Повтор», без файла макета — «Повтор/Новый?».
   const { book } = await buildTechWorkbook(lines, { model });
   const values = [];
-  book.worksheets[0].eachRow(row => { if (['19505', '19999', '12937'].includes(row.getCell('B').value)) values.push([row.getCell('B').value, row.getCell('F').value]); });
+  book.worksheets[0].eachRow(row => { if (['19505', '19999', '12937'].includes(row.getCell('C').value)) values.push([row.getCell('C').value, row.getCell('G').value]); });
   assert.deepEqual(Object.fromEntries(values), { 19505: 'Повтор', 19999: 'Новый', 12937: 'Повтор/Новый?' });
   // Технолог поправил «Новый/Повтор» на странице — в файле его выбор.
   model.groups.flatMap(group => group.rows).find(row => row.sku === '19505').repeat = 'Новый';
   const edited = await buildTechWorkbook(lines, { model });
   let fixed = '';
-  edited.book.worksheets[0].eachRow(row => { if (row.getCell('B').value === '19505') fixed = row.getCell('F').value; });
+  edited.book.worksheets[0].eachRow(row => { if (row.getCell('C').value === '19505') fixed = row.getCell('G').value; });
   assert.equal(fixed, 'Новый');
 
   const { techWarnings } = await import('../js/tech-page.js');
@@ -538,8 +538,43 @@ test('версия макета: из имени файла, в файле — �
   const model = techModel(lines, tech);
   const { book } = await buildTechWorkbook(lines, { model });
   const sheet = book.worksheets[0];
-  assert.equal(sheet.getCell('C1').value, 'Версия');
+  assert.equal(sheet.getCell('D1').value, 'Версия');
   const versions = {};
-  sheet.eachRow(row => { if (['19505', '12937'].includes(row.getCell('B').value)) versions[row.getCell('B').value] = row.getCell('C').value; });
+  sheet.eachRow(row => { if (['19505', '12937'].includes(row.getCell('C').value)) versions[row.getCell('C').value] = row.getCell('D').value; });
   assert.deepEqual(versions, { 19505: 4, 12937: null });
+});
+
+test('«Заявки»: у строки — номера заявок её позиций без повторов; в файле — видимый столбец B, A по-прежнему скрыт', async () => {
+  const order = (item, number) => ({ ...item, order: number });
+  const lines = [
+    order(line('19505', '87 х 117', 3800), 'FB-0041'),
+    order(line('19505', '87 х 117', 200), 'FB-0043'),
+    order(line('19505', '87 х 117', 100), 'FB-0041'),
+    order(line('19505', '87 х 117', 100), 'FB-0047'),
+    order(line('19999', '80 х 120', 1400), 'FB-0043')
+  ];
+  const model = techModel(lines, TECH);
+  const rows = model.groups.flatMap(group => group.rows);
+  assert.deepEqual(rows.find(row => row.sku === '19505').orders, ['FB-0041', 'FB-0043', 'FB-0047']);
+  assert.deepEqual(rows.find(row => row.sku === '19999').orders, ['FB-0043']);
+  // Позиции без номера заявки (старые вызовы) — пустой список, а не ошибка.
+  assert.deepEqual(techModel([line('19999', '80 х 120', 1400)], TECH).groups[0].rows[0].orders, []);
+
+  const { book } = await buildTechWorkbook(lines, { date: new Date(2026, 10, 27), model });
+  const sheet = book.worksheets[0];
+  assert.equal(sheet.getCell('B1').value, 'Заявки');
+  assert.equal(sheet.getCell('C1').value, 'Арт.');
+  assert.equal(sheet.getColumn('A').hidden, true);
+  assert.equal(sheet.getColumn('B').hidden, false);
+  const byArticle = {};
+  sheet.eachRow((row, number) => { if (['19505', '19999'].includes(row.getCell('C').value)) byArticle[row.getCell('C').value] = { orders: row.getCell('B').value, height: row.height, number }; });
+  assert.equal(byArticle['19505'].orders, 'FB-0041, FB-0043, FB-0047');
+  assert.equal(byArticle['19999'].orders, 'FB-0043');
+  // Три заявки не помещаются в строку — строка выше и с переносом; одна — обычной высоты.
+  assert.ok(byArticle['19505'].height > 15.75);
+  assert.equal(byArticle['19999'].height, 15.75);
+  assert.equal(sheet.getCell(`B${byArticle['19505'].number}`).alignment.wrapText, true);
+  // Таблица по-прежнему начинается толстой рамкой: теперь у «Заявок», у «Арт.» — тонкая.
+  assert.equal(sheet.getCell(`B${byArticle['19505'].number}`).border.left.style, 'thick');
+  assert.equal(sheet.getCell(`C${byArticle['19505'].number}`).border.left.style, 'thin');
 });

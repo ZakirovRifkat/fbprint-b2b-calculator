@@ -376,6 +376,7 @@ button.article-preview:hover{background:var(--tint)}
 .tech-preview-table thead th{background:var(--tint);text-align:left;font-size:var(--text-xs);text-transform:uppercase;letter-spacing:var(--tracking-caps);color:var(--muted);font-weight:var(--weight-bold);padding:var(--space-3);white-space:nowrap}
 .tech-preview-table td{padding:var(--space-2) var(--space-3);border-top:var(--border-soft);vertical-align:middle;font-variant-numeric:tabular-nums}
 .tech-preview-table .num{text-align:right;white-space:nowrap}
+.tech-preview-table td[data-cell=orders]{min-width:10ch;max-width:16ch;font-size:var(--text-xs);line-height:var(--leading-snug);color:var(--muted)}
 .tech-preview-table td[data-cell=sku]{white-space:nowrap;font-weight:var(--weight-bold)}
 .tech-preview-table td[data-cell=name]{min-width:180px;max-width:300px;line-height:var(--leading-snug)}
 .tech-preview-table td[data-cell=missing]{color:var(--warn);font-weight:var(--weight-bold)}

@@ -20,7 +20,7 @@ const COLOR_DEFAULT = 'Указать!';
 const decimal = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 });
 const meters = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const COLUMNS = [
-  ['Артикул'], ['Версия', 'num'], ['Наименование'], ['Тираж', 'num'], ['Новый/Повтор'], ['Машина'], ['Разворот'], ['Печать'], ['Рапорт, мм', 'num'], ['Рядов', 'num'],
+  ['Заявки'], ['Артикул'], ['Версия', 'num'], ['Наименование'], ['Тираж', 'num'], ['Новый/Повтор'], ['Машина'], ['Разворот'], ['Печать'], ['Рапорт, мм', 'num'], ['Рядов', 'num'],
   ['На форме', 'num'], ['Ширина, мм', 'num'], ['П/м', 'num'], ['Шт. в роле', 'num'], ['П/м в роле', 'num']
 ];
 
@@ -212,6 +212,8 @@ function itemRow(group, row, index) {
   const [rapport, lanes, perForm, width] = form?.params ?? [];
   const name = cell('td', row.name, 'name');
   tr.append(
+    // Номера заявок — с неразрывным дефисом: «FB‑0041» не переносится посередине, переносы — между заявками.
+    cell('td', (row.orders ?? []).map(number => number.replace(/-/g, '‑')).join(', '), 'orders'),
     cell('td', row.sku, 'sku'),
     cell('td', row.version ?? '—', 'version'),
     name,
@@ -299,7 +301,7 @@ function renderTable() {
     const sum = document.createElement('tr');
     sum.className = 'tech-total';
     const label = cell('td', 'Итого по блоку');
-    label.colSpan = 3;
+    label.colSpan = 4;
     const filler = cell('td', '');
     filler.colSpan = 8;
     const tail = cell('td', '');
@@ -311,9 +313,9 @@ function renderTable() {
   const foot = document.createElement('tfoot');
   const final = document.createElement('tr');
   const label = cell('td', 'Общий тираж');
-  label.colSpan = 3;
+  label.colSpan = 4;
   const rest = cell('td', '');
-  rest.colSpan = COLUMNS.length - 4;
+  rest.colSpan = COLUMNS.length - 5;
   final.append(label, numberCell(total, integer), rest);
   foot.append(final);
   table.replaceChildren(head, ...bodies, foot);
@@ -366,7 +368,9 @@ async function load(numbers) {
         throw new Error(`Не удалось загрузить позиции заявки ${number}. Попробуйте ещё раз`);
       }
       if (!own.length) empty.push(number);
-      lines.push(...own);
+      // Номер заявки у каждой позиции: в техтаблице у артикула видно, из каких заявок он (без даты: «FB-0041»).
+      const order = number.split(' от ')[0];
+      lines.push(...own.map(line => ({ ...line, order })));
     }
     if (!lines.length) throw new Error('В выбранных заявках нет позиций: их отправили до того, как сайт начал их сохранять');
     let tech;
