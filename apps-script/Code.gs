@@ -327,6 +327,10 @@ function doPost(e) {
   if (order.action === 'layoutUploadStart') return json(layoutUploadStartReply(order, role));
   if (order.action === 'layoutUploadFinish') return json(layoutUploadFinishReply(order, role, access));
   if (order.action === 'deleteLayoutVersion') return json(deleteLayoutVersionReply(order, role));
+  if (order.action === 'assignLayout') return json(assignLayoutReply(order, role));
+  if (order.action === 'unassignLayout') return json(unassignLayoutReply(order, role));
+  if (order.action === 'moveLayoutDraft') return json(moveLayoutDraftReply(order, role));
+  if (order.action === 'deleteLayoutDraft') return json(deleteLayoutDraftReply(order, role));
   if (order.action === 'setOrderStatus') return json(setOrderStatusReply(order, role));
   if (order.action === 'sendCustomerEmail') return json(sendCustomerEmailReply(order, role));
   if (order.action === 'categoryRows') return json(categoryRowsReply(role));
@@ -1472,16 +1476,24 @@ function diskFail(reply, what) {
   throw DiskError(kind, `${what}: Яндекс Диск ответил ${reply.code}${detail ? ` (${detail})` : ''}`);
 }
 
-// Все файлы в папке макетов: [{ name, path }] — на любой глубине (папки компаний и макетов), кроме skipPath.
-// Обход папок по одной стоил бы запрос на папку, а их сотни: поэтому берём общий список файлов Диска
-// (/resources/files, по 1000 за запрос) и оставляем те, что лежат внутри root.
+// Файлы макетов артикулов: [{ name, path }] — на любой глубине (папки компаний и макетов), кроме skipPath
+// и макетов без артикула: их файлы называются как угодно и не должны найтись как макет артикула.
 function listLayoutFiles(root, skipPath) {
+  return scanLayoutFiles(root, skipPath).files.filter(file => !isDraftPath(file.path));
+}
+
+// Все файлы в папке макетов, с макетами без артикула: { files, extra } — extra[i] — файлы внутри extraRoots[i]
+// тем же проходом (например, папки заявок). Обход папок по одной стоил бы запрос на папку, а их сотни: поэтому
+// берём общий список файлов Диска (/resources/files, по 1000 за запрос) и раскладываем по папкам.
+function scanLayoutFiles(root, skipPath, extraRoots = []) {
   const rootKey = diskPathKey(root);
   const skip = skipPath ? diskPathKey(skipPath) : '';
+  const extraKeys = extraRoots.map(diskPathKey);
   const check = diskRequest('get', '/resources', { path: root, limit: 0, fields: 'name' });
   if (check.code === 404) throw DiskError('fatal', `Нет папки макетов ${root}`);
   if (check.code >= 300) diskFail(check, 'Список макетов');
   const files = [];
+  const extra = extraRoots.map(() => []);
   const limit = 1000;
   for (let offset = 0; offset < LAYOUT_LIST_MAX_FILES;) {
     const reply = diskRequest('get', '/resources/files', { limit, offset, fields: 'limit,items.name,items.path' });
@@ -1489,14 +1501,16 @@ function listLayoutFiles(root, skipPath) {
     const items = reply.body.items || [];
     items.forEach(item => {
       const key = diskPathKey(item.path);
+      const file = { name: item.name, path: item.path };
+      extraKeys.forEach((extraKey, index) => { if (key.startsWith(`${extraKey}/`)) extra[index].push(file); });
       if (!key.startsWith(`${rootKey}/`) || (skip && key.startsWith(`${skip}/`))) return;
-      files.push({ name: item.name, path: item.path });
+      files.push(file);
     });
     // Диск может отдать меньше, чем просили: конец списка — когда страница короче его собственного limit.
     if (!items.length || items.length < (Number(reply.body.limit) || limit)) break;
     offset += items.length;
   }
-  return files;
+  return { files, extra };
 }
 
 function parentPath(path) {
@@ -3499,8 +3513,10 @@ function articleRowsWithSku(sku, prefix) {
 // Файл — картинка для просмотра и печати (имя по правилу: префикс_артикул_версия_размер), спуск — файл дизайнера (может не быть).
 // Версии не удаляются: старый файл остаётся на Диске. Какая версия стоит у артикула — колонка «Макет» на «Артикулах».
 const LAYOUTS_SHEET = 'Макеты';
-// Макет — компания и артикул: у каждой этикетки есть артикул, макетов без артикула нет (решение от 10.12.2026).
-const LAYOUTS_HEADER = ['Компания', 'Артикул', 'Размер', 'Версия', 'Файл', 'Спуск', 'Загрузил', 'Дата', 'PDF', 'Напечатан', 'Дата печати'];
+// Макет артикула — компания и артикул. Макет без артикула (с 18.12.2026, раньше их не было по решению от 10.12.2026) —
+// компания и «Имя» при пустом «Артикуле». «Имя» — имя на Диске: у макета без артикула по нему названы папка и файлы,
+// у версии артикула — имя, под которым она вернётся в «Без артикула» при отвязке.
+const LAYOUTS_HEADER = ['Компания', 'Артикул', 'Размер', 'Версия', 'Файл', 'Спуск', 'Загрузил', 'Дата', 'PDF', 'Напечатан', 'Дата печати', 'Имя'];
 
 function layoutsSheet(create = false) {
   const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
@@ -3518,7 +3534,8 @@ function cellDate(value) {
   return Object.prototype.toString.call(value) === '[object Date]' ? Utilities.formatDate(value, TIME_ZONE, 'dd.MM.yyyy') : text(value);
 }
 
-// Строки листа «Макеты»: [{ row, company, sku, name, size, version, file, source, by, date }]. Нет листа — [].
+// Строки листа «Макеты»: [{ row, company, sku, name, size, version, file, source, pdf, printed, printedDate, by, date }].
+// Нет листа — []. Строка без артикула и с «Именем» — макет без артикула (isDraftRow).
 function readLayoutRows() {
   const sheet = layoutsSheet();
   if (!sheet || sheet.getLastRow() < 2) return [];
@@ -3532,6 +3549,7 @@ function readLayoutRows() {
         row: index + 2,
         company: text(cell('Компания')),
         sku: text(cell('Артикул')),
+        name: text(cell('Имя')),
         size: text(cell('Размер')),
         version: Number(cell('Версия')) || layoutFileVersion(text(cell('Файл'))),
         file: text(cell('Файл')),
@@ -3563,7 +3581,7 @@ function appendLayoutRow(item) {
   LAYOUTS_HEADER.forEach(title => headerColumn(sheet, title));
   const header = sheetHeader(sheet);
   const values = header.map(title => {
-    const key = { 'Компания': 'company', 'Артикул': 'sku', 'Размер': 'size', 'Версия': 'version', 'Файл': 'file', 'Спуск': 'source', 'Загрузил': 'by', 'Дата': 'date', 'PDF': 'pdf', 'Напечатан': 'printed', 'Дата печати': 'printedDate' }[title];
+    const key = { 'Компания': 'company', 'Артикул': 'sku', 'Размер': 'size', 'Версия': 'version', 'Файл': 'file', 'Спуск': 'source', 'Загрузил': 'by', 'Дата': 'date', 'PDF': 'pdf', 'Напечатан': 'printed', 'Дата печати': 'printedDate', 'Имя': 'name' }[title];
     return key ? (item[key] ?? '') : '';
   });
   const row = Math.max(sheet.getLastRow(), 1) + 1;
@@ -3579,7 +3597,11 @@ function layoutsReply(role) {
   if (!config.token) return { error: LAYOUTS_NOT_CONFIGURED };
   try {
     const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
-    const files = listLayoutFiles(config.root, config.ordersRoot);
+    // Один проход по Диску: файлы макетов, макетов без артикула и папок заявок (по ним видно, что версия попала в заявку).
+    const scan = scanLayoutFiles(config.root, config.ordersRoot, [config.ordersRoot]);
+    const files = scan.files.filter(file => !isDraftPath(file.path));
+    const draftFiles = new Map(scan.files.filter(file => isDraftPath(file.path)).map(file => [diskPathKey(file.path), file]));
+    const inOrders = ordersWithFiles(scan.extra[0]);
     const byName = new Map(files.map(file => [layoutKey(file.name), file]));
     const articles = new Map();
     // Артикулы для «Добавить макет»: компания, номер, наименование и размер (из категории, иначе из «Размера»
@@ -3616,6 +3638,7 @@ function layoutsReply(role) {
       group.versions.push({
         version: item.version,
         file: item.file,
+        name: item.name,
         path: file ? file.path : '',
         missing: !file,
         source: item.source,
@@ -3623,19 +3646,41 @@ function layoutsReply(role) {
         pdf: item.pdf,
         pdfPath: pdf ? pdf.path : '',
         by: item.by,
-        date: item.date
+        date: item.date,
+        printed: Boolean(item.printed),
+        orders: inOrders.get(layoutKey(item.file)) || []
       });
     });
     const layouts = [...groups.values()].map(group => {
       group.versions.sort((a, b) => b.version - a.version);
       return group;
     });
+    // Макеты без артикула: файлы — в их папке «Без артикула/<имя>».
+    const drafts = readLayoutRows().filter(isDraftRow).map(item => {
+      const folder = draftFolder(config.root, item.company, item.name);
+      const at = name => (name ? draftFiles.get(diskPathKey(`${folder}/${name}`)) || null : null);
+      const [file, pdf, source] = [item.file, item.pdf, item.source].map(at);
+      return {
+        company: item.company,
+        name: item.name,
+        file: item.file,
+        path: file ? file.path : '',
+        missing: !file,
+        pdf: item.pdf,
+        pdfPath: pdf ? pdf.path : '',
+        source: item.source,
+        sourcePath: source ? source.path : '',
+        by: item.by,
+        date: item.date
+      };
+    });
     return {
       ok: true,
       role,
       companies: readCompanies().map(({ id, name, customer }) => ({ id, name, customer })),
       articles: articleList,
-      layouts
+      layouts,
+      drafts
     };
   } catch (error) {
     console.error(error);
@@ -3736,6 +3781,8 @@ function layoutUploadStartReply(request, role) {
   if (role !== 'admin') return { error: ADMIN_REQUIRED };
   const config = layoutsConfig();
   if (!config.token) return { error: LAYOUTS_NOT_CONFIGURED };
+  // Без артикула — макет без артикула: компания и имя на Диске (решение от 18.12.2026).
+  if (!field(request.sku, ARTICLE_LIMITS.sku)) return draftUploadStartReply(request, config);
   const layout = layoutOf(request);
   if (layout.error) return { error: layout.error };
   // Новая версия — только у артикула с листа «Артикулы» этой компании: своего номера не бывает (решение от 10.12.2026).
@@ -3746,8 +3793,7 @@ function layoutUploadStartReply(request, role) {
   const wrong = chosen.find(part => !part.exts.includes(fileExt(request[part.field])));
   if (wrong) return { error: { code: 'LAYOUT_INVALID', message: wrong.error } };
   if (!chosen.length) return { error: { code: 'LAYOUT_INVALID', message: 'Выберите макет, PDF или спуск' } };
-  // У каждой новой версии есть PDF, спуск — по желанию (решение от 11.12.2026).
-  if (request.layoutFile && !request.pdfFile) return { error: { code: 'LAYOUT_INVALID', message: 'Добавьте PDF: у новой версии он обязателен' } };
+  // PDF у новой версии — по желанию, как и спуск (решение от 18.12.2026; с 11.12.2026 был обязателен).
   try {
     const files = listLayoutFiles(config.root, config.ordersRoot);
     const taken = new Set(files.map(file => layoutKey(file.name)));
@@ -3757,18 +3803,7 @@ function layoutUploadStartReply(request, role) {
     let stem;
     const size = normalSize(field(request.size, 60)) || (layout.rows[0] ? layout.rows[0].size : '');
     if (request.layoutFile) {
-      const ownFile = file => {
-        const parsed = parseLayoutName(file.name);
-        return parsed && layoutKey(parsed.prefix) === layoutKey(layout.company.prefix) && layoutKey(parsed.sku) === layoutKey(middle);
-      };
-      const used = new Set([...layout.rows.map(item => item.version), ...files.filter(ownFile).map(file => layoutFileVersion(file.name))]);
-      const build = number => [layout.company.layoutPrefix, middle, String(number)].concat(layoutSizePart(size) ? [layoutSizePart(size)] : []).join('_');
-      // Номер версии всегда ставит скрипт: самый большой из строк «Макетов» и файлов на Диске (с «Архивом») + 1.
-      version = Math.max(0, ...used) + 1;
-      stem = build(version);
-      // Номер занят каким-то файлом с тем же именем (любым расширением) — берём следующий.
-      const busy = candidate => chosen.some(part => taken.has(layoutKey(layoutPartName(candidate, part.kind, request[part.field]))));
-      while (busy(stem)) stem = build(++version);
+      ({ version, stem } = nextLayoutVersion(layout, files, size, chosen.map(part => ({ kind: part.kind, upload: request[part.field] }))));
     } else {
       const last = layout.rows[0];
       if (!last) return { error: { code: 'LAYOUT_INVALID', message: 'У макета ещё нет версии: сначала загрузите макет' } };
@@ -3802,12 +3837,16 @@ function layoutUploadFinishReply(request, role, access = {}) {
   if (role !== 'admin') return { error: ADMIN_REQUIRED };
   const config = layoutsConfig();
   if (!config.token) return { error: LAYOUTS_NOT_CONFIGURED };
+  if (!field(request.sku, ARTICLE_LIMITS.sku)) return draftUploadFinishReply(request, config, access);
   const layout = layoutOf(request);
   if (layout.error) return { error: layout.error };
   const names = { layout: field(request.file, 200), pdf: field(request.pdf, 200), source: field(request.source, 200) };
   const version = Number(request.version);
   if (!Number.isInteger(version) || version < 1 || (!names.layout && !names.pdf && !names.source)) return { error: { code: 'LAYOUT_INVALID', message: 'Загрузка заполнена неверно' } };
-  if (names.layout && !names.pdf) return { error: { code: 'LAYOUT_INVALID', message: 'Добавьте PDF: у новой версии он обязателен' } };
+  // Имя на Диске у новой версии: под ним она вернётся в «Без артикула», если её отвяжут. Пусто — спросят при отвязке.
+  const diskName = layoutName(request.name);
+  const nameProblem = diskName ? layoutNameProblem(diskName) : '';
+  if (nameProblem) return { error: { code: 'LAYOUT_INVALID', message: nameProblem } };
   const folder = layoutFolder(config.root, layout.company.prefix, layout.sku);
   const exists = name => diskRequest('get', '/resources', { path: `${folder}/${name}`, fields: 'name' }).code === 200;
   try {
@@ -3817,17 +3856,12 @@ function layoutUploadFinishReply(request, role, access = {}) {
       const today = Utilities.formatDate(new Date(), TIME_ZONE, 'dd.MM.yyyy');
       if (names.layout) {
         saveCurrentLayoutRow({
-          company: layout.company.prefix, sku: layout.sku,
+          company: layout.company.prefix, sku: layout.sku, name: diskName,
           size: normalSize(field(request.size, 60)) || field(request.size, 60), version,
           file: names.layout, pdf: names.pdf, source: names.source, by: uploaderName(access), date: today
         });
-        if (layout.sku) {
-          articleRowsWithSku(layout.sku, layout.company.layoutPrefix).forEach(place => {
-            place.sheet.getRange(place.row, LAYOUT_COLUMN).setValue(names.layout);
-            const column = articleExtraColumns(place.sheet).version;
-            if (column >= 0) place.sheet.getRange(place.row, column + 1).setValue(version);
-          });
-        }
+        setArticleLayout(layout, names.layout, version);
+        if (diskName) setFileProperty(`${folder}/${names.layout}`, LAYOUT_NAME_PROPERTY, diskName);
         // Прежние версии — в «Архив» папки макета. Не перенеслись — версия всё равно записана.
         let archived = [];
         try {
@@ -3852,8 +3886,9 @@ function layoutUploadFinishReply(request, role, access = {}) {
   }
 }
 
-// deleteLayoutVersion: { company, sku?, name?, version } — последняя версия в корзину Диска (макет, PDF и спуск)
-// и её строка с листа. Версия стоит в «Макете» артикула — не удаляется.
+// deleteLayoutVersion: { company, sku, version } — последняя версия в корзину Диска (макет, PDF и спуск)
+// и её строка с листа; у артикула встаёт предыдущая из «Архива». Версию, которая печаталась или попала
+// в папку заявки, удалить нельзя (решение от 18.12.2026): поверх неё загружают новую.
 function deleteLayoutVersionReply(request, role) {
   if (role !== 'admin') return { error: ADMIN_REQUIRED };
   const config = layoutsConfig();
@@ -3864,7 +3899,10 @@ function deleteLayoutVersionReply(request, role) {
   if (!last || last.version !== Number(request.version)) return { error: { code: 'LAYOUT_CHANGED', message: 'Удалить можно только последнюю версию. Обновите страницу' } };
   try {
     return withScriptLock('LAYOUT_DELETE_FAILED', () => {
-      const files = listLayoutFiles(config.root, config.ordersRoot);
+      const scan = scanLayoutFiles(config.root, config.ordersRoot, [config.ordersRoot]);
+      const locked = layoutVersionLock(last, ordersWithFiles(scan.extra[0]), 'удалить');
+      if (locked) return { error: locked };
+      const files = scan.files.filter(file => !isDraftPath(file.path));
       const trash = name => {
         const file = name && files.find(item => layoutKey(item.name) === layoutKey(name));
         if (!file || !insideLayoutsRoot(file.path, config.root)) return '';
@@ -3874,39 +3912,450 @@ function deleteLayoutVersionReply(request, role) {
       };
       const trashed = [trash(last.file), trash(last.pdf), trash(last.source)].filter(Boolean);
       layoutsSheet().deleteRow(last.row);
-      // Предыдущая версия снова актуальная: её файлы — из «Архива» обратно в папку макета, строка — на «Макеты»,
-      // она встаёт в «Макет» и «Версию» артикула. Нет её — «Макет» пустой. На листе прежних строк нет,
-      // поэтому версия ищется по именам файлов в «Архиве» (дата загрузки при этом неизвестна).
-      const folder = layoutFolder(config.root, layout.company.prefix, layout.sku);
-      let previous = null;
-      try {
-        previous = previousFromArchive(folder, last.version);
-        if (previous) {
-          restoreFromArchive(folder, previous.stem);
-          // Печаталась ли она, помнит свойство её JPEG: строка листа о ней удалена вместе с прошлой версией.
-          appendLayoutRow({
-            company: layout.company.prefix, sku: layout.sku, size: last.size,
-            version: previous.version, file: previous.file, pdf: previous.pdf, source: previous.source, by: '', date: '',
-            ...splitPrintedMark(printedProperty(`${folder}/${previous.file}`))
-          });
-        }
-      } catch (error) {
-        console.warn(`Предыдущая версия не возвращена из архива: ${error.message}`);
-      }
-      if (layout.sku) {
-        articleRowsWithSku(layout.sku, layout.company.layoutPrefix).forEach(place => {
-          if (layoutKey(place.sheet.getRange(place.row, LAYOUT_COLUMN).getValue()) !== layoutKey(last.file)) return;
-          place.sheet.getRange(place.row, LAYOUT_COLUMN).setValue(previous ? previous.file : '');
-          const column = articleExtraColumns(place.sheet).version;
-          if (column >= 0) place.sheet.getRange(place.row, column + 1).setValue(previous ? previous.version : '');
-        });
-      }
+      const previous = restorePreviousVersion(layout, layoutFolder(config.root, layout.company.prefix, layout.sku), last);
       return { ok: true, version: last.version, trashed, current: previous ? previous.file : '' };
     });
   } catch (error) {
     console.error(error);
     const reason = error.kind === 'auth' ? LAYOUT_ALERT_TEXT : error.message;
     return { error: { code: 'LAYOUT_DELETE_FAILED', message: `Не удалось удалить версию: ${reason}` } };
+  }
+}
+
+// ───── Макеты без артикула ─────
+// Дизайнер готовит макет раньше, чем заводят артикул (решение от 18.12.2026). У такого макета — компания и имя
+// на Диске, версий нет. Файлы — в папке «Без артикула/<имя>» папки компании и называются по имени:
+// «Акция весна.jpg», «.pdf», спуск — своё расширение или «_спуск.pdf» (layoutPartName). Назначение на артикул
+// переименовывает файлы по правилу артикула и делает их новой версией; отвязка — обратно, под прежним именем.
+const LAYOUT_DRAFTS_FOLDER = 'Без артикула';
+// Имя на Диске у версии артикула хранится ещё и в свойстве её JPEG: строка листа есть только у актуальной версии,
+// а версия, вернувшаяся из «Архива», должна знать своё имя, чтобы её можно было отвязать.
+const LAYOUT_NAME_PROPERTY = 'fbprint_name';
+const LAYOUT_NAME_MAX = 100;
+
+// Папка макета без артикула: «disk:/ФБ-ПРИНТ/Макеты/ГФ/Без артикула/Акция весна».
+function draftFolder(root, prefix, name) {
+  return `${root}/${prefix}/${LAYOUT_DRAFTS_FOLDER}/${name}`;
+}
+
+// Файл лежит в папке макетов без артикула: такие файлы не ищутся как макеты артикулов.
+function isDraftPath(path) {
+  return diskPathKey(path).split('/').includes(layoutKey(LAYOUT_DRAFTS_FOLDER));
+}
+
+// Строка «Макетов» — макет без артикула: артикула нет, имя есть.
+function isDraftRow(row) {
+  return !row.sku && Boolean(row.name);
+}
+
+// Имя на Диске из запроса: пробелы по краям убраны, подряд идущие — один.
+function layoutName(value) {
+  return String(value === undefined || value === null ? '' : value).replace(/\s+/g, ' ').trim().slice(0, 300);
+}
+
+// Ошибка имени на Диске или ''. Имя — это и папка, и файлы: знаки, запрещённые в именах файлов, не годятся.
+// «_спуск» в конце спутал бы картинку со спуском (versionStem).
+function layoutNameProblem(name) {
+  if (!name) return 'Укажите имя макета на Диске';
+  if (name.length > LAYOUT_NAME_MAX) return `Имя на Диске — не длиннее ${LAYOUT_NAME_MAX} знаков`;
+  if (/[\\/:*?"<>|]/.test(name)) return 'В имени на Диске нельзя использовать знаки / \\ : * ? " < > |';
+  if (/^\.|\.$/.test(name)) return 'Имя на Диске не может начинаться или заканчиваться точкой';
+  if (new RegExp(`${LAYOUT_SOURCE_MARK}$`, 'i').test(name)) return `Имя на Диске не может заканчиваться на «${LAYOUT_SOURCE_MARK}»`;
+  return '';
+}
+
+// Номер новой версии макета артикула и имя её файлов без расширения: самый большой номер из строк «Макетов»
+// и файлов на Диске (с «Архивом») + 1. Номер занят каким-то файлом той же части — берётся следующий.
+// parts — [{ kind, upload }]: какие части будут у версии и как назывались файлы у пользователя.
+function nextLayoutVersion(layout, files, size, parts) {
+  const taken = new Set(files.map(file => layoutKey(file.name)));
+  const ownFile = file => {
+    const parsed = parseLayoutName(file.name);
+    return parsed && layoutKey(parsed.prefix) === layoutKey(layout.company.prefix) && layoutKey(parsed.sku) === layoutKey(layout.sku);
+  };
+  const used = [...layout.rows.map(item => item.version), ...files.filter(ownFile).map(file => layoutFileVersion(file.name))];
+  const build = number => [layout.company.layoutPrefix, layout.sku, String(number)].concat(layoutSizePart(size) ? [layoutSizePart(size)] : []).join('_');
+  let version = Math.max(0, ...used) + 1;
+  let stem = build(version);
+  const busy = candidate => parts.some(part => taken.has(layoutKey(layoutPartName(candidate, part.kind, part.upload))));
+  while (busy(stem)) stem = build(++version);
+  return { version, stem };
+}
+
+// «Макет» и «Версия» у всех строк артикула макета. replacing — менять только строки, где сейчас стоит этот файл.
+function setArticleLayout(layout, file, version, replacing = null) {
+  if (!layout.sku) return;
+  articleRowsWithSku(layout.sku, layout.company.layoutPrefix).forEach(place => {
+    if (replacing !== null && layoutKey(place.sheet.getRange(place.row, LAYOUT_COLUMN).getValue()) !== layoutKey(replacing)) return;
+    place.sheet.getRange(place.row, LAYOUT_COLUMN).setValue(file);
+    const column = articleExtraColumns(place.sheet).version;
+    if (column >= 0) place.sheet.getRange(place.row, column + 1).setValue(file ? version : '');
+  });
+}
+
+// Предыдущая версия снова актуальная: её файлы — из «Архива» обратно в папку макета, строка — на «Макеты», она
+// встаёт в «Макет» и «Версию» артикула вместо снятой last. Нет её — «Макет» пустой. На листе прежних строк нет,
+// поэтому версия ищется по именам файлов в «Архиве» (дата загрузки при этом неизвестна); печаталась ли она и её
+// имя на Диске — из свойств её JPEG. Строку last вызывающий уже удалил. Возвращает предыдущую версию или null.
+function restorePreviousVersion(layout, folder, last) {
+  let previous = null;
+  try {
+    previous = previousFromArchive(folder, last.version);
+    if (previous) {
+      restoreFromArchive(folder, previous.stem);
+      const properties = fileProperties(`${folder}/${previous.file}`);
+      appendLayoutRow({
+        company: layout.company.prefix, sku: layout.sku, size: last.size, name: text(properties[LAYOUT_NAME_PROPERTY] || ''),
+        version: previous.version, file: previous.file, pdf: previous.pdf, source: previous.source, by: '', date: '',
+        ...splitPrintedMark(text(properties[LAYOUT_PRINTED_PROPERTY] || ''))
+      });
+    }
+  } catch (error) {
+    console.warn(`Предыдущая версия не возвращена из архива: ${error.message}`);
+  }
+  setArticleLayout(layout, previous ? previous.file : '', previous ? previous.version : '', last.file);
+  return previous;
+}
+
+// Какие заявки получили файл: Map имя файла (layoutKey) → номера заявок по папкам «FB-0042 10.20.30».
+function ordersWithFiles(orderFiles) {
+  const found = new Map();
+  (orderFiles || []).forEach(file => {
+    const number = text(parentPath(file.path).split('/').pop()).split(' ')[0];
+    const key = layoutKey(file.name);
+    if (!found.has(key)) found.set(key, []);
+    if (number && !found.get(key).includes(number)) found.get(key).push(number);
+  });
+  return found;
+}
+
+// Ошибка, если версию row нельзя снять с артикула (verb — «удалить» или «отвязать»): она печаталась или её файл
+// уже лежит в папке заявки — это всё равно что печать (решение от 18.12.2026). Иначе null.
+function layoutVersionLock(row, inOrders, verb) {
+  const orders = inOrders.get(layoutKey(row.file)) || [];
+  const why = row.printed
+    ? `уже печаталась (${row.printed})`
+    : orders.length ? `уже попала в ${orders.length > 1 ? 'заявки' : 'заявку'} ${limitedList(orders, 80)}` : '';
+  if (!why) return null;
+  return { code: 'LAYOUT_LOCKED', message: `Версия ${row.version} ${why}: её нельзя ${verb}. Загрузите поверх новую версию` };
+}
+
+// Пользовательские свойства файла на Диске: {}; не прочитались — тоже {}.
+function fileProperties(path) {
+  try {
+    const reply = diskRequest('get', '/resources', { path, fields: 'custom_properties' });
+    return reply.code === 200 ? reply.body.custom_properties || {} : {};
+  } catch (error) {
+    return {};
+  }
+}
+
+// Пишет одно свойство файла. Не записалось — только предупреждение в журнал.
+function setFileProperty(path, key, value) {
+  try {
+    const reply = diskRequest('patch', '/resources', { path }, { custom_properties: { [key]: value } });
+    if (reply.code >= 300) console.warn(`Свойство ${key} не записано у ${path}: ${reply.code}`);
+  } catch (error) {
+    console.warn(`Свойство ${key} не записано у ${path}: ${error.message}`);
+  }
+}
+
+// Перенос файла на Диске без перезаписи. 202 — Диск переносит сам, считаем перенесённым.
+function moveDiskFile(from, to) {
+  const reply = diskRequest('post', '/resources/move', { from, path: to, overwrite: 'false' });
+  if (reply.code === 201 || reply.code === 202) return;
+  const name = from.split('/').pop();
+  if (reply.code === 404) throw DiskError('fatal', `файла ${name} уже нет на Диске`);
+  if (reply.code === 409) throw DiskError('fatal', `на Диске уже есть ${to.split('/').pop()}`);
+  diskFail(reply, `Перенос ${name}`);
+}
+
+// Переносит пары { from, to } по порядку. Сбой посередине — перенесённые возвращаются на место, ошибка дальше.
+function moveDiskFiles(moves) {
+  const done = [];
+  try {
+    moves.forEach(move => {
+      moveDiskFile(move.from, move.to);
+      done.push(move);
+    });
+  } catch (error) {
+    done.reverse().forEach(move => {
+      try {
+        moveDiskFile(move.to, move.from);
+      } catch (back) {
+        console.warn(`${move.to} не возвращён на место: ${back.message}`);
+      }
+    });
+    throw error;
+  }
+}
+
+// В корзину Диска (оттуда можно восстановить). Нет такого — не ошибка.
+function trashDiskPath(path) {
+  const reply = diskRequest('delete', '/resources', { path, permanently: 'false' });
+  if (reply.code >= 300 && reply.code !== 404) diskFail(reply, `Удаление ${path.split('/').pop()}`);
+}
+
+// Пустая папка — в корзину; не пустая или не удалилась — остаётся, это не ошибка.
+function trashEmptyFolder(path) {
+  try {
+    if (!folderFiles(path).length) trashDiskPath(path);
+  } catch (error) {
+    console.warn(`Папка ${path} не убрана: ${error.message}`);
+  }
+}
+
+// Размер артикула для имени файла: из его категории, иначе из «Размера» строки. Нет артикула — ''.
+function articleLayoutSize(company, sku) {
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  const entry = articleEntries(spreadsheet).find(({ values, company: own }) => own.id === company.id && layoutKey(values[2]) === layoutKey(sku));
+  if (!entry) return '';
+  const category = text(entry.values[0] ?? '');
+  const categoryRow = category ? rows(spreadsheet, 'Категории', 1).find(row => text(row[0]) === category) : null;
+  return normalSize(text((categoryRow && categoryRow[1]) || entry.values[3] || ''));
+}
+
+// Макет без артикула компании по имени (строка «Макетов») или null.
+function draftRowOf(prefix, name) {
+  return readLayoutRows().find(row => isDraftRow(row) && layoutKey(row.company) === layoutKey(prefix) && layoutKey(row.name) === layoutKey(name)) || null;
+}
+
+// Имя свободно у компании: нет макета без артикула с таким именем и нет файлов в его папке на Диске.
+function draftNameProblem(config, company, name) {
+  if (draftRowOf(company.prefix, name)) return `У компании ${company.prefix} уже есть макет без артикула «${name}». Выберите другое имя`;
+  if (folderFiles(draftFolder(config.root, company.prefix, name)).length) return `На Диске уже есть папка «${LAYOUT_DRAFTS_FOLDER}/${name}» компании ${company.prefix}. Выберите другое имя`;
+  return '';
+}
+
+// layoutUploadStart без артикула: { company, name, layoutFile?, pdfFile?, sourceFile? }.
+// layoutFile — новый макет без артикула (имя должно быть свободно); без него — PDF и спуск к уже созданному.
+function draftUploadStartReply(request, config) {
+  const company = findCompany(field(request.company, 20));
+  if (!company) return { error: { code: 'LAYOUT_INVALID', message: 'Неизвестная компания' } };
+  const name = layoutName(request.name);
+  const problem = layoutNameProblem(name);
+  if (problem) return { error: { code: 'LAYOUT_INVALID', message: problem } };
+  const chosen = LAYOUT_PARTS.filter(part => request[part.field]);
+  const wrong = chosen.find(part => !part.exts.includes(fileExt(request[part.field])));
+  if (wrong) return { error: { code: 'LAYOUT_INVALID', message: wrong.error } };
+  if (!chosen.length) return { error: { code: 'LAYOUT_INVALID', message: 'Выберите макет, PDF или спуск' } };
+  try {
+    const folder = draftFolder(config.root, company.prefix, name);
+    if (request.layoutFile) {
+      const taken = draftNameProblem(config, company, name);
+      if (taken) return { error: { code: 'LAYOUT_INVALID', message: taken } };
+    } else {
+      const draft = draftRowOf(company.prefix, name);
+      if (!draft) return { error: { code: 'LAYOUT_CHANGED', message: `Макета без артикула «${name}» уже нет. Обновите страницу` } };
+      const twin = chosen.find(part => draft[part.kind]);
+      if (twin) return { error: { code: 'LAYOUT_INVALID', message: `У макета «${name}» уже есть ${twin.title === 'PDF' ? 'PDF' : 'спуск'}` } };
+    }
+    ensureDiskFolder(folder);
+    const uploads = chosen.map(part => ({ kind: part.kind, path: `${folder}/${layoutPartName(name, part.kind, request[part.field])}` }));
+    uploads.forEach(item => { item.href = uploadHref(item.path); });
+    const file = kind => { const item = uploads.find(upload => upload.kind === kind); return item ? item.path.split('/').pop() : ''; };
+    return { ok: true, draft: true, company: company.prefix, name, file: file('layout'), pdf: file('pdf'), source: file('source'), uploads };
+  } catch (error) {
+    console.error(error);
+    const reason = error.kind === 'auth' ? LAYOUT_ALERT_TEXT : error.message;
+    return { error: { code: 'LAYOUT_UPLOAD_FAILED', message: `Не удалось подготовить загрузку: ${reason}` } };
+  }
+}
+
+// layoutUploadFinish без артикула: { company, name, file?, pdf?, source? } — после того как браузер положил файлы.
+// file — новая строка макета без артикула; без него — PDF и спуск в строку уже созданного.
+function draftUploadFinishReply(request, config, access) {
+  const company = findCompany(field(request.company, 20));
+  if (!company) return { error: { code: 'LAYOUT_INVALID', message: 'Неизвестная компания' } };
+  const name = layoutName(request.name);
+  const problem = layoutNameProblem(name);
+  if (problem) return { error: { code: 'LAYOUT_INVALID', message: problem } };
+  const names = { layout: field(request.file, 200), pdf: field(request.pdf, 200), source: field(request.source, 200) };
+  if (!names.layout && !names.pdf && !names.source) return { error: { code: 'LAYOUT_INVALID', message: 'Загрузка заполнена неверно' } };
+  const folder = draftFolder(config.root, company.prefix, name);
+  // Имена файлов ставит скрипт: прислали другие — это не наша загрузка.
+  const own = LAYOUT_PARTS.every(part => !names[part.kind] || versionStem(names[part.kind]) === name);
+  if (!own) return { error: { code: 'LAYOUT_INVALID', message: 'Загрузка заполнена неверно' } };
+  try {
+    const exists = file => diskRequest('get', '/resources', { path: `${folder}/${file}`, fields: 'name' }).code === 200;
+    const lost = LAYOUT_PARTS.find(part => names[part.kind] && !exists(names[part.kind]));
+    if (lost) return { error: { code: 'LAYOUT_UPLOAD_FAILED', message: `${lost.title} ${names[lost.kind]} не дошёл до Яндекс Диска. Загрузите его ещё раз` } };
+    return withScriptLock('LAYOUT_UPLOAD_FAILED', () => {
+      const draft = draftRowOf(company.prefix, name);
+      if (names.layout) {
+        if (draft) return { error: { code: 'LAYOUT_CHANGED', message: `Макет без артикула «${name}» уже есть. Обновите страницу` } };
+        appendLayoutRow({
+          company: company.prefix, sku: '', name, file: names.layout, pdf: names.pdf, source: names.source,
+          by: uploaderName(access), date: Utilities.formatDate(new Date(), TIME_ZONE, 'dd.MM.yyyy')
+        });
+        return { ok: true, draft: true, name, file: names.layout, pdf: names.pdf, source: names.source };
+      }
+      if (!draft) return { error: { code: 'LAYOUT_CHANGED', message: `Макета без артикула «${name}» уже нет. Обновите страницу` } };
+      const sheet = layoutsSheet();
+      LAYOUT_PARTS.filter(part => part.kind !== 'layout' && names[part.kind]).forEach(part => {
+        sheet.getRange(draft.row, headerColumn(sheet, part.column)).setNumberFormat('@').setValue(names[part.kind]);
+      });
+      return { ok: true, draft: true, name, file: draft.file, pdf: names.pdf || draft.pdf, source: names.source || draft.source };
+    });
+  } catch (error) {
+    console.error(error);
+    const reason = error.kind === 'auth' ? LAYOUT_ALERT_TEXT : error.message;
+    return { error: { code: 'LAYOUT_UPLOAD_FAILED', message: `Не удалось записать макет: ${reason}` } };
+  }
+}
+
+// Ответ по сбою Диска внутри действия с макетом: токен не принят — общий текст про токен.
+function layoutFailure(code, what, error) {
+  console.error(error);
+  const reason = error.kind === 'auth' ? LAYOUT_ALERT_TEXT : error.message;
+  return { error: { code, message: `${what}: ${reason}` } };
+}
+
+// assignLayout: { company, name, sku } — макет без артикула становится новой версией артикула той же компании.
+// Номер — как у загрузки (nextLayoutVersion), размер — артикула. Файлы переименовываются по правилу артикула
+// и переезжают в его папку, прежняя версия — в «Архив». «Загрузил» — кто создал макет, «Дата» — сегодня.
+function assignLayoutReply(request, role) {
+  if (role !== 'admin') return { error: ADMIN_REQUIRED };
+  const config = layoutsConfig();
+  if (!config.token) return { error: LAYOUTS_NOT_CONFIGURED };
+  const company = findCompany(field(request.company, 20));
+  const name = layoutName(request.name);
+  const sku = field(request.sku, ARTICLE_LIMITS.sku);
+  if (!company || !name || !sku) return { error: { code: 'LAYOUT_INVALID', message: 'Укажите компанию, макет и артикул' } };
+  if (!articleRowsWithSku(sku, company.layoutPrefix).length) {
+    return { error: { code: 'LAYOUT_INVALID', message: `Артикула ${company.prefix} ${sku} нет на листе «Артикулы». Сначала заведите его` } };
+  }
+  try {
+    return withScriptLock('LAYOUT_ASSIGN_FAILED', () => {
+      const draft = draftRowOf(company.prefix, name);
+      if (!draft) return { error: { code: 'LAYOUT_CHANGED', message: `Макета без артикула «${name}» уже нет. Обновите страницу` } };
+      const layout = layoutOf({ company: company.prefix, sku });
+      if (layout.error) return { error: layout.error };
+      const size = articleLayoutSize(company, layout.sku) || (layout.rows[0] ? layout.rows[0].size : '');
+      const from = draftFolder(config.root, company.prefix, draft.name);
+      const parts = [['layout', draft.file], ['pdf', draft.pdf], ['source', draft.source]]
+        .filter(([, file]) => file).map(([kind, upload]) => ({ kind, upload }));
+      const { version, stem } = nextLayoutVersion(layout, listLayoutFiles(config.root, config.ordersRoot), size, parts);
+      const folder = layoutFolder(config.root, company.prefix, layout.sku);
+      const target = part => layoutPartName(stem, part.kind, part.upload);
+      ensureDiskFolder(folder);
+      moveDiskFiles(parts.map(part => ({ from: `${from}/${part.upload}`, to: `${folder}/${target(part)}` })));
+      const file = kind => { const part = parts.find(item => item.kind === kind); return part ? target(part) : ''; };
+      // Строку макета без артикула — до записи версии: saveCurrentLayoutRow удаляет и дописывает строки.
+      layoutsSheet().deleteRow(draft.row);
+      saveCurrentLayoutRow({
+        company: company.prefix, sku: layout.sku, name: draft.name, size, version,
+        file: file('layout'), pdf: file('pdf'), source: file('source'), by: draft.by,
+        date: Utilities.formatDate(new Date(), TIME_ZONE, 'dd.MM.yyyy')
+      });
+      setArticleLayout(layout, file('layout'), version);
+      setFileProperty(`${folder}/${file('layout')}`, LAYOUT_NAME_PROPERTY, draft.name);
+      let archived = [];
+      try {
+        archived = archiveOlderVersions(folder, stem);
+      } catch (error) {
+        console.warn(`Архив макета не обновлён: ${error.message}`);
+      }
+      trashEmptyFolder(from);
+      return { ok: true, company: company.prefix, sku: layout.sku, version, file: file('layout'), pdf: file('pdf'), source: file('source'), archived };
+    });
+  } catch (error) {
+    return layoutFailure('LAYOUT_ASSIGN_FAILED', 'Не удалось назначить макет', error);
+  }
+}
+
+// unassignLayout: { company, sku, version, name? } — последняя версия артикула снова становится макетом без артикула
+// под своим именем на Диске (name — если имени у версии нет или оно занято). Печаталась или попала в заявку — нельзя.
+// У артикула встаёт предыдущая версия из «Архива», как при удалении.
+function unassignLayoutReply(request, role) {
+  if (role !== 'admin') return { error: ADMIN_REQUIRED };
+  const config = layoutsConfig();
+  if (!config.token) return { error: LAYOUTS_NOT_CONFIGURED };
+  const layout = layoutOf(request);
+  if (layout.error) return { error: layout.error };
+  const last = layout.rows[0];
+  if (!last || last.version !== Number(request.version)) return { error: { code: 'LAYOUT_CHANGED', message: 'Отвязать можно только последнюю версию. Обновите страницу' } };
+  try {
+    return withScriptLock('LAYOUT_UNASSIGN_FAILED', () => {
+      const scan = scanLayoutFiles(config.root, config.ordersRoot, [config.ordersRoot]);
+      const locked = layoutVersionLock(last, ordersWithFiles(scan.extra[0]), 'отвязать');
+      if (locked) return { error: locked };
+      const folder = layoutFolder(config.root, layout.company.prefix, layout.sku);
+      const name = layoutName(request.name) || last.name || layoutName(fileProperties(`${folder}/${last.file}`)[LAYOUT_NAME_PROPERTY]);
+      if (!name) return { error: { code: 'LAYOUT_NAME_REQUIRED', message: 'У этой версии нет имени на Диске. Укажите, под каким именем она станет макетом без артикула' } };
+      const problem = layoutNameProblem(name) || draftNameProblem(config, layout.company, name);
+      if (problem) return { error: { code: 'LAYOUT_NAME_REQUIRED', message: problem, name } };
+      const parts = [['layout', last.file], ['pdf', last.pdf], ['source', last.source]].filter(([, file]) => file);
+      const to = draftFolder(config.root, layout.company.prefix, name);
+      const target = ([kind, file]) => layoutPartName(name, kind, file);
+      ensureDiskFolder(to);
+      moveDiskFiles(parts.map(part => ({ from: `${folder}/${part[1]}`, to: `${to}/${target(part)}` })));
+      const file = kind => { const part = parts.find(item => item[0] === kind); return part ? target(part) : ''; };
+      layoutsSheet().deleteRow(last.row);
+      const previous = restorePreviousVersion(layout, folder, last);
+      appendLayoutRow({
+        company: layout.company.prefix, sku: '', name, file: file('layout'), pdf: file('pdf'), source: file('source'),
+        by: last.by, date: last.date
+      });
+      return { ok: true, name, file: file('layout'), current: previous ? previous.file : '' };
+    });
+  } catch (error) {
+    return layoutFailure('LAYOUT_UNASSIGN_FAILED', 'Не удалось отвязать макет', error);
+  }
+}
+
+// moveLayoutDraft: { company, name, toCompany } — макет без артикула переезжает к другой компании: её артикулы
+// потом можно выбрать при назначении. Имя у новой компании должно быть свободно.
+function moveLayoutDraftReply(request, role) {
+  if (role !== 'admin') return { error: ADMIN_REQUIRED };
+  const config = layoutsConfig();
+  if (!config.token) return { error: LAYOUTS_NOT_CONFIGURED };
+  const company = findCompany(field(request.company, 20));
+  const target = findCompany(field(request.toCompany, 20));
+  const name = layoutName(request.name);
+  if (!company || !target || !name) return { error: { code: 'LAYOUT_INVALID', message: 'Укажите макет и новую компанию' } };
+  if (company.prefix === target.prefix) return { error: { code: 'LAYOUT_INVALID', message: `Макет уже у компании ${target.prefix}` } };
+  try {
+    return withScriptLock('LAYOUT_MOVE_FAILED', () => {
+      const draft = draftRowOf(company.prefix, name);
+      if (!draft) return { error: { code: 'LAYOUT_CHANGED', message: `Макета без артикула «${name}» уже нет. Обновите страницу` } };
+      const taken = draftNameProblem(config, target, draft.name);
+      if (taken) return { error: { code: 'LAYOUT_INVALID', message: taken } };
+      const from = draftFolder(config.root, company.prefix, draft.name);
+      const to = draftFolder(config.root, target.prefix, draft.name);
+      ensureDiskFolder(to);
+      moveDiskFiles([draft.file, draft.pdf, draft.source].filter(Boolean).map(file => ({ from: `${from}/${file}`, to: `${to}/${file}` })));
+      const sheet = layoutsSheet();
+      sheet.getRange(draft.row, headerColumn(sheet, 'Компания')).setNumberFormat('@').setValue(target.prefix);
+      trashEmptyFolder(from);
+      return { ok: true, company: target.prefix, name: draft.name };
+    });
+  } catch (error) {
+    return layoutFailure('LAYOUT_MOVE_FAILED', 'Не удалось сменить компанию', error);
+  }
+}
+
+// deleteLayoutDraft: { company, name } — файлы макета без артикула и его папка в корзину Диска, строка — с листа.
+function deleteLayoutDraftReply(request, role) {
+  if (role !== 'admin') return { error: ADMIN_REQUIRED };
+  const config = layoutsConfig();
+  if (!config.token) return { error: LAYOUTS_NOT_CONFIGURED };
+  const company = findCompany(field(request.company, 20));
+  const name = layoutName(request.name);
+  if (!company || !name) return { error: { code: 'LAYOUT_INVALID', message: 'Укажите макет' } };
+  try {
+    return withScriptLock('LAYOUT_DELETE_FAILED', () => {
+      const draft = draftRowOf(company.prefix, name);
+      if (!draft) return { error: { code: 'LAYOUT_CHANGED', message: `Макета без артикула «${name}» уже нет. Обновите страницу` } };
+      const folder = draftFolder(config.root, company.prefix, draft.name);
+      const trashed = [draft.file, draft.pdf, draft.source].filter(Boolean);
+      trashed.forEach(file => trashDiskPath(`${folder}/${file}`));
+      layoutsSheet().deleteRow(draft.row);
+      trashEmptyFolder(folder);
+      return { ok: true, name: draft.name, trashed };
+    });
+  } catch (error) {
+    return layoutFailure('LAYOUT_DELETE_FAILED', 'Не удалось удалить макет', error);
   }
 }
 
@@ -3940,8 +4389,8 @@ const PERMISSIONS = [
   { key: 'customerPasswords', group: 'Заказчики и компании', title: 'Задавать пароли заказчикам' },
   { key: 'layouts', group: 'Макеты', title: 'Видеть макеты' },
   { key: 'layoutDownload', group: 'Макеты', title: 'Скачивать макеты и спуски' },
-  { key: 'layoutUpload', group: 'Макеты', title: 'Загружать новые версии и спуски' },
-  { key: 'layoutDelete', group: 'Макеты', title: 'Удалять версии макетов' },
+  { key: 'layoutUpload', group: 'Макеты', title: 'Загружать макеты и назначать их артикулам' },
+  { key: 'layoutDelete', group: 'Макеты', title: 'Удалять и отвязывать макеты' },
   { key: 'access', group: 'Доступы', title: 'Управлять ролями, доступами и пользователями' }
 ];
 const PERMISSION_KEYS = PERMISSIONS.map(item => item.key);
@@ -3979,6 +4428,10 @@ const ACTION_PERMISSIONS = {
   layoutUploadStart: ['layoutUpload'],
   layoutUploadFinish: ['layoutUpload'],
   deleteLayoutVersion: ['layoutDelete'],
+  assignLayout: ['layoutUpload'],
+  moveLayoutDraft: ['layoutUpload'],
+  unassignLayout: ['layoutDelete'],
+  deleteLayoutDraft: ['layoutDelete'],
   access: ['access'],
   saveAccess: ['access'],
   saveUser: ['access'],
@@ -4027,6 +4480,9 @@ function readAccess() {
     grants[role] = new Set(DEFAULT_GRANTS[role]);
   });
   grants[ADMIN_ROLE].add('access');
+  // Права «Заказчика» постоянные, что бы ни стояло на листе (решение от 18.12.2026): считать и отправлять заявки,
+  // видеть свои. Макетов заказчик не видит.
+  grants[CUSTOMER_ROLE] = new Set(DEFAULT_GRANTS[CUSTOMER_ROLE]);
   roles = FIXED_ROLES.concat(roles.filter(role => !FIXED_ROLES.includes(role)));
   return { roles, grants };
 }
@@ -4074,6 +4530,7 @@ function accessReply() {
     roles: roles.map(name => ({
       name,
       fixed: FIXED_ROLES.includes(name),
+      locked: name === CUSTOMER_ROLE,
       users: name === CUSTOMER_ROLE ? readClients().length : users.filter(user => roleKey(user.role) === roleKey(name)).length
     })),
     grants: Object.fromEntries(roles.map(name => [name, PERMISSION_KEYS.filter(key => grants[name].has(key))])),
@@ -4099,6 +4556,8 @@ function saveAccessReply(request) {
     if (fixed) role.name = fixed;
   });
   roles.find(role => role.name === ADMIN_ROLE).permissions.add('access');
+  // Права «Заказчика» не меняются: на лист пишутся постоянные, присланные не учитываются.
+  roles.find(role => role.name === CUSTOMER_ROLE).permissions = new Set(DEFAULT_GRANTS[CUSTOMER_ROLE]);
   if (roles.length > 20) return articleError('ACCESS_INVALID', 'Ролей не больше 20');
   return withScriptLock('ACCESS_SAVE_FAILED', () => {
     const users = readUsers();

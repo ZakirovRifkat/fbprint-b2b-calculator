@@ -1,7 +1,8 @@
 // Раздел «Макеты» у администратора: лист «Макеты» — версии макетов с картинкой и спуском на Яндекс Диске.
-// Макет — компания и артикул (или название, если артикула нет). На карточке — последняя версия: её можно скачать,
-// удалить (в корзину Диска) и заменить новой в окне «Изменить». Сам Диск сайт не показывает: скачивание — по
-// временной ссылке Яндекса, загрузка — по адресу, который выдаёт скрипт.
+// Макет артикула — компания и артикул. На карточке — последняя версия: её можно скачать, удалить (в корзину Диска),
+// отвязать (станет макетом без артикула) и заменить новой в окне «Изменить». Макет без артикула (с 18.12.2026) —
+// компания и имя на Диске, без версий: его назначают на артикул, переносят к другой компании или удаляют.
+// Сам Диск сайт не показывает: скачивание — по временной ссылке Яндекса, загрузка — по адресу, который выдаёт скрипт.
 import { $ } from './format.js';
 import { TRASH_ICON, adminErrorText, can, postAction } from './admin.js';
 import { layoutPreviewsRequest } from './articles.js';
@@ -16,6 +17,10 @@ export const layoutsRequest = () => postAction('layouts', {}, 60000);
 export const layoutUploadStartRequest = fields => postAction('layoutUploadStart', fields, 60000);
 export const layoutUploadFinishRequest = fields => postAction('layoutUploadFinish', fields, 60000);
 export const deleteLayoutVersionRequest = fields => postAction('deleteLayoutVersion', fields, 60000);
+export const assignLayoutRequest = fields => postAction('assignLayout', fields, 120000);
+export const unassignLayoutRequest = fields => postAction('unassignLayout', fields, 120000);
+export const moveLayoutDraftRequest = fields => postAction('moveLayoutDraft', fields, 120000);
+export const deleteLayoutDraftRequest = fields => postAction('deleteLayoutDraft', fields, 60000);
 
 // Какие файлы принимает окно. Размер не ограничен: файлы идут прямо на Диск, мимо скрипта.
 // Файлы версии: картинка JPEG (её берут в заявки), PDF и спуск (решение от 10.12.2026).
@@ -34,17 +39,44 @@ export function layoutChoiceProblem(kind, file) {
   return '';
 }
 
-// Ключ макета для запросов: компания и артикул, у макета без артикула — название.
+// Ключ макета артикула для запросов: компания и артикул.
 export const layoutRef = layout => ({ company: layout.company, sku: layout.sku });
 
-const view = { list: [], companies: [], articles: [], loaded: false, loading: null, error: '', filter: { company: '', query: '' }, pendingAdd: null };
+// Имя на Диске: пробелы по краям убраны, подряд идущие — один. Как layoutName в скрипте.
+export const cleanLayoutName = value => String(value ?? '').replace(/\s+/g, ' ').trim();
+
+// Имя на Диске по умолчанию — имя файла JPEG без расширения: «final (1).jpg» → «final (1)».
+export const defaultLayoutName = fileName => cleanLayoutName(String(fileName ?? '').replace(/\.[^.]*$/, '')).slice(0, 100);
+
+// Ошибка имени на Диске или '' — те же правила, что у скрипта (layoutNameProblem): имя — это и папка, и файлы.
+export function layoutNameProblem(value) {
+  const name = cleanLayoutName(value);
+  if (!name) return 'Укажите имя макета на Диске';
+  if (name.length > 100) return 'Имя на Диске — не длиннее 100 знаков';
+  if (/[\\/:*?"<>|]/.test(name)) return 'В имени на Диске нельзя использовать знаки / \\ : * ? " < > |';
+  if (/^\.|\.$/.test(name)) return 'Имя на Диске не может начинаться или заканчиваться точкой';
+  if (/_спуск$/i.test(name)) return 'Имя на Диске не может заканчиваться на «_спуск»';
+  return '';
+}
+
+// Почему версию нельзя удалить или отвязать, или '': она печаталась или её файл уже в папке заявки (решение от 18.12.2026).
+export function versionLock(version) {
+  if (!version) return '';
+  if (version.printed) return `Версия ${version.version} уже печаталась`;
+  const orders = version.orders ?? [];
+  if (orders.length) return `Версия ${version.version} уже в ${orders.length > 1 ? 'заявках' : 'заявке'} ${orders.join(', ')}`;
+  return '';
+}
+
+// view.filter.kind: 'article' — макеты артикулов, 'draft' — макеты без артикула.
+const view = { list: [], drafts: [], companies: [], articles: [], loaded: false, loading: null, error: '', filter: { kind: 'article', company: '', query: '' }, pendingAdd: null };
 
 // Ссылка из окна артикула (#layouts?company=ГФ&sku=19685): фильтр по артикулу, адрес — обычный #layouts.
 // add=1 — у артикула нет макета: после загрузки списка открывается «Добавить макет» с ним.
 export function takeLayoutsLink() {
   const link = parseLayoutsLink(location.hash);
   if (!link) return false;
-  view.filter = { company: link.company, query: link.sku };
+  view.filter = { kind: 'article', company: link.company, query: link.sku };
   view.pendingAdd = link.add ? { company: link.company, sku: link.sku } : null;
   history.replaceState(null, '', '#layouts');
   // Ссылку открыли в той же вкладке (браузер не дал новую): окно артикула не должно висеть поверх «Макетов».
@@ -71,7 +103,17 @@ export function filterLayouts(list, filter) {
   return list.filter(layout => {
     if (filter.company && layout.company !== filter.company) return false;
     if (!query) return true;
-    return searchKey(`${layout.company} ${layout.sku} ${layout.name} ${layout.versions.map(v => v.file).join(' ')}`).includes(query);
+    return searchKey(`${layout.company} ${layout.sku} ${layout.name} ${layout.versions.map(v => `${v.file} ${v.name ?? ''}`).join(' ')}`).includes(query);
+  });
+}
+
+// Фильтр макетов без артикула: компания и текст (имя, файлы).
+export function filterDrafts(list, filter) {
+  const query = searchKey(filter.query);
+  return list.filter(draft => {
+    if (filter.company && draft.company !== filter.company) return false;
+    if (!query) return true;
+    return searchKey(`${draft.company} ${draft.name} ${draft.file} ${draft.pdf ?? ''} ${draft.source ?? ''}`).includes(query);
   });
 }
 
@@ -95,6 +137,7 @@ export async function loadLayouts({ force = false } = {}) {
     try {
       const payload = await layoutsRequest();
       view.list = Array.isArray(payload.layouts) ? payload.layouts : [];
+      view.drafts = Array.isArray(payload.drafts) ? payload.drafts : [];
       view.companies = Array.isArray(payload.companies) ? payload.companies : [];
       // Артикулы с размером — из ответа «Макетов», а не из каталога: роль без расчёта каталога не получает.
       view.articles = Array.isArray(payload.articles) ? payload.articles : [];
@@ -128,10 +171,16 @@ export function renderLayouts() {
   }
   renderCompanyFilter();
   $('#layouts-search').value = view.filter.query;
-  const shown = filterLayouts(view.list, view.filter);
-  $('#layouts-shown').textContent = `Макетов: ${shown.length} из ${view.list.length}`;
-  list.replaceChildren(...(shown.length ? shown.map(layoutCard) : [node('li', 'company-empty', 'Ничего не найдено.')]));
-  loadPreviews(shown);
+  const drafts = view.filter.kind === 'draft';
+  document.querySelectorAll('#layouts-kind button').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.kind === view.filter.kind));
+  });
+  const all = drafts ? view.drafts : view.list;
+  const shown = drafts ? filterDrafts(view.drafts, view.filter) : filterLayouts(view.list, view.filter);
+  $('#layouts-shown').textContent = `Макетов${drafts ? ' без артикула' : ''}: ${shown.length} из ${all.length}`;
+  const empty = drafts && !all.length ? 'Макетов без артикула нет. Их создают кнопкой «Добавить макет».' : 'Ничего не найдено.';
+  list.replaceChildren(...(shown.length ? shown.map(drafts ? draftCard : layoutCard) : [node('li', 'company-empty', empty)]));
+  loadPreviews(shown.map(item => (drafts ? item : latestVersion(item))));
   const add = view.pendingAdd;
   view.pendingAdd = null;
   if (add && can('layoutUpload') && !$('#layout-dialog').open) openNewLayoutForm(add);
@@ -139,7 +188,8 @@ export function renderLayouts() {
 
 function renderCompanyFilter() {
   const select = $('#layouts-company');
-  const used = new Set(view.list.map(layout => layout.company));
+  // Компании и макетов артикулов, и макетов без артикула: переключение вида не сбрасывает выбранную компанию.
+  const used = new Set([...view.list, ...view.drafts].map(layout => layout.company));
   const options = [new Option('Все компании', ''), ...view.companies.filter(company => used.has(company.id)).map(company => new Option(`${company.id} · ${company.name}`, company.id))];
   select.replaceChildren(...options);
   // Компании из ссылки нет среди макетов — фильтр по ней сбрасывается, иначе список пуст при «Все компании».
@@ -177,6 +227,9 @@ function layoutCard(layout) {
   if (latest) body.append(fileLink(latest.file, latest.path, latest.missing));
   else body.append(node('p', 'article-problem', 'Нет версий'));
   if (latest?.date) body.append(node('small', 'article-row', `Загружен ${latest.date}`));
+  // Печаталась или уже в папке заявки — снять с артикула нельзя: видно сразу, почему корзина не удаляет.
+  const lock = versionLock(latest);
+  if (lock) body.append(node('small', 'article-row layout-locked', lock));
 
   const actions = node('div', 'article-actions');
   // Без права что-то менять окно только показывает макет и файлы.
@@ -187,6 +240,14 @@ function layoutCard(layout) {
   edit.addEventListener('click', () => openLayoutForm(layout));
   const links = node('div', 'article-action-links');
   links.append(edit);
+  if (latest && can('layoutDelete')) {
+    const unassign = node('button', 'text-button', 'Отвязать');
+    unassign.type = 'button';
+    unassign.setAttribute('aria-label', `Отвязать версию ${latest.version} от артикула ${layoutTitle(layout)}`);
+    markLocked(unassign, lock, 'отвязать');
+    unassign.addEventListener('click', () => (lock ? lockedToast(lock, 'отвязать') : unassignLatest(layout, latest, unassign)));
+    links.append(unassign);
+  }
   actions.append(links);
   if (latest && can('layoutDelete')) {
     const remove = node('button', 'article-delete');
@@ -194,7 +255,74 @@ function layoutCard(layout) {
     remove.title = `Удалить версию ${latest.version}`;
     remove.setAttribute('aria-label', `Удалить версию ${latest.version} макета ${layoutTitle(layout)}`);
     remove.innerHTML = TRASH_ICON;
-    remove.addEventListener('click', () => deleteLatest(layout, latest, remove));
+    markLocked(remove, lock, 'удалить');
+    remove.addEventListener('click', () => (lock ? lockedToast(lock, 'удалить') : deleteLatest(layout, latest, remove)));
+    actions.append(remove);
+  }
+  body.append(actions);
+  card.append(body);
+  return card;
+}
+
+// Кнопка, которая не сработает: выглядит неактивной, но нажимается — и объясняет почему. disabled не годится:
+// у неактивной кнопки не видно подсказки.
+function markLocked(button, lock, verb) {
+  if (!lock) return;
+  button.setAttribute('aria-disabled', 'true');
+  button.title = `${lock}: её нельзя ${verb}`;
+}
+
+function lockedToast(lock, verb) {
+  toast(`${lock}: её нельзя ${verb}. Загрузите поверх новую версию.`);
+}
+
+// Карточка макета без артикула: превью с тегом «Без артикула», компания, имя на Диске, файл; внизу «Изменить»
+// (добавить PDF и спуск), «Назначить», «Сменить компанию» и корзина.
+function draftCard(draft) {
+  const card = node('li', 'article-card layout-card layout-draft');
+  card.dataset.state = draft.path ? 'ok' : 'problem';
+  const preview = node('button', 'article-preview');
+  preview.type = 'button';
+  preview.setAttribute('aria-label', `Открыть макет ${draft.name}`);
+  preview.addEventListener('click', () => openDraftForm(draft));
+  if (draft.path) {
+    preview.dataset.path = draft.path;
+    paintPreview(preview);
+  } else {
+    preview.append(node('span', 'article-preview-note', 'Файла нет на Диске'));
+  }
+  card.append(preview, node('span', 'article-version', 'Без артикула'));
+
+  const body = node('div', 'article-body');
+  const head = node('p', 'article-head');
+  head.append(node('strong', '', draft.company), node('span', '', companyName(draft.company)));
+  body.append(head, node('h2', 'article-name', draft.name));
+  body.append(fileLink(draft.file, draft.path, draft.missing));
+  const uploaded = [draft.by, draft.date].filter(Boolean).join(', ');
+  if (uploaded) body.append(node('small', 'article-row', `Загрузил ${uploaded}`));
+
+  const actions = node('div', 'article-actions');
+  const links = node('div', 'article-action-links');
+  const button = (label, aria, run) => {
+    const element = node('button', 'text-button', label);
+    element.type = 'button';
+    element.setAttribute('aria-label', aria);
+    element.addEventListener('click', run);
+    links.append(element);
+  };
+  button(can('layoutUpload') ? 'Изменить' : 'Открыть', `Открыть макет ${draft.name}`, () => openDraftForm(draft));
+  if (can('layoutUpload')) {
+    button('Назначить', `Назначить макет ${draft.name} на артикул`, () => openMoveDialog('assign', draft));
+    button('Сменить компанию', `Сменить компанию у макета ${draft.name}`, () => openMoveDialog('company', draft));
+  }
+  actions.append(links);
+  if (can('layoutDelete')) {
+    const remove = node('button', 'article-delete');
+    remove.type = 'button';
+    remove.title = `Удалить макет ${draft.name}`;
+    remove.setAttribute('aria-label', `Удалить макет ${draft.name}`);
+    remove.innerHTML = TRASH_ICON;
+    remove.addEventListener('click', () => deleteDraft(draft, remove));
     actions.append(remove);
   }
   body.append(actions);
@@ -249,6 +377,56 @@ async function deleteLatest(layout, latest, button) {
   }
 }
 
+// Отвязка последней версии: файлы снова макет без артикула под именем на Диске, у артикула — предыдущая из «Архива».
+// Имени у версии нет (загружена до 18.12.2026) — сразу окно с полем имени; имя заняли — то же окно с ошибкой скрипта.
+async function unassignLatest(layout, latest, button) {
+  if (!latest.name) {
+    openMoveDialog('unassign', layout);
+    return;
+  }
+  const ok = await confirmAction({
+    title: `Отвязать версию ${latest.version} от ${layoutTitle(layout)}?`,
+    message: `Файлы станут макетом без артикула «${latest.name}». ${latest.version > 1
+      ? 'У артикула встанет предыдущая версия из «Архива», если она там есть.'
+      : 'У артикула не останется макета.'}`,
+    confirmLabel: 'Отвязать'
+  });
+  if (!ok) return;
+  button.disabled = true;
+  try {
+    const reply = await unassignLayoutRequest({ ...layoutRef(layout), version: latest.version });
+    unassignedToast(layout, latest, reply);
+    await loadLayouts({ force: true });
+  } catch (error) {
+    button.disabled = false;
+    if (error?.code === 'LAYOUT_NAME_REQUIRED') openMoveDialog('unassign', layout, adminErrorText(error, 'Макет не отвязан'));
+    else toast(adminErrorText(error, 'Макет не отвязан'), { persist: true });
+  }
+}
+
+function unassignedToast(layout, latest, reply) {
+  toast(`Версия ${latest.version} отвязана от ${layoutTitle(layout)}: теперь это макет без артикула «${reply.name}». ${reply.current ? `У артикула снова ${reply.current}.` : 'У артикула больше нет макета.'}`);
+}
+
+// Удаление макета без артикула: файлы и папка — в корзину Диска.
+async function deleteDraft(draft, button) {
+  const ok = await confirmAction({
+    title: `Удалить макет «${draft.name}»?`,
+    message: trashText(draft),
+    confirmLabel: 'Удалить'
+  });
+  if (!ok) return;
+  button.disabled = true;
+  try {
+    await deleteLayoutDraftRequest({ company: draft.company, name: draft.name });
+    toast(`Макет «${draft.name}» удалён.`);
+    await loadLayouts({ force: true });
+  } catch (error) {
+    toast(adminErrorText(error, 'Макет не удалён'), { persist: true });
+    button.disabled = false;
+  }
+}
+
 // Превью текущих версий: пачками, без повторов.
 function paintPreview(box) {
   const data = previews.get(box.dataset.path);
@@ -264,8 +442,9 @@ function paintPreview(box) {
   box.replaceChildren(img);
 }
 
+// shown — то, что на карточках: последние версии макетов артикулов или макеты без артикула (у них тоже есть path).
 async function loadPreviews(shown) {
-  const wanted = [...new Set(shown.map(latestVersion).map(version => version?.path).filter(path => path && !previews.has(path)))];
+  const wanted = [...new Set(shown.map(item => item?.path).filter(path => path && !previews.has(path)))];
   for (let index = 0; index < wanted.length; index += PREVIEW_BATCH) {
     const batch = wanted.slice(index, index + PREVIEW_BATCH);
     batch.forEach(path => previews.set(path, undefined));
@@ -283,7 +462,9 @@ async function loadPreviews(shown) {
 }
 
 // ───── Окно «Изменить макет» ─────
-const form = { layout: null, files: { layout: null, pdf: null, source: null } };
+// mode: 'new' — «Добавить макет» (с артикулом или без); 'layout' — макет артикула; 'draft' — макет без артикула.
+// autoName — имя на Диске, которое окно само подставило из имени JPEG: его можно заменить новым файлом.
+const form = { mode: 'layout', layout: null, files: { layout: null, pdf: null, source: null }, autoName: '' };
 
 function chooseFile(kind, file) {
   const problem = layoutChoiceProblem(kind, file);
@@ -296,16 +477,25 @@ function chooseFile(kind, file) {
   if (file) error.hidden = true;
   form.files[kind] = file;
   $(`#layout-${PART_IDS[kind]}`).value = '';
+  // Имя на Диске по умолчанию — имя JPEG; своё, введённое руками, не трогаем.
+  const name = $('#layout-name');
+  if (kind === 'layout' && file && (!cleanLayoutName(name.value) || cleanLayoutName(name.value) === form.autoName)) {
+    form.autoName = defaultLayoutName(file.name);
+    name.value = form.autoName;
+  }
   syncFileFields();
 }
 
 function syncFileFields() {
-  const latest = latestVersion(form.layout);
+  const draft = form.mode === 'draft';
+  const latest = draft ? null : latestVersion(form.layout);
   const next = (latest?.version ?? 0) + 1;
   const upload = can('layoutUpload');
   Object.entries(PART_IDS).forEach(([kind, id]) => {
     const file = form.files[kind];
-    $(`#layout-${id}-drop`).hidden = Boolean(file) || !upload;
+    // У макета без артикула картинку не меняют (версий нет), а PDF и спуск добавляют один раз.
+    const fixed = draft && (kind === 'layout' || Boolean(form.layout[kind]));
+    $(`#layout-${id}-drop`).hidden = Boolean(file) || !upload || fixed;
     $(`#layout-${id}-hint`).hidden = !upload;
     $(`#layout-${id}-chosen`).hidden = !file;
     $(`#layout-${id}-chosen-name`).textContent = file?.name ?? '';
@@ -313,22 +503,37 @@ function syncFileFields() {
   $('#layout-file-drop .layout-drop-text').firstChild.textContent = latest ? 'Заменить: перетащите файл сюда или ' : 'Перетащите файл сюда или ';
   $('#layout-source-drop .layout-drop-text').firstChild.textContent = 'Добавить: перетащите файл сюда или ';
   $('#layout-pdf-drop .layout-drop-text').firstChild.textContent = 'Добавить: перетащите файл сюда или ';
-  // Звёздочки: у нового макета обязательны картинка и PDF; у новой версии (выбран JPEG) — PDF.
-  $('#layout-file-required').hidden = !form.layout.isNew;
-  $('#layout-pdf-required').hidden = !(form.layout.isNew || form.files.layout);
-  $('#layout-pdf-hint').textContent = form.files.layout || !latest
-    ? 'Файл .pdf той же версии, обязателен.'
-    : `PDF версии ${latest.version}.${latest.pdf ? ' У неё уже есть PDF — новый можно добавить только к новой версии.' : ''}`;
-  $('#layout-file-hint').textContent = form.files.layout
-    ? `Станет версией ${next}.${latest ? ' Прежние версии уйдут в папку «Архив» макета на Диске.' : ''}`
-    : 'Картинка JPEG, имя файла любое. Её берут в заявки. Новый файл станет следующей версией.';
-  $('#layout-source-hint').textContent = form.files.layout || !latest
-    ? 'Illustrator, PDF или другой: ai, eps, psd, cdr, svg, tif, indd, pdf, zip.'
-    : `Спуск версии ${latest.version}.${latest.source ? ' Файл того же типа у неё уже есть — его можно добавить только к новой версии.' : ''}`;
+  // Звёздочка — только у картинки нового макета: PDF и спуск по желанию (PDF — с 18.12.2026).
+  $('#layout-file-required').hidden = form.mode !== 'new';
+  if (draft) {
+    $('#layout-file-hint').textContent = 'Картинку макета без артикула не меняют: версий у него нет. Нужна другая — удалите макет и создайте заново.';
+    $('#layout-pdf-hint').textContent = form.layout.pdf ? 'PDF уже есть.' : 'Файл .pdf, по желанию.';
+    $('#layout-source-hint').textContent = form.layout.source ? 'Спуск уже есть.' : 'Illustrator, PDF или другой: ai, eps, psd, cdr, svg, tif, indd, pdf, zip. По желанию.';
+  } else if (form.mode === 'new' && !form.layout.sku) {
+    // Новый макет без артикула: версий нет, номер появится при назначении.
+    $('#layout-file-hint').textContent = 'Картинка JPEG, имя файла любое. Её возьмут в заявки, когда макет назначат на артикул.';
+    $('#layout-pdf-hint').textContent = 'Файл .pdf, по желанию.';
+    $('#layout-source-hint').textContent = 'Illustrator, PDF или другой: ai, eps, psd, cdr, svg, tif, indd, pdf, zip. По желанию.';
+  } else {
+    $('#layout-pdf-hint').textContent = form.files.layout || !latest
+      ? 'Файл .pdf той же версии, по желанию.'
+      : `PDF версии ${latest.version}.${latest.pdf ? ' У неё уже есть PDF — новый можно добавить только к новой версии.' : ''}`;
+    $('#layout-file-hint').textContent = form.files.layout
+      ? `Станет версией ${next}.${latest ? ' Прежние версии уйдут в папку «Архив» макета на Диске.' : ''}`
+      : 'Картинка JPEG, имя файла любое. Её берут в заявки. Новый файл станет следующей версией.';
+    $('#layout-source-hint').textContent = form.files.layout || !latest
+      ? 'Illustrator, PDF или другой: ai, eps, psd, cdr, svg, tif, indd, pdf, zip.'
+      : `Спуск версии ${latest.version}.${latest.source ? ' Файл того же типа у неё уже есть — его можно добавить только к новой версии.' : ''}`;
+  }
+  // Имя на Диске: у нового макета — всегда; у макета артикула — когда выбрана новая картинка (новая версия).
+  const naming = form.mode === 'new' || (form.mode === 'layout' && Boolean(form.files.layout));
+  $('#layout-name-field').hidden = !naming || !upload;
+  $('#layout-name-hint').textContent = form.mode === 'new' && !form.layout.sku
+    ? 'Так на Диске будут названы папка и файлы: «Имя.jpg», «Имя.pdf». У компании имя не повторяется.'
+    : 'Под этим именем версия станет макетом без артикула, если её отвяжут.';
   // Только смотреть: вместо «Отмена» и «Сохранить» — одна кнопка «Закрыть».
-  const editable = upload;
-  $('#layout-submit').hidden = !editable;
-  $('#layout-cancel').textContent = editable ? 'Отмена' : 'Закрыть';
+  $('#layout-submit').hidden = !upload;
+  $('#layout-cancel').textContent = upload ? 'Отмена' : 'Закрыть';
 }
 
 function syncLayoutSize() {
@@ -343,41 +548,38 @@ export function companyArticles(articles, companyId) {
   return (articles ?? []).filter(item => item.companyId === companyId).sort((a, b) => String(a.sku).localeCompare(String(b.sku), 'ru', { numeric: true }));
 }
 
-// Ошибка нового макета в «Добавить макет» или ''. Номер версии сайт не спрашивает: его ставит скрипт.
-export function newLayoutProblem({ company, sku, size, picture, pdf }) {
+// Ошибка нового макета в «Добавить макет» или ''. Без артикула — макет без артикула: размер не нужен (его возьмут
+// у артикула при назначении). Имя на Диске нужно всегда. PDF по желанию (решение от 18.12.2026).
+// Номер версии сайт не спрашивает: его ставит скрипт.
+export function newLayoutProblem({ company, sku, size, picture, name }) {
   if (!company) return 'Выберите компанию';
-  if (!String(sku ?? '').trim()) return 'Выберите артикул';
-  if (!size) return 'Укажите размер: обе стороны в миллиметрах или диаметр';
+  if (String(sku ?? '').trim() && !size) return 'Укажите размер: обе стороны в миллиметрах или диаметр';
   if (!picture) return 'Выберите картинку макета JPEG';
-  if (!pdf) return PDF_REQUIRED;
-  return '';
+  return layoutNameProblem(name);
 }
 
-// У каждой новой версии есть PDF, спуск — по желанию (решение от 11.12.2026).
-export const PDF_REQUIRED = 'Добавьте PDF: у новой версии он обязателен';
-
-// Артикулы компании, у которых ещё нет макета: «Добавить макет» — только для них (решение от 11.12.2026).
-// Макет уже есть — новую версию загружают кнопкой «Изменить» на его карточке.
+// Артикулы компании, у которых ещё нет макета: «Добавить макет» с артикулом — только для них (решение от 11.12.2026).
+// Макет уже есть — новую версию загружают кнопкой «Изменить» на его карточке или назначают макет без артикула.
 export function articlesWithoutLayout(articles, layouts, companyId) {
   const withLayout = new Set((layouts ?? []).filter(item => item.company === companyId && item.versions?.length).map(item => String(item.sku)));
   return companyArticles(articles, companyId).filter(item => !withLayout.has(String(item.sku)));
 }
 
 // Артикул — только из артикулов выбранной компании: своего номера вписать нельзя (решение от 10.12.2026).
+// Первый вариант — «Без артикула»: макет создаётся без артикула, его назначат потом (решение от 18.12.2026).
 function fillNewSkus(preset = '') {
   const company = $('#layout-new-company').value;
   const articles = articlesWithoutLayout(view.articles, view.list, company);
   const select = $('#layout-new-sku');
   select.replaceChildren(
-    new Option(articles.length ? 'Выберите артикул' : 'У компании нет артикулов без макета', ''),
+    new Option('Без артикула — назначить потом', ''),
     ...articles.map(item => new Option(`${item.sku} — ${item.name}`.slice(0, 120), item.sku))
   );
-  select.disabled = !articles.length;
   if (preset && articles.some(item => item.sku === preset)) select.value = preset;
   syncNewArticle();
 }
 
-// Выбран артикул из каталога — размер из его категории и флажок «Поставить у артикула».
+// Выбран артикул из каталога — размер из его категории. Без артикула размер не нужен.
 function syncNewArticle() {
   const company = $('#layout-new-company').value;
   const sku = $('#layout-new-sku').value;
@@ -389,51 +591,71 @@ function syncNewArticle() {
     $('#layout-size-b').value = size.b;
     syncLayoutSize();
   }
+  $('#layout-size-field').hidden = !sku;
   form.layout.sku = sku;
   form.layout.company = company;
   form.layout.known = Boolean(article);
   syncFileFields();
 }
 
-function openNewLayoutForm(preset = null) {
-  // Компании, у которых есть артикулы: пустых в списке нет.
-  const withArticles = new Set(view.articles.map(item => item.companyId));
-  const companies = view.companies.filter(company => withArticles.has(company.id));
-  form.layout = { company: preset?.company || companies[0]?.id || '', sku: '', name: '', size: '', versions: [], isNew: true, known: false };
+function resetLayoutForm() {
   form.files = { layout: null, pdf: null, source: null };
+  form.autoName = '';
   $('#layout-form').reset();
+  $('#layout-form-error').hidden = true;
+  $('#layout-progress').hidden = true;
+}
+
+function openNewLayoutForm(preset = null) {
+  // Макет без артикула можно завести любой компании, даже без артикулов.
+  const companies = view.companies;
+  form.mode = 'new';
+  form.layout = { company: preset?.company || view.filter.company || companies[0]?.id || '', sku: '', name: '', size: '', versions: [], isNew: true, known: false };
+  resetLayoutForm();
   $('#layout-form-title').textContent = 'Новый макет';
-  $('#layout-form-current').textContent = 'Для артикулов без макета. Номер версии сайт поставит сам.';
+  $('#layout-form-current').textContent = 'С артикулом — первая версия его макета. Без артикула — макет ждёт, пока его назначат на артикул.';
   ['file', 'pdf', 'source'].forEach(id => $(`#layout-${id}-current`).replaceChildren());
   showLayoutVisual($('#layout-visual'), {});
-  $('#layout-size-field').hidden = false;
   document.querySelectorAll('[data-layout-new]').forEach(field => { field.hidden = false; });
   $('#layout-new-company').replaceChildren(...companies.map(company => new Option(`${company.id} · ${company.name}`, company.id)));
   if (companies.some(company => company.id === form.layout.company)) $('#layout-new-company').value = form.layout.company;
   syncLayoutSize();
   fillNewSkus(preset?.sku ?? '');
-  $('#layout-form-error').hidden = true;
-  $('#layout-progress').hidden = true;
   $('#layout-dialog').showModal();
   $('#layout-new-company').focus();
 }
 
 function openLayoutForm(layout) {
   document.querySelectorAll('[data-layout-new]').forEach(field => { field.hidden = true; });
+  form.mode = 'layout';
   form.layout = layout;
-  form.files = { layout: null, pdf: null, source: null };
+  resetLayoutForm();
   const latest = latestVersion(layout);
-  $('#layout-form').reset();
   $('#layout-form-title').textContent = `Макет ${layoutTitle(layout)}`;
-  $('#layout-form-current').textContent = [companyName(layout.company), layout.size, latest && `версия ${latest.version}`, latest?.date && `загружен ${latest.date}`].filter(Boolean).join(' · ');
+  $('#layout-form-current').textContent = [companyName(layout.company), layout.size, latest && `версия ${latest.version}`, latest?.name && `имя на Диске «${latest.name}»`, latest?.date && `загружен ${latest.date}`].filter(Boolean).join(' · ');
   $('#layout-file-current').replaceChildren(latest ? fileLink(latest.file, latest.path, latest.missing) : node('span', 'layout-form-empty', 'Макета ещё нет'));
   $('#layout-pdf-current').replaceChildren(latest?.pdf ? fileLink(latest.pdf, latest.pdfPath, !latest.pdfPath) : node('span', 'layout-form-empty', 'PDF нет'));
   $('#layout-source-current').replaceChildren(latest?.source ? fileLink(latest.source, latest.sourcePath, !latest.sourcePath) : node('span', 'layout-form-empty', 'Спуска нет'));
   showLayoutVisual($('#layout-visual'), latest && !latest.missing ? { path: latest.path, file: latest.file, small: previews.get(latest.path) } : {});
   // Размер у макета — из категории артикула: в окне его меняют только у нового макета.
   $('#layout-size-field').hidden = true;
-  $('#layout-form-error').hidden = true;
-  $('#layout-progress').hidden = true;
+  syncFileFields();
+  $('#layout-dialog').showModal();
+}
+
+// Макет без артикула: показать файлы, добавить PDF и спуск, если их нет.
+function openDraftForm(draft) {
+  document.querySelectorAll('[data-layout-new]').forEach(field => { field.hidden = true; });
+  form.mode = 'draft';
+  form.layout = draft;
+  resetLayoutForm();
+  $('#layout-form-title').textContent = `Макет «${draft.name}»`;
+  $('#layout-form-current').textContent = [companyName(draft.company), 'без артикула', draft.by && `загрузил ${draft.by}`, draft.date].filter(Boolean).join(' · ');
+  $('#layout-file-current').replaceChildren(fileLink(draft.file, draft.path, draft.missing));
+  $('#layout-pdf-current').replaceChildren(draft.pdf ? fileLink(draft.pdf, draft.pdfPath, !draft.pdfPath) : node('span', 'layout-form-empty', 'PDF нет'));
+  $('#layout-source-current').replaceChildren(draft.source ? fileLink(draft.source, draft.sourcePath, !draft.sourcePath) : node('span', 'layout-form-empty', 'Спуска нет'));
+  showLayoutVisual($('#layout-visual'), draft.path ? { path: draft.path, file: draft.file, small: previews.get(draft.path) } : {});
+  $('#layout-size-field').hidden = true;
   syncFileFields();
   $('#layout-dialog').showModal();
 }
@@ -465,37 +687,29 @@ function putFile(href, file, onProgress) {
   });
 }
 
-async function submitNewLayout() {
-  const layout = form.layout;
-  const error = $('#layout-form-error');
-  const company = $('#layout-new-company').value;
-  const sku = $('#layout-new-sku').value;
-  const size = composeSize({ round: $('#layout-size-round').checked, a: $('#layout-size-a').value, b: $('#layout-size-b').value });
-  const { layout: picture, pdf, source } = form.files;
-  const problem = newLayoutProblem({ company, sku, size, picture, pdf });
-  if (problem) {
-    error.textContent = problem;
-    error.hidden = false;
-    return;
+// Файлы окна — по адресам, которые выдал скрипт (layoutUploadStart), с процентами.
+async function putUploads(start) {
+  for (const upload of start.uploads) {
+    const label = { layout: 'Макет', pdf: 'PDF', source: 'Спуск' }[upload.kind];
+    await putFile(upload.href, form.files[upload.kind], percent => progress(`${label}: ${percent}%`)).catch(reason => {
+      const text = `${label} не загрузился на Яндекс Диск: ${reason.message}. Попробуйте ещё раз`;
+      throw Object.assign(new Error(text), { code: 'LAYOUT_UPLOAD_FAILED', reason: text });
+    });
   }
+}
+
+// Загрузка из окна: start → файлы на Диск → finish. Ошибка — в окне, окно не закрывается.
+async function runUpload(startFields, finishFields, done) {
+  const error = $('#layout-form-error');
   setLayoutBusy(true);
   try {
     progress('Готовим загрузку…');
-    const ref = { company, sku };
-    const start = await layoutUploadStartRequest({ ...ref, size, layoutFile: picture.name, pdfFile: pdf?.name ?? '', sourceFile: source?.name ?? '' });
-    for (const upload of start.uploads) {
-      const label = { layout: 'Макет', pdf: 'PDF', source: 'Спуск' }[upload.kind];
-      await putFile(upload.href, form.files[upload.kind], percent => progress(`${label}: ${percent}%`)).catch(reason => {
-        const text = `${label} не загрузился на Яндекс Диск: ${reason.message}. Попробуйте ещё раз`;
-        throw Object.assign(new Error(text), { code: 'LAYOUT_UPLOAD_FAILED', reason: text });
-      });
-    }
-    progress('Записываем версию…');
-    await layoutUploadFinishRequest({
-      ...ref, size: start.size, version: start.version, file: start.file, pdf: start.pdf, source: start.source
-    });
+    const start = await layoutUploadStartRequest(startFields);
+    await putUploads(start);
+    progress('Записываем…');
+    await layoutUploadFinishRequest(finishFields(start));
     $('#layout-dialog').close();
-    toast(`Макет ${company} ${sku}: версия ${start.version} сохранена.`);
+    done(start);
     await loadLayouts({ force: true });
   } catch (reason) {
     error.textContent = adminErrorText(reason, 'Макет не сохранён');
@@ -506,57 +720,179 @@ async function submitNewLayout() {
   }
 }
 
+function showFormError(text) {
+  const error = $('#layout-form-error');
+  error.textContent = text;
+  error.hidden = !text;
+  return Boolean(text);
+}
+
+const fileNames = ({ layout, pdf, source }) => ({ layoutFile: layout?.name ?? '', pdfFile: pdf?.name ?? '', sourceFile: source?.name ?? '' });
+
+async function submitNewLayout() {
+  const company = $('#layout-new-company').value;
+  const sku = $('#layout-new-sku').value;
+  const name = cleanLayoutName($('#layout-name').value);
+  const size = sku ? composeSize({ round: $('#layout-size-round').checked, a: $('#layout-size-a').value, b: $('#layout-size-b').value }) : '';
+  if (showFormError(newLayoutProblem({ company, sku, size, picture: form.files.layout, name }))) return;
+  if (sku) {
+    await runUpload(
+      { company, sku, size, ...fileNames(form.files) },
+      start => ({ company, sku, name, size: start.size, version: start.version, file: start.file, pdf: start.pdf, source: start.source }),
+      start => toast(`Макет ${company} ${sku}: версия ${start.version} сохранена.`)
+    );
+    return;
+  }
+  await runUpload(
+    { company, name, ...fileNames(form.files) },
+    start => ({ company, name: start.name, file: start.file, pdf: start.pdf, source: start.source }),
+    start => {
+      // Новый макет без артикула — показываем список, где он лежит.
+      view.filter.kind = 'draft';
+      toast(`Макет «${start.name}» без артикула сохранён. Его можно назначить на артикул кнопкой «Назначить».`);
+    }
+  );
+}
+
+// PDF и спуск к макету без артикула.
+async function submitDraftFiles() {
+  const draft = form.layout;
+  const { pdf, source } = form.files;
+  if (!pdf && !source) {
+    $('#layout-dialog').close();
+    return;
+  }
+  await runUpload(
+    { company: draft.company, name: draft.name, pdfFile: pdf?.name ?? '', sourceFile: source?.name ?? '' },
+    start => ({ company: draft.company, name: draft.name, pdf: start.pdf, source: start.source }),
+    () => toast(`Макет «${draft.name}»: файлы добавлены.`)
+  );
+}
+
 async function submitLayoutForm(event) {
   event.preventDefault();
-  if (form.layout.isNew) {
-    $('#layout-form-error').hidden = true;
+  showFormError('');
+  if (form.mode === 'new') {
     await submitNewLayout();
     return;
   }
+  if (form.mode === 'draft') {
+    await submitDraftFiles();
+    return;
+  }
   const layout = form.layout;
-  const error = $('#layout-form-error');
-  error.hidden = true;
-  const size = layout.size;
   const { layout: picture, pdf, source } = form.files;
   if (!picture && !pdf && !source) {
     $('#layout-dialog').close();
     return;
   }
-  if (picture && !pdf) {
-    error.textContent = PDF_REQUIRED;
-    error.hidden = false;
-    return;
+  const name = picture ? cleanLayoutName($('#layout-name').value) : '';
+  if (picture && showFormError(layoutNameProblem(name))) return;
+  const ref = layoutRef(layout);
+  await runUpload(
+    { ...ref, size: layout.size, ...fileNames(form.files) },
+    start => ({ ...ref, name, size: start.size, version: start.version, file: start.file, pdf: start.pdf, source: start.source }),
+    start => toast(`Макет ${layoutTitle(layout)}: версия ${start.version} сохранена.`)
+  );
+}
+
+// ───── Окно «Назначить», «Сменить компанию», «Отвязать» ─────
+// mode: 'assign' и 'company' — у макета без артикула (item — он), 'unassign' — у макета артикула, когда нужно имя.
+const move = { mode: '', item: null };
+
+// Подсказка под выбранным артикулом: какой версией станет макет и что будет с прежней.
+export function assignHint(layouts, company, sku) {
+  if (!sku) return 'Только артикулы компании макета. Нужна другая компания — сначала смените её у макета.';
+  const latest = latestVersion((layouts ?? []).find(layout => layout.company === company && String(layout.sku) === String(sku)) ?? {});
+  return latest
+    ? `У артикула сейчас версия ${latest.version}: макет станет следующей версией, а она уйдёт в «Архив». Файлы переименуются по артикулу.`
+    : 'У артикула нет макета: этот станет версией 1. Файлы переименуются по артикулу.';
+}
+
+function openMoveDialog(mode, item, error = '') {
+  move.mode = mode;
+  move.item = item;
+  const select = $('#layout-move-target');
+  const latest = mode === 'unassign' ? latestVersion(item) : null;
+  $('#layout-move-target-field').hidden = mode === 'unassign';
+  $('#layout-move-name-field').hidden = mode !== 'unassign';
+  if (mode === 'assign') {
+    $('#layout-move-title').textContent = `Назначить макет «${item.name}»`;
+    $('#layout-move-current').textContent = `${companyName(item.company)} · ${item.file}`;
+    $('#layout-move-target-label').textContent = 'Артикул';
+    const withLayout = new Map(view.list.filter(layout => layout.company === item.company).map(layout => [String(layout.sku), latestVersion(layout)]));
+    // Артикул бывает на листе дважды (одна этикетка — две строки): в списке он один.
+    const articles = companyArticles(view.articles, item.company).filter((article, index, list) => list.findIndex(other => String(other.sku) === String(article.sku)) === index);
+    select.replaceChildren(new Option('Выберите артикул', ''), ...articles.map(article => {
+      const current = withLayout.get(String(article.sku));
+      return new Option(`${article.sku} — ${article.name}${current ? ` · сейчас версия ${current.version}` : ''}`.slice(0, 140), article.sku);
+    }));
+  } else if (mode === 'company') {
+    $('#layout-move-title').textContent = `Сменить компанию у макета «${item.name}»`;
+    $('#layout-move-current').textContent = `Сейчас: ${companyName(item.company)}`;
+    $('#layout-move-target-label').textContent = 'Новая компания';
+    select.replaceChildren(new Option('Выберите компанию', ''), ...view.companies.filter(company => company.id !== item.company)
+      .map(company => new Option(`${company.id} · ${company.name}`, company.id)));
+  } else {
+    $('#layout-move-title').textContent = `Отвязать версию ${latest.version} от ${layoutTitle(item)}`;
+    $('#layout-move-current').textContent = `${latest.file}. ${latest.version > 1 ? 'У артикула встанет предыдущая версия из «Архива», если она там есть.' : 'У артикула не останется макета.'}`;
+    $('#layout-move-name').value = $('#layout-move-dialog').open ? $('#layout-move-name').value : (latest.name || item.name || '');
   }
-  setLayoutBusy(true);
+  syncMoveHint();
+  $('#layout-move-submit').querySelector('[data-label]').textContent = { assign: 'Назначить', company: 'Перенести', unassign: 'Отвязать' }[mode];
+  $('#layout-move-error').textContent = error;
+  $('#layout-move-error').hidden = !error;
+  if (!$('#layout-move-dialog').open) $('#layout-move-dialog').showModal();
+  (mode === 'unassign' ? $('#layout-move-name') : select).focus();
+}
+
+function syncMoveHint() {
+  const value = $('#layout-move-target').value;
+  $('#layout-move-hint').textContent = move.mode === 'assign'
+    ? assignHint(view.list, move.item.company, value)
+    : 'Назначить макет можно будет только на артикулы новой компании. Имя на Диске не меняется.';
+}
+
+function setMoveBusy(busy) {
+  const submit = $('#layout-move-submit');
+  submit.disabled = busy;
+  submit.ariaBusy = String(busy);
+  $('#layout-move-dialog').querySelectorAll('[data-close]').forEach(button => { button.disabled = busy; });
+}
+
+async function submitMove(event) {
+  event.preventDefault();
+  const error = $('#layout-move-error');
+  const fail = text => {
+    error.textContent = text;
+    error.hidden = false;
+  };
+  const target = $('#layout-move-target').value;
+  const item = move.item;
+  if (move.mode === 'assign' && !target) return fail('Выберите артикул');
+  if (move.mode === 'company' && !target) return fail('Выберите компанию');
+  const name = cleanLayoutName($('#layout-move-name').value);
+  if (move.mode === 'unassign' && layoutNameProblem(name)) return fail(layoutNameProblem(name));
+  error.hidden = true;
+  setMoveBusy(true);
   try {
-    const ref = layoutRef(layout);
-    let version = null;
-    {
-      progress('Готовим загрузку…');
-      const start = await layoutUploadStartRequest({ ...ref, size, layoutFile: picture?.name ?? '', pdfFile: pdf?.name ?? '', sourceFile: source?.name ?? '' });
-      for (const upload of start.uploads) {
-        const file = form.files[upload.kind];
-        const label = { layout: 'Макет', pdf: 'PDF', source: 'Спуск' }[upload.kind];
-        await putFile(upload.href, file, percent => progress(`${label}: ${percent}%`)).catch(reason => {
-          const text = `${label} не загрузился на Яндекс Диск: ${reason.message}. Попробуйте ещё раз`;
-          throw Object.assign(new Error(text), { code: 'LAYOUT_UPLOAD_FAILED', reason: text });
-        });
-      }
-      progress('Записываем версию…');
-      await layoutUploadFinishRequest({
-        ...ref, size: start.size, version: start.version, file: start.file, pdf: start.pdf, source: start.source
-      });
-      version = start.version;
+    if (move.mode === 'assign') {
+      const reply = await assignLayoutRequest({ company: item.company, name: item.name, sku: target });
+      toast(`Макет «${item.name}» назначен на ${item.company} ${target}: версия ${reply.version}, ${reply.file}.`);
+    } else if (move.mode === 'company') {
+      await moveLayoutDraftRequest({ company: item.company, name: item.name, toCompany: target });
+      toast(`Макет «${item.name}» теперь у компании ${companyName(target)}.`);
+    } else {
+      const latest = latestVersion(item);
+      const reply = await unassignLayoutRequest({ ...layoutRef(item), version: latest.version, name });
+      unassignedToast(item, latest, reply);
     }
-    $('#layout-dialog').close();
-    toast(`Макет ${layoutTitle(layout)}: версия ${version} сохранена.`);
+    $('#layout-move-dialog').close();
     await loadLayouts({ force: true });
   } catch (reason) {
-    error.textContent = adminErrorText(reason, 'Макет не сохранён');
-    error.hidden = false;
+    fail(adminErrorText(reason, 'Не получилось'));
   } finally {
-    progress('');
-    setLayoutBusy(false);
+    setMoveBusy(false);
   }
 }
 
@@ -603,10 +939,20 @@ export function initLayouts() {
     view.filter.query = event.target.value;
     renderLayouts();
   });
+  document.querySelectorAll('#layouts-kind button').forEach(button => button.addEventListener('click', () => {
+    view.filter.kind = button.dataset.kind;
+    renderLayouts();
+  }));
+  $('#layout-move-form').addEventListener('submit', submitMove);
+  $('#layout-move-target').addEventListener('change', syncMoveHint);
+  $('#layout-move-dialog').addEventListener('cancel', event => {
+    if ($('#layout-move-submit').disabled) event.preventDefault();
+  });
 }
 
 export function forgetLayouts() {
   view.list = [];
+  view.drafts = [];
   view.loaded = false;
   view.error = '';
   previews.clear();

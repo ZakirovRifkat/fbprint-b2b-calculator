@@ -52,13 +52,47 @@ test('companyArticles и newLayoutProblem: подсказки артикулов
   const { companyArticles, newLayoutProblem } = await import('../js/layouts.js');
   const articles = [{ companyId: 'ГФ', sku: '10165' }, { companyId: 'СВ', sku: '1' }, { companyId: 'ГФ', sku: '9' }];
   assert.deepEqual(companyArticles(articles, 'ГФ').map(a => a.sku), ['9', '10165']);
-  const ok = { company: 'ГФ', sku: '99999', size: '50х70', version: 1, picture: { name: 'a.jpg' }, pdf: { name: 'a.pdf' } };
+  const ok = { company: 'ГФ', sku: '99999', size: '50х70', picture: { name: 'a.jpg' }, name: 'Салат' };
   assert.equal(newLayoutProblem(ok), '');
   assert.equal(newLayoutProblem({ ...ok, company: '' }), 'Выберите компанию');
-  assert.equal(newLayoutProblem({ ...ok, sku: ' ' }), 'Выберите артикул');
   assert.match(newLayoutProblem({ ...ok, size: '' }), /размер/);
   assert.match(newLayoutProblem({ ...ok, picture: null }), /JPEG/);
-  assert.match(newLayoutProblem({ ...ok, pdf: null }), /PDF/);
+  assert.match(newLayoutProblem({ ...ok, name: ' ' }), /имя макета на Диске/);
+  // Без артикула — макет без артикула: размер не нужен. PDF не нужен никогда (с 18.12.2026).
+  assert.equal(newLayoutProblem({ ...ok, sku: '', size: '' }), '');
+});
+
+test('имя на Диске: по умолчанию из имени JPEG; правила те же, что у скрипта', async () => {
+  const { defaultLayoutName, layoutNameProblem, cleanLayoutName } = await import('../js/layouts.js');
+  assert.equal(defaultLayoutName('final  (1).JPG'), 'final (1)');
+  assert.equal(defaultLayoutName('Акция.весна.jpeg'), 'Акция.весна');
+  assert.equal(cleanLayoutName('  Акция   весна '), 'Акция весна');
+  assert.equal(layoutNameProblem('Акция весна'), '');
+  assert.match(layoutNameProblem(''), /Укажите/);
+  assert.match(layoutNameProblem('a:b'), /нельзя использовать/);
+  assert.match(layoutNameProblem('x'.repeat(101)), /100/);
+  assert.match(layoutNameProblem('.скрытый'), /точкой/);
+  assert.match(layoutNameProblem('Макет_СПУСК'), /_спуск/);
+});
+
+test('versionLock: печаталась или уже в заявке — снять с артикула нельзя', async () => {
+  const { versionLock } = await import('../js/layouts.js');
+  assert.equal(versionLock(null), '');
+  assert.equal(versionLock({ version: 2, printed: false, orders: [] }), '');
+  assert.equal(versionLock({ version: 2, printed: true, orders: ['FB-0051'] }), 'Версия 2 уже печаталась');
+  assert.equal(versionLock({ version: 3, orders: ['FB-0051'] }), 'Версия 3 уже в заявке FB-0051');
+  assert.equal(versionLock({ version: 3, orders: ['FB-0051', 'FB-0053'] }), 'Версия 3 уже в заявках FB-0051, FB-0053');
+});
+
+test('filterDrafts и assignHint: макеты без артикула по компании и тексту; подсказка, какой версией станет макет', async () => {
+  const { filterDrafts, assignHint } = await import('../js/layouts.js');
+  const drafts = [{ company: 'ГФ', name: 'Акция весна', file: 'Акция весна.jpg' }, { company: 'СВ', name: 'Ёлка', file: 'Ёлка.jpg', pdf: 'Ёлка.pdf' }];
+  assert.deepEqual(filterDrafts(drafts, { company: 'СВ', query: '' }).map(d => d.name), ['Ёлка']);
+  assert.deepEqual(filterDrafts(drafts, { company: '', query: 'елка.pdf' }).map(d => d.name), ['Ёлка']);
+  assert.deepEqual(filterDrafts(drafts, { company: 'ГФ', query: 'елка' }), []);
+  assert.match(assignHint([article], 'ГФ', '10165'), /сейчас версия 4/);
+  assert.match(assignHint([article], 'ГФ', '10167'), /станет версией 1/);
+  assert.match(assignHint([article], 'ГФ', ''), /Только артикулы компании/);
 });
 
 test('layoutsLink и parseLayoutsLink: адрес «Макетов» с фильтром по артикулу и обратно', async () => {

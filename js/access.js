@@ -23,7 +23,14 @@ const roleKey = name => String(name ?? '').trim().toLocaleLowerCase('ru-RU').rep
 
 // Черновик флажков: { роль: Set(коды) } в порядке ролей.
 export function draftFrom(data) {
-  return data.roles.map(role => ({ name: role.name, fixed: role.fixed, users: role.users, permissions: new Set(data.grants[role.name] ?? []) }));
+  return data.roles.map(role => ({
+    name: role.name,
+    fixed: role.fixed,
+    // Права «Заказчика» постоянные (решение от 18.12.2026): флажки только показываются.
+    locked: Boolean(role.locked) || role.name === CUSTOMER_ROLE,
+    users: role.users,
+    permissions: new Set(data.grants[role.name] ?? [])
+  }));
 }
 
 // Черновик отличается от сохранённого.
@@ -112,6 +119,7 @@ function renderTable(table) {
     th.append(node('span', 'access-role-name', role.name));
     const count = role.name === CUSTOMER_ROLE ? `заказчиков: ${role.users ?? 0}` : `пользователей: ${role.users ?? 0}`;
     th.append(node('small', '', role.users === undefined ? 'новая' : count));
+    if (role.locked) th.append(node('small', 'access-role-locked', 'права постоянные'));
     if (!role.fixed) {
       const remove = node('button', 'article-delete access-role-delete');
       remove.type = 'button';
@@ -149,8 +157,9 @@ function renderTable(table) {
       box.checked = role.permissions.has(permission.key);
       box.setAttribute('aria-label', `${role.name}: ${permission.title}`);
       const locked = role.name === LOCKED.role && permission.key === LOCKED.key;
-      box.disabled = locked || view.saving;
+      box.disabled = locked || role.locked || view.saving;
       if (locked) box.title = 'У админа это разрешение снять нельзя: иначе никто не вернёт доступы';
+      else if (role.locked) box.title = 'Права заказчика постоянные: считать и отправлять заявки и видеть свои заявки';
       box.addEventListener('change', () => {
         if (box.checked) role.permissions.add(permission.key);
         else role.permissions.delete(permission.key);

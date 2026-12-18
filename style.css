@@ -332,6 +332,8 @@ button.article-preview:hover{background:var(--tint)}
 .article-delete{width:var(--tap);height:var(--tap);display:grid;place-items:center;border:0;border-radius:var(--radius);background:none;color:var(--danger)}
 .article-delete:hover:not(:disabled),.article-delete:focus-visible{background:var(--danger-bg);color:var(--danger-dark)}
 .article-delete svg{width:var(--icon-sm);height:var(--icon-sm);fill:none;stroke:currentColor;stroke-width:var(--icon-stroke);stroke-linecap:round;stroke-linejoin:round}
+.article-delete[aria-disabled=true],.article-action-links .text-button[aria-disabled=true]{opacity:.45;cursor:not-allowed}
+.article-delete[aria-disabled=true]:hover{background:none;color:var(--danger)}
 .article-dialog{max-width:640px}
 /* Окно артикула и окно макета: крупный макет слева, данные и поля справа. Макета нет — одна колонка. */
 .article-dialog[data-split]{width:min(var(--dialog-wide),calc(100vw - 2 * var(--space-4)));max-width:none}
@@ -512,6 +514,7 @@ button.article-file:disabled{cursor:progress;opacity:.6}
 .article-file{align-self:flex-start;color:var(--ink);font-size:var(--text-sm);font-weight:var(--weight-bold);text-underline-offset:4px;overflow-wrap:anywhere}
 .article-problem{margin:0;color:var(--warn);font-size:var(--text-sm);overflow-wrap:anywhere}
 .article-row{color:var(--muted);font-size:var(--text-xs)}
+.layout-locked{color:var(--warn)}
 .article-machine{margin:0;color:var(--ink);font-size:var(--text-sm)}
 .article-field input[readonly]{background:var(--paper-soft);color:var(--muted);cursor:default}
 .article-machine[data-state="missing"]{color:var(--warn)}
@@ -740,6 +743,7 @@ body:has(#admin-badge:not([hidden])) .site-header{padding-top:var(--space-8)}
 .sent-orders li strong{font-size:var(--text-md)}
 .orders-filter{display:grid;grid-template-columns:repeat(3,1fr);width:100%;gap:var(--space-2)}
 .orders-filter button{justify-content:center;padding:var(--space-3) var(--space-2);font-size:var(--text-sm);gap:var(--space-1)}
+.layouts-kind{grid-template-columns:repeat(2,1fr)}
 .brand img{width:76px;height:60px}
 .header-meta{font-size:var(--text-xs)}
 .intro h1,.orders-head h1{font-size:var(--text-display-sm)}

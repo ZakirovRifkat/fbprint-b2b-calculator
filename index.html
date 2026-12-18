@@ -8,13 +8,13 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <!-- Версии файлов: node tools/stamp-version.mjs. Не правьте руками. -->
-  <meta name="app-version" content="207cc3a462">
+  <meta name="app-version" content="a67bf64c1c">
   <link rel="stylesheet" href="tokens.css?v=deb5f92ab7">
-  <link rel="stylesheet" href="style.css?v=e91e827a4a">
+  <link rel="stylesheet" href="style.css?v=5677abce16">
   <script type="importmap">
   {
     "imports": {
-      "./js/access.js": "./js/access.js?v=06f8b6e734",
+      "./js/access.js": "./js/access.js?v=83c0a00e17",
       "./js/admin.js": "./js/admin.js?v=d811841b39",
       "./js/articles.js": "./js/articles.js?v=7e4338ee5b",
       "./js/auth.js": "./js/auth.js?v=eb2b750a59",
@@ -29,7 +29,7 @@
       "./js/import.js": "./js/import.js?v=cfc2ae589f",
       "./js/layout-visual.js": "./js/layout-visual.js?v=8c70b62487",
       "./js/layouts-link.js": "./js/layouts-link.js?v=218c9cbfd5",
-      "./js/layouts.js": "./js/layouts.js?v=a656a6fb22",
+      "./js/layouts.js": "./js/layouts.js?v=a4063ce9d4",
       "./js/load.js": "./js/load.js?v=92349850e2",
       "./js/order.js": "./js/order.js?v=01ea81535d",
       "./js/orders.js": "./js/orders.js?v=da3cf7a7de",
@@ -472,9 +472,13 @@
           Добавить макет
         </button>
       </div>
-      <p>Актуальные версии макетов: картинка JPEG для печати, PDF и спуск. Прошлые версии лежат в папке «Архив» макета на Яндекс Диске.</p>
+      <p>Актуальные версии макетов артикулов: картинка JPEG для печати, PDF и спуск. Прошлые версии лежат в папке «Архив» макета на Яндекс Диске. Макеты без артикула ждут, пока их назначат на артикул.</p>
     </div>
     <div class="articles-toolbar" id="layouts-toolbar" hidden>
+      <div class="orders-filter layouts-kind" id="layouts-kind" role="group" aria-label="Какие макеты показать">
+        <button type="button" data-kind="article" aria-pressed="true">С артикулом</button>
+        <button type="button" data-kind="draft" aria-pressed="false">Без артикула</button>
+      </div>
       <select class="layouts-company" id="layouts-company" aria-label="Компания"></select>
       <div class="search-field articles-search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.35-4.35m2.35-5.65a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z"/></svg>
@@ -652,7 +656,7 @@
             <label class="article-field" data-layout-new hidden><span class="field-title">Компания<span class="required-mark" aria-hidden="true">*</span></span>
               <select id="layout-new-company"></select>
             </label>
-            <label class="article-field" data-layout-new hidden><span class="field-title">Артикул<span class="required-mark" aria-hidden="true">*</span></span>
+            <label class="article-field" data-layout-new hidden><span class="field-title">Артикул</span>
               <select id="layout-new-sku"></select>
               <small>Только артикулы компании без макета. У артикула с макетом новую версию загружают кнопкой «Изменить» на его карточке.</small>
             </label>
@@ -678,8 +682,12 @@
               </p>
               <small id="layout-file-hint"></small>
             </div>
+            <label class="article-field article-field--wide" id="layout-name-field" hidden><span class="field-title">Имя на Диске<span class="required-mark" aria-hidden="true">*</span></span>
+              <input id="layout-name" maxlength="100" autocomplete="off" spellcheck="false" aria-describedby="layout-name-hint">
+              <small id="layout-name-hint"></small>
+            </label>
             <div class="article-field article-field--wide">
-              <span id="layout-pdf-label">PDF<span class="required-mark" id="layout-pdf-required" aria-hidden="true">*</span></span>
+              <span id="layout-pdf-label">PDF</span>
               <p class="layout-form-file" id="layout-pdf-current"></p>
               <label class="layout-drop" id="layout-pdf-drop">
                 <input type="file" id="layout-pdf" accept=".pdf,application/pdf" aria-labelledby="layout-pdf-label" aria-describedby="layout-pdf-hint">
@@ -713,6 +721,34 @@
               <span class="button-spinner" aria-hidden="true"></span><span data-label>Сохранить</span>
             </button>
           </div>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Макет без артикула: назначить на артикул или сменить компанию; макет артикула: отвязать, когда нужно имя на Диске. -->
+  <dialog id="layout-move-dialog" class="article-dialog customer-dialog" aria-labelledby="layout-move-title">
+    <form id="layout-move-form" novalidate>
+      <button class="dialog-close" data-close="layout-move-dialog" type="button" aria-label="Закрыть">×</button>
+      <div class="dialog-step">
+        <h2 id="layout-move-title">Назначить макет</h2>
+        <p class="layout-form-current" id="layout-move-current"></p>
+        <div class="article-form-grid">
+          <label class="article-field article-field--wide" id="layout-move-target-field"><span class="field-title"><span id="layout-move-target-label">Артикул</span><span class="required-mark" aria-hidden="true">*</span></span>
+            <select id="layout-move-target" aria-describedby="layout-move-hint"></select>
+            <small id="layout-move-hint"></small>
+          </label>
+          <label class="article-field article-field--wide" id="layout-move-name-field" hidden><span class="field-title">Имя на Диске<span class="required-mark" aria-hidden="true">*</span></span>
+            <input id="layout-move-name" maxlength="100" autocomplete="off" spellcheck="false">
+            <small>Под этим именем версия станет макетом без артикула: так на Диске будут названы папка и файлы.</small>
+          </label>
+        </div>
+        <p class="dialog-error" id="layout-move-error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button class="secondary-button" data-close="layout-move-dialog" type="button">Отмена</button>
+          <button class="primary-button primary-button--accent login-submit" id="layout-move-submit" type="submit">
+            <span class="button-spinner" aria-hidden="true"></span><span data-label>Назначить</span>
+          </button>
         </div>
       </div>
     </form>

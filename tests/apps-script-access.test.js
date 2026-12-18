@@ -37,11 +37,15 @@ test('дизайнер: входит своим паролем, видит ма�
   assert.equal(catalog.role, 'client');
   assert.deepEqual(catalog.permissions, ['layouts', 'layoutDownload', 'layoutUpload']);
   assert.deepEqual(catalog.companies, []);
-  for (const action of ['articleLayouts', 'orders', 'deleteLayoutVersion', 'access', 'customers']) {
+  for (const action of ['articleLayouts', 'orders', 'deleteLayoutVersion', 'unassignLayout', 'deleteLayoutDraft', 'access', 'customers']) {
     assert.equal(h.call({ password: DESIGNER, action }).error?.code, 'ADMIN_REQUIRED', action);
   }
+  // Назначать и переносить макеты без артикула дизайнер может: это право «Загружать макеты…».
+  for (const action of ['assignLayout', 'moveLayoutDraft']) {
+    assert.notEqual(h.call({ password: DESIGNER, action }).error?.code, 'ADMIN_REQUIRED', action);
+  }
   // Отказ называет недостающее разрешение.
-  assert.equal(h.call({ password: DESIGNER, action: 'deleteLayoutVersion' }).error.message, 'Не хватает доступа: «Удалять версии макетов». Его выдаёт администратор на странице «Доступы».');
+  assert.equal(h.call({ password: DESIGNER, action: 'deleteLayoutVersion' }).error.message, 'Не хватает доступа: «Удалять и отвязывать макеты». Его выдаёт администратор на странице «Доступы».');
   assert.match(h.call({ password: DESIGNER, action: 'techData' }).error.message, /«Скачивать техтаблицу»/);
   const layouts = plain(h.call({ password: DESIGNER, action: 'layouts' }));
   assert.notEqual(layouts.error?.code, 'ADMIN_REQUIRED');
@@ -75,6 +79,26 @@ test('saveAccess: флажки по ролям, новая роль, «Адми�
   assert.match(admin({ action: 'saveAccess', roles: roles.filter(role => role.name !== 'Заказчик') }).error.message, /Заказчик.*убрать нельзя/);
   assert.match(admin({ action: 'saveAccess', roles: roles.filter(role => role.name !== 'Дизайнер') }).error.message, /есть у пользователя Аня/);
   assert.match(admin({ action: 'saveAccess', roles: [...roles, { name: 'менеджер', permissions: [] }] }).error.message, /повторяться/);
+});
+
+test('права «Заказчика» постоянные: флажки на листе и присланные в saveAccess не меняют их', () => {
+  const h = withDesigner();
+  const admin = body => plain(h.call({ password: ADMIN, ...body }));
+  const roles = [
+    { name: 'Админ', permissions: [] },
+    { name: 'Заказчик', permissions: ['calc', 'orders', 'layouts', 'layoutDownload', 'allCompanies'] },
+    { name: 'Дизайнер', permissions: ['layouts'] }
+  ];
+  const saved = admin({ action: 'saveAccess', roles });
+  assert.equal(saved.ok, true);
+  assert.deepEqual(saved.grants['Заказчик'], ['calc', 'orders']);
+  assert.equal(saved.roles.find(role => role.name === 'Заказчик').locked, true);
+  assert.equal(saved.roles.find(role => role.name === 'Дизайнер').locked, false);
+  // Флажок «Видеть макеты» у «Заказчика» поставили на листе руками — всё равно не действует.
+  const sheet = h.sheets['Доступы'].data;
+  const column = sheet[0].indexOf('Заказчик');
+  sheet.find(row => row[1] === 'layouts')[column] = true;
+  assert.deepEqual(admin({ action: 'access' }).grants['Заказчик'], ['calc', 'orders']);
 });
 
 test('saveUser и deleteUser: пользователь — системный заказчик; пароль обязателен у нового, не совпадает с чужим', () => {

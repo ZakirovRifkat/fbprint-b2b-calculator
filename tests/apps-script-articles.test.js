@@ -543,12 +543,11 @@ test('новая версия: прежние файлы макета уходя
   ['ГФ_10165_3_80x120.jpg', 'ГФ_10165_3_80x120.ai', 'ГФ_10165_2_80x120.jpg'].forEach(name => h.disk.addFile(`${folder}/${name}`));
   seedLayouts(h);
   const admin = body => plain(h.call({ password: ADMIN, ...body }));
-  // Новая версия без PDF не принимается: PDF обязателен, спуск — нет.
-  assert.match(admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', layoutFile: 'новый.jpg' }).error.message, /PDF/);
+  // PDF у новой версии — по желанию, как и спуск (с 18.12.2026; с 11.12.2026 был обязателен).
+  assert.equal(admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', layoutFile: 'новый.jpg' }).ok, true);
   const start = admin({ action: 'layoutUploadStart', company: 'ГФ', sku: '10165', layoutFile: 'новый.jpg', pdfFile: 'новый.pdf' });
   assert.equal(start.version, 4);
   start.uploads.forEach(u => h.disk.addFile(u.path));
-  assert.match(admin({ action: 'layoutUploadFinish', company: 'ГФ', sku: '10165', size: '80х120', version: 4, file: start.file }).error.message, /PDF/);
   const done = admin({ action: 'layoutUploadFinish', company: 'ГФ', sku: '10165', size: '80х120', version: 4, file: start.file, pdf: start.pdf });
   assert.deepEqual(done.archived.sort(), ['ГФ_10165_2_80x120.jpg', 'ГФ_10165_3_80x120.ai', 'ГФ_10165_3_80x120.jpg']);
   assert.deepEqual(h.disk.filesIn(folder).sort(), ['ГФ_10165_4_80x120.jpg', 'ГФ_10165_4_80x120.pdf']);
