@@ -246,7 +246,7 @@ function layoutCard(layout) {
   edit.addEventListener('click', () => openLayoutForm(layout));
   const links = node('div', 'article-action-links');
   links.append(edit);
-  if (latest && can('layoutDelete')) {
+  if (latest && can('layoutAssign')) {
     const unassign = node('button', 'text-button', 'Отвязать');
     unassign.type = 'button';
     unassign.setAttribute('aria-label', `Отвязать версию ${latest.version} от артикула ${layoutTitle(layout)}`);
@@ -317,7 +317,7 @@ function draftCard(draft) {
     links.append(element);
   };
   button(can('layoutUpload') ? 'Изменить' : 'Открыть', `Открыть макет ${draft.name}`, () => openDraftForm(draft));
-  if (can('layoutUpload')) {
+  if (can('layoutAssign')) {
     button('Назначить', `Назначить макет ${draft.name} на артикул`, () => openMoveDialog('assign', draft));
     button('Сменить компанию', `Сменить компанию у макета ${draft.name}`, () => openMoveDialog('company', draft));
   }

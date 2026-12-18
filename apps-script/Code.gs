@@ -4407,8 +4407,10 @@ const PERMISSIONS = [
   { key: 'customerPasswords', group: 'Заказчики и компании', title: 'Задавать пароли заказчикам' },
   { key: 'layouts', group: 'Макеты', title: 'Видеть макеты' },
   { key: 'layoutDownload', group: 'Макеты', title: 'Скачивать макеты и спуски' },
-  { key: 'layoutUpload', group: 'Макеты', title: 'Загружать макеты и назначать их артикулам' },
-  { key: 'layoutDelete', group: 'Макеты', title: 'Удалять и отвязывать макеты' },
+  { key: 'layoutUpload', group: 'Макеты', title: 'Загружать макеты' },
+  // Назначение и отвязка — своё право (решение от 18.12.2026): загрузка, удаление и привязка выдаются по отдельности.
+  { key: 'layoutAssign', group: 'Макеты', title: 'Назначать и отвязывать макеты' },
+  { key: 'layoutDelete', group: 'Макеты', title: 'Удалять макеты' },
   { key: 'access', group: 'Доступы', title: 'Управлять ролями, доступами и пользователями' }
 ];
 const PERMISSION_KEYS = PERMISSIONS.map(item => item.key);
@@ -4446,9 +4448,10 @@ const ACTION_PERMISSIONS = {
   layoutUploadStart: ['layoutUpload'],
   layoutUploadFinish: ['layoutUpload'],
   deleteLayoutVersion: ['layoutDelete'],
-  assignLayout: ['layoutUpload'],
-  moveLayoutDraft: ['layoutUpload'],
-  unassignLayout: ['layoutDelete'],
+  assignLayout: ['layoutAssign'],
+  unassignLayout: ['layoutAssign'],
+  // Смена компании решает, на чьи артикулы макет можно назначить, — поэтому с привязкой.
+  moveLayoutDraft: ['layoutAssign'],
   deleteLayoutDraft: ['layoutDelete'],
   access: ['access'],
   saveAccess: ['access'],

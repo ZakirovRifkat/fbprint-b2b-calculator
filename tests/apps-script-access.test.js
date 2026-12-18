@@ -37,15 +37,16 @@ test('дизайнер: входит своим паролем, видит ма�
   assert.equal(catalog.role, 'client');
   assert.deepEqual(catalog.permissions, ['layouts', 'layoutDownload', 'layoutUpload']);
   assert.deepEqual(catalog.companies, []);
-  for (const action of ['articleLayouts', 'orders', 'deleteLayoutVersion', 'unassignLayout', 'deleteLayoutDraft', 'access', 'customers']) {
+  for (const action of ['articleLayouts', 'orders', 'deleteLayoutVersion', 'deleteLayoutDraft', 'access', 'customers']) {
     assert.equal(h.call({ password: DESIGNER, action }).error?.code, 'ADMIN_REQUIRED', action);
   }
-  // Назначать и переносить макеты без артикула дизайнер может: это право «Загружать макеты…».
-  for (const action of ['assignLayout', 'moveLayoutDraft']) {
-    assert.notEqual(h.call({ password: DESIGNER, action }).error?.code, 'ADMIN_REQUIRED', action);
+  // Назначение, отвязка и смена компании — отдельное право «Назначать и отвязывать макеты» (с 18.12.2026):
+  // по умолчанию у дизайнера его нет, админ выдаёт сам.
+  for (const action of ['assignLayout', 'unassignLayout', 'moveLayoutDraft']) {
+    assert.equal(h.call({ password: DESIGNER, action }).error.message, 'Не хватает доступа: «Назначать и отвязывать макеты». Его выдаёт администратор на странице «Доступы».', action);
   }
   // Отказ называет недостающее разрешение.
-  assert.equal(h.call({ password: DESIGNER, action: 'deleteLayoutVersion' }).error.message, 'Не хватает доступа: «Удалять и отвязывать макеты». Его выдаёт администратор на странице «Доступы».');
+  assert.equal(h.call({ password: DESIGNER, action: 'deleteLayoutVersion' }).error.message, 'Не хватает доступа: «Удалять макеты». Его выдаёт администратор на странице «Доступы».');
   assert.match(h.call({ password: DESIGNER, action: 'techData' }).error.message, /«Скачивать техтаблицу»/);
   const layouts = plain(h.call({ password: DESIGNER, action: 'layouts' }));
   assert.notEqual(layouts.error?.code, 'ADMIN_REQUIRED');
@@ -152,4 +153,37 @@ test('загрузка макета: в «Загрузил» — имя поль
   const sheet = h.sheets['Макеты'].data;
   const row = sheet.find(r => r[sheet[0].indexOf('Файл')] === start.file);
   assert.equal(row[sheet[0].indexOf('Загрузил')], 'Аня');
+});
+
+test('«Назначать и отвязывать макеты»: выдали дизайнеру — назначает, отвязывает и меняет компанию, но не удаляет', () => {
+  const h = withDesigner();
+  const admin = body => plain(h.call({ password: ADMIN, ...body }));
+  const saved = admin({ action: 'saveAccess', roles: [
+    { name: 'Админ', permissions: [] },
+    { name: 'Заказчик', permissions: [] },
+    { name: 'Дизайнер', permissions: ['layouts', 'layoutDownload', 'layoutUpload', 'layoutAssign'] }
+  ] });
+  assert.equal(saved.ok, true);
+  assert.deepEqual(saved.grants['Дизайнер'], ['layouts', 'layoutDownload', 'layoutUpload', 'layoutAssign']);
+  for (const action of ['assignLayout', 'unassignLayout', 'moveLayoutDraft']) {
+    assert.notEqual(h.call({ password: DESIGNER, action }).error?.code, 'ADMIN_REQUIRED', action);
+  }
+  for (const action of ['deleteLayoutVersion', 'deleteLayoutDraft']) {
+    assert.equal(h.call({ password: DESIGNER, action }).error?.code, 'ADMIN_REQUIRED', action);
+  }
+});
+
+test('лист «Доступы» без строки «Назначать и отвязывать макеты» (заполнен до 18.12.2026): у «Админа» она есть, у остальных — нет', () => {
+  const h = withDesigner();
+  const admin = body => plain(h.call({ password: ADMIN, ...body }));
+  admin({ action: 'saveAccess', roles: [
+    { name: 'Админ', permissions: ['layouts', 'layoutUpload', 'layoutDelete'] },
+    { name: 'Заказчик', permissions: [] },
+    { name: 'Дизайнер', permissions: ['layouts', 'layoutDownload', 'layoutUpload'] }
+  ] });
+  const sheet = h.sheets['Доступы'].data;
+  sheet.splice(sheet.findIndex(row => row[1] === 'layoutAssign'), 1);
+  const grants = admin({ action: 'access' }).grants;
+  assert.ok(grants['Админ'].includes('layoutAssign'));
+  assert.equal(grants['Дизайнер'].includes('layoutAssign'), false);
 });
