@@ -533,6 +533,9 @@ test('deleteLayoutVersion: только последняя версия; у ар
   assert.equal(admin({ action: 'deleteLayoutVersion', company: 'ГФ', sku: '10165', version: 2 }).current, '');
   assert.equal(h.sheets[GF].data[2][7], '');
   assert.equal(layoutsSheetOf(h).filter(r => r[1] === '10165').length, 0);
+  // Версий не осталось: пустой «Архив» и пустая папка макета — в корзину Диска (с 18.12.2026).
+  assert.ok(h.disk.trash.includes(`${folder}/Архив`));
+  assert.ok(h.disk.trash.includes(folder));
 });
 
 test('новая версия: прежние файлы макета уходят в «Архив» его папки; удаление последней возвращает предыдущую', () => {

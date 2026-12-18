@@ -167,6 +167,22 @@ test('отвязка: нет имени — его спрашивают; имя 
   assert.equal(done.current, '');
   assert.equal(t.h.sheets[GF].data[2][7], '');
   assert.deepEqual(t.h.disk.filesIn(`${DRAFTS}/Новое`), ['Новое.jpg']);
+  // Версий у артикула не осталось — его пустая папка уходит в корзину Диска.
+  assert.ok(t.h.disk.trash.includes(ARTICLE));
+  assert.equal(t.h.disk.nodes.has(ARTICLE), false);
+});
+
+test('отвязка последней версии: в «Архиве» остались файлы — папка артикула остаётся вместе с ними', () => {
+  const t = setup({
+    rows: [['ГФ', '10165', '80х120', '2', 'ГФ_10165_2_80x120.jpg', '', 'Аня', '', '', '', '', 'Б']],
+    files: [`${ARTICLE}/ГФ_10165_2_80x120.jpg`, `${ARTICLE}/Архив/заметки.txt`]
+  });
+  const done = t.admin({ action: 'unassignLayout', company: 'ГФ', sku: '10165', version: 2 });
+  assert.equal(done.ok, true, JSON.stringify(done.error));
+  assert.equal(done.current, '');
+  assert.deepEqual(t.h.disk.filesIn(`${ARTICLE}/Архив`), ['заметки.txt']);
+  assert.equal(t.h.disk.trash.includes(ARTICLE), false);
+  assert.equal(t.h.disk.trash.includes(`${ARTICLE}/Архив`), false);
 });
 
 test('удаление версии: напечатанную нельзя', () => {

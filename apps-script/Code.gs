@@ -3912,7 +3912,9 @@ function deleteLayoutVersionReply(request, role) {
       };
       const trashed = [trash(last.file), trash(last.pdf), trash(last.source)].filter(Boolean);
       layoutsSheet().deleteRow(last.row);
-      const previous = restorePreviousVersion(layout, layoutFolder(config.root, layout.company.prefix, layout.sku), last);
+      const folder = layoutFolder(config.root, layout.company.prefix, layout.sku);
+      const previous = restorePreviousVersion(layout, folder, last);
+      if (!previous) trashEmptyLayoutFolder(folder);
       return { ok: true, version: last.version, trashed, current: previous ? previous.file : '' };
     });
   } catch (error) {
@@ -4096,13 +4098,24 @@ function trashDiskPath(path) {
   if (reply.code >= 300 && reply.code !== 404) diskFail(reply, `Удаление ${path.split('/').pop()}`);
 }
 
-// Пустая папка — в корзину; не пустая или не удалилась — остаётся, это не ошибка.
+// Пустая папка — в корзину; в ней что-то есть (файл или папка) или не удалилась — остаётся, это не ошибка.
+// Пустота — по числу всего, что внутри, а не только файлов: папка с «Архивом» пустой не считается.
 function trashEmptyFolder(path) {
   try {
-    if (!folderFiles(path).length) trashDiskPath(path);
+    const reply = diskRequest('get', '/resources', { path, limit: 1, fields: '_embedded.total' });
+    if (reply.code === 404) return;
+    if (reply.code >= 300) diskFail(reply, `Папка ${path}`);
+    if (Number((reply.body._embedded || {}).total) === 0) trashDiskPath(path);
   } catch (error) {
     console.warn(`Папка ${path} не убрана: ${error.message}`);
   }
+}
+
+// У артикула не осталось версий (отвязали или удалили последнюю) — его папка и пустой «Архив» в корзину.
+// Файлы в «Архиве» остались — папка остаётся вместе с ними.
+function trashEmptyLayoutFolder(folder) {
+  trashEmptyFolder(`${folder}/${LAYOUT_ARCHIVE_FOLDER}`);
+  trashEmptyFolder(folder);
 }
 
 // Размер артикула для имени файла: из его категории, иначе из «Размера» строки. Нет артикула — ''.
@@ -4293,6 +4306,7 @@ function unassignLayoutReply(request, role) {
       const file = kind => { const part = parts.find(item => item[0] === kind); return part ? target(part) : ''; };
       layoutsSheet().deleteRow(last.row);
       const previous = restorePreviousVersion(layout, folder, last);
+      if (!previous) trashEmptyLayoutFolder(folder);
       appendLayoutRow({
         company: layout.company.prefix, sku: '', name, file: file('layout'), pdf: file('pdf'), source: file('source'),
         by: last.by, date: last.date
