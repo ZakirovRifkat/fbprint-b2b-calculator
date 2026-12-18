@@ -2564,7 +2564,11 @@ function withScriptLock(code, run) {
     return articleError(code, 'Таблица занята другим запросом. Попробуйте через минуту');
   }
   try {
-    return run();
+    const result = run();
+    // Записи в таблицу — до снятия блокировки и до ответа: список, который сайт просит сразу после правки,
+    // читает уже новые строки (18.12.2026: после отвязки сайт однажды получил прежний список).
+    SpreadsheetApp.flush();
+    return result;
   } catch (error) {
     console.error(error);
     return articleError(code, `Не удалось сохранить: ${error.message}`);

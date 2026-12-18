@@ -124,9 +124,15 @@ function node(tag, className, text) {
   return element;
 }
 
+// force — список нужен свежий (после правки). Если в этот момент идёт загрузка, начатая раньше, её ответ может
+// быть прежним: дожидаемся её и загружаем ещё раз (18.12.2026: после отвязки страница однажды показала старый список).
 export async function loadLayouts({ force = false } = {}) {
   if (!can('layouts') || location.hash !== '#layouts') return;
-  if (view.loading) return view.loading;
+  if (view.loading) {
+    if (!force) return view.loading;
+    await view.loading;
+    return loadLayouts({ force: true });
+  }
   if (view.loaded && !force) {
     renderLayouts();
     return;

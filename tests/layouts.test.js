@@ -125,3 +125,34 @@ test('trashText: что уйдёт в корзину, глагол по числ
   assert.equal(trashText({ pdf: 'a.pdf' }), 'Файл макета и PDF уйдут в корзину Яндекс Диска, оттуда их можно восстановить.');
   assert.equal(trashText({ pdf: 'a.pdf', source: 'a.ai' }), 'Файл макета, PDF и спуск уйдут в корзину Яндекс Диска, оттуда их можно восстановить.');
 });
+
+test('loadLayouts: свежий список во время загрузки — дожидается её и загружает ещё раз', async () => {
+  const { memoryStorage, setStorage } = await import('./helpers.js');
+  const { applyAccess } = await import('../js/admin.js');
+  const { loadLayouts } = await import('../js/layouts.js');
+  setStorage('localStorage', memoryStorage());
+  setStorage('sessionStorage', memoryStorage());
+  globalThis.window = { FBPRINT_CONFIG: { apiUrl: 'https://script.example.test/exec' } };
+  globalThis.location = { hash: '#layouts' };
+  applyAccess({ permissions: ['layouts'] });
+  const calls = [];
+  const replies = [];
+  globalThis.fetch = (url, options) => {
+    calls.push(JSON.parse(options.body).action);
+    return new Promise(resolve => replies.push(() => resolve({ json: async () => ({ ok: true, layouts: [], drafts: [], companies: [], articles: [] }) })));
+  };
+  const first = loadLayouts();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  // Правка закончилась, пока шла загрузка: нужен свежий список.
+  const fresh = loadLayouts({ force: true });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(calls, ['layouts']);
+  replies.shift()();
+  await first;
+  await new Promise(resolve => setTimeout(resolve, 0));
+  // Первая загрузка закончилась — началась вторая, уже после правки.
+  assert.deepEqual(calls, ['layouts', 'layouts']);
+  replies.shift()();
+  await fresh;
+  assert.equal(replies.length, 0);
+});

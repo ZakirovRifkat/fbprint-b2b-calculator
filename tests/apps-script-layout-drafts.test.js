@@ -228,3 +228,12 @@ test('удаление макета без артикула: файлы и па�
   assert.equal(t.sheet().length, 1);
   assert.equal(t.admin({ action: 'deleteLayoutDraft', company: 'ГФ', name: 'А' }).error.code, 'LAYOUT_CHANGED');
 });
+
+test('правка под блокировкой дописывает таблицу до ответа (SpreadsheetApp.flush): список сразу после неё — новый', () => {
+  const t = setup({ rows: [['ГФ', '', '', '', 'А.jpg', '', 'Аня', '', '', '', '', 'А']], files: [`${DRAFTS}/А/А.jpg`] });
+  const events = [];
+  t.h.fakes.SpreadsheetApp.flush = () => events.push(`flush:${t.sheet().length}`);
+  assert.equal(t.admin({ action: 'deleteLayoutDraft', company: 'ГФ', name: 'А' }).ok, true);
+  // Строка уже удалена, когда таблица дописывается: на листе остался только заголовок.
+  assert.deepEqual(events, ['flush:1']);
+});
